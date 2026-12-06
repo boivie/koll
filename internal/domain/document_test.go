@@ -63,6 +63,10 @@ func TestDocument_DesignExampleReadsBackAsWritten(t *testing.T) {
 		t.Fatalf("ref %v", ref)
 	}
 	v := w.view(ref)
+	// What the task was created with, summary included, is its first version.
+	if v.Task.Version != 1 {
+		t.Fatalf("version %d, want 1", v.Task.Version)
+	}
 	if v.Task.Title != "Paint the house" || v.Driver != "pm" || v.Task.Summary != "Scoping; need painter quotes." ||
 		v.Task.Description != "Exterior, summer 2027. PM may contact painters by email drafts only;\na human sends them.\n" {
 		t.Fatalf("brief: %+v driver %s", v.Task, v.Driver)

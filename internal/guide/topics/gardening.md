@@ -20,8 +20,9 @@ agent.
 
 **Keep the summary fresh.** After a milestone, or when the plan shifts,
 rewrite the task's summary in 1-3 sentences: where things stand and what
-comes next. `koll summary set <task> "…" --version <n>` (the version from
-`koll show <task>`).
+comes next: `koll summary set <task> "…"`. A summary is meant to be
+overwritten, so no version is needed; give `--version <n>` (from
+`koll show <task>`) to be refused if someone changed the task since you read it.
 
 **Record lasting choices as Decisions**, not only in comments or fields:
 `koll decision set <task> chosen_colour "Falu red" --reason "victor chose it"`.

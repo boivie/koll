@@ -148,7 +148,7 @@ steps:
 webhook| step.human_owned_changed house/renew-the-car-insurance-by-april-1/choose for victor by pm: pm added a step owned by victor
 webhook| step.human_owned_changed house/renew-the-car-insurance-by-april-1/sign for human by pm: pm added a step owned by human
 
-pm$ koll summary set house/renew-the-car-insurance-by-april-1 "Getting two quotes; victor picks, a human signs." --version 1
+pm$ koll summary set house/renew-the-car-insurance-by-april-1 "Getting two quotes; victor picks, a human signs."
 summary set on house/renew-the-car-insurance-by-april-1 (version 2)
 
 pm$ koll complete house/renew-the-car-insurance-by-april-1/scope-this-task
@@ -191,7 +191,7 @@ webhook| attention.added house/renew-the-car-insurance-by-april-1 for pm by vict
 pm$ koll next
 house/renew-the-car-insurance-by-april-1 · Renew the car insurance by April 1 · attention (unattended): all steps done: mark the task done or plan the next phase
 
-pm$ koll summary set house/renew-the-car-insurance-by-april-1 "Renewed with If at 4900 SEK a year." --version 2
+pm$ koll summary set house/renew-the-car-insurance-by-april-1 "Renewed with If at 4900 SEK a year."
 summary set on house/renew-the-car-insurance-by-april-1 (version 3)
 
 pm$ koll task done house/renew-the-car-insurance-by-april-1

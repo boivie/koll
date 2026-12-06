@@ -1,5 +1,5 @@
 pm$ koll task create -f $CONFIG/plan.yaml
-created house/paint-the-house (active, driver pm, version 2)
+created house/paint-the-house (active, driver pm, version 1)
 section house/paint-the-house/quotes · Get quotes
   house/paint-the-house/list-painters · Find three local painters · open, ready · owner pm
     to fill: painters
@@ -9,7 +9,7 @@ section house/paint-the-house/quotes · Get quotes
 
 pm$ koll show house/paint-the-house
 house/paint-the-house · Paint the house
-state active · driver pm · version 2
+state active · driver pm · version 1
 summary: Scoping; need painter quotes.
 decisions:
   budget_sek: 45000

@@ -471,14 +471,21 @@ func (c *cmd) setSummary(tc *taskCtx, version int, summary string) error {
 	if err := checkText("summary", summary, maxSummaryLen); err != nil {
 		return err
 	}
-	if err := checkVersion("task "+tc.path(), tc.task.Version, version); err != nil {
-		return err
+	// A summary is meant to be overwritten, so the version is checked only
+	// when the writer sends one.
+	if version != 0 {
+		if err := checkVersion("task "+tc.path(), tc.task.Version, version); err != nil {
+			return err
+		}
 	}
 	if summary == tc.task.Summary {
 		return nil
 	}
 	tc.task.Summary = summary
-	tc.task.Version++
+	// A task's first version includes what it was created with.
+	if !tc.created {
+		tc.task.Version++
+	}
 	if err := c.saveTask(tc); err != nil {
 		return err
 	}

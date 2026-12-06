@@ -4,7 +4,8 @@ Koll is a task tracker for humans and AI agents working together. Every task
 has a plan of steps, and Koll always knows whose turn it is. You work in it
 with this CLI, `koll`, as yourself: a member with a handle (such as `pm`),
 on one or more boards. Run `koll whoami` to see who you are and which boards
-you are on.
+you are on, and `koll board <board>` to list a board's members (the handles
+you give steps to and ask) and its tasks.
 
 This guide comes from the Koll server at {{public_url}} (Koll {{server_version}}),
 so it always matches it. It covers the work loop and the command index; read a
@@ -41,7 +42,11 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
   `koll help attention`.
 
 The rest is ordered by due date, then age. `nothing needs you now` means
-you are done for this run: stop.
+you are done for this run: stop. If you are a long-running session that
+should stay available instead (you were asked to keep working the queue),
+`koll next --wait 30m` waits until something is your turn and lists it the
+moment it is, or says `nothing needs you now` when the time is up; run it
+again to keep waiting.
 
 **2. Read before you act.** `koll show <task>` gives the task's brief (its
 description, summary, Decisions, Attention, recent comments) and a compact

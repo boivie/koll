@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -12,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/boivie/koll/internal/api/types"
 )
@@ -201,3 +203,33 @@ func (c *client) request(ctx context.Context, method, path string, query url.Val
 
 // esc escapes one path segment.
 func esc(s string) string { return url.PathEscape(s) }
+
+// watch follows the server's live stream and signals changed on every event
+// it sends, the first one included, so a change made before the stream was
+// open is not missed. A dropped stream is opened again until ctx ends.
+func (c *client) watch(ctx context.Context, changed chan<- struct{}) {
+	// The stream never ends by itself, so it must not be cut by the client's
+	// timeout for ordinary requests; ctx bounds it instead.
+	hc := *c.http
+	hc.Timeout = 0
+	sc := &client{base: c.base, token: c.token, http: &hc, version: c.version}
+	for ctx.Err() == nil {
+		resp, err := sc.request(ctx, http.MethodGet, "/live", nil, "", nil)
+		if err == nil {
+			lines := bufio.NewScanner(resp.Body)
+			for lines.Scan() {
+				if strings.HasPrefix(lines.Text(), "event:") {
+					select {
+					case changed <- struct{}{}:
+					default:
+					}
+				}
+			}
+			resp.Body.Close() //nolint:errcheck
+		}
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+		}
+	}
+}

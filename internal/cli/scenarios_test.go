@@ -300,7 +300,7 @@ sections:
 	h.ok("implementer", "claim", "work/csv-export/deploy")
 	d = h.ok("implementer", "complete", "work/csv-export/deploy", "--field", "release=v2.14.0")
 	h.expect(d, "attention.added work/csv-export for victor")
-	h.ok("implementer", "summary", "set", "work/csv-export", "Shipped in v2.14.0.", "--version", "2")
+	h.ok("implementer", "summary", "set", "work/csv-export", "Shipped in v2.14.0.")
 
 	h.note("Every step is done, so the turn is victor's, the driver's.")
 	h.ok("victor", "needs")
@@ -378,7 +378,7 @@ func TestScenario_CarInsurance(t *testing.T) {
         after: [choose]
 `, "plan", "apply", task, "-f", "-", "--reason", "victor wants two quotes compared")
 	h.expect(d, "step.human_owned_changed "+task+"/choose for victor by pm")
-	h.ok("pm", "summary", "set", task, "Getting two quotes; victor picks, a human signs.", "--version", "1")
+	h.ok("pm", "summary", "set", task, "Getting two quotes; victor picks, a human signs.")
 	h.ok("pm", "complete", scope)
 
 	h.ok("pm", "next")
@@ -397,7 +397,7 @@ func TestScenario_CarInsurance(t *testing.T) {
 	h.note("The plan ran out, so the PM, the driver, has the turn again.")
 	h.ok("pm", "next")
 	h.says(task, "attention (unattended)")
-	h.ok("pm", "summary", "set", task, "Renewed with If at 4900 SEK a year.", "--version", "2")
+	h.ok("pm", "summary", "set", task, "Renewed with If at 4900 SEK a year.")
 	h.ok("pm", "task", "done", task)
 	h.ok("pm", "next")
 	h.says("nothing needs you now")
@@ -456,7 +456,7 @@ func TestScenario_PaintTheHouse(t *testing.T) {
         after: [call-painters]
         wait: { waiting_on: "spring", until: "2028-04-15" }
 `, "plan", "apply", task, "-f", "-", "--reason", "plan from victor's answers")
-	h.ok("pm", "summary", "set", task, "Plan drafted; waiting for victor's approval.", "--version", "1")
+	h.ok("pm", "summary", "set", task, "Plan drafted; waiting for victor's approval.")
 	h.ok("pm", "complete", task+"/scope-this-task")
 	h.ok("victor", "show", task)
 	h.says("approval", "painting", "waiting on spring until 2028-04-15")
@@ -481,7 +481,7 @@ func TestScenario_PaintTheHouse(t *testing.T) {
 		"--version", "1", "--reason", "victor: skip the north wall, ask about April")
 	h.expect(d, "step.human_owned_changed "+task+"/call-painters for human by pm")
 	h.ok("pm", "decision", "set", task, "walls", "east, south, west", "--reason", "north wall gets new siding in 2029")
-	h.ok("pm", "summary", "set", task, "Painters listed; calls next. Three walls only.", "--version", "2")
+	h.ok("pm", "summary", "set", task, "Painters listed; calls next. Three walls only.")
 	h.ok("pm", "next")
 	h.says("nothing needs you now")
 

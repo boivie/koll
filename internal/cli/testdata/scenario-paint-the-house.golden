@@ -54,7 +54,7 @@ webhook| step.human_owned_changed house/i-want-my-house-painted-next-year/paint 
 webhook| step.ready house/i-want-my-house-painted-next-year/approve-plan for victor by pm: ready, for victor
 ntfy| push to victor: step.ready house/i-want-my-house-painted-next-year/approve-plan
 
-pm$ koll summary set house/i-want-my-house-painted-next-year "Plan drafted; waiting for victor's approval." --version 1
+pm$ koll summary set house/i-want-my-house-painted-next-year "Plan drafted; waiting for victor's approval."
 summary set on house/i-want-my-house-painted-next-year (version 2)
 
 pm$ koll complete house/i-want-my-house-painted-next-year/scope-this-task
@@ -146,7 +146,7 @@ webhook| step.human_owned_changed house/i-want-my-house-painted-next-year/call-p
 pm$ koll decision set house/i-want-my-house-painted-next-year walls "east, south, west" --reason "north wall gets new siding in 2029"
 decision walls set on house/i-want-my-house-painted-next-year
 
-pm$ koll summary set house/i-want-my-house-painted-next-year "Painters listed; calls next. Three walls only." --version 2
+pm$ koll summary set house/i-want-my-house-painted-next-year "Painters listed; calls next. Three walls only."
 summary set on house/i-want-my-house-painted-next-year (version 3)
 
 pm$ koll next
@@ -186,6 +186,7 @@ decision painter set on house/i-want-my-house-painted-next-year
 
 pm$ koll board house
 house · House
+members: pm (agent), victor (human)
 active:
   house/i-want-my-house-painted-next-year · I want my house painted next year · driver pm
     waiting house/i-want-my-house-painted-next-year/paint · on spring until 2028-04-15T00:00:00Z

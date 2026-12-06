@@ -125,6 +125,7 @@ nothing in flight outside your hands
 
 victor$ koll board house
 house · House
+members: anna (human), dev (agent), pm (agent), victor (human)
 active:
   house/paint-the-house · Paint the house · driver pm · due 2027-03-20T00:00:00Z
     needs agent (1), anna (1), dev (2), human (2), unassigned (1), victor (2)
@@ -141,12 +142,14 @@ finished:
 
 victor$ koll board work
 work · Work
+members: dev (agent), victor (human)
 active:
   work/quarterly-report · Quarterly report · driver victor · due 2027-03-02T00:00:00Z, overdue
     needs dev (1), victor (1)
 
 pm$ koll board garden
 garden · Garden
+members: anna (human), pm (agent)
 active:
   garden/plant-tomatoes · Plant tomatoes · driver pm
     needs anna (1)
@@ -159,6 +162,28 @@ pm$ koll board house --json
 {
   "board": "house",
   "name": "House",
+  "members": [
+    {
+      "handle": "anna",
+      "display_name": "anna",
+      "kind": "human"
+    },
+    {
+      "handle": "dev",
+      "display_name": "dev",
+      "kind": "agent"
+    },
+    {
+      "handle": "pm",
+      "display_name": "Project manager",
+      "kind": "agent"
+    },
+    {
+      "handle": "victor",
+      "display_name": "Victor",
+      "kind": "human"
+    }
+  ],
   "tasks": [
     {
       "path": "house/paint-the-house",

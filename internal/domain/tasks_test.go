@@ -123,6 +123,12 @@ func TestEditTask_Versions(t *testing.T) {
 	if e.Details.CurrentVersion != 3 {
 		t.Fatalf("current version %d", e.Details.CurrentVersion)
 	}
+	// A summary is meant to be overwritten: without a version it is not
+	// checked, and it still moves the version on.
+	w.must(w.s.SetSummary(w.ctx, w.pm, ref, 0, "Waiting on quotes"))
+	if v := w.view(ref); v.Task.Summary != "Waiting on quotes" || v.Task.Version != 4 {
+		t.Fatalf("after an unversioned summary %+v", v.Task)
+	}
 	// An edit that changes nothing needs no version and writes no history.
 	n := len(w.history(ref))
 	w.must(w.s.EditTask(w.ctx, w.victor, ref, TaskEdit{Title: &title}))
@@ -131,7 +137,7 @@ func TestEditTask_Versions(t *testing.T) {
 	}
 	due := ""
 	w.must(w.s.EditTask(w.ctx, w.victor, ref, TaskEdit{Version: 3, Due: &due}))
-	if got := kinds(withoutAttention(w.history(ref))); !slices.Equal(got, []string{"task.created", "task.edited", "task.summary_set"}) {
+	if got := kinds(withoutAttention(w.history(ref))); !slices.Equal(got, []string{"task.created", "task.edited", "task.summary_set", "task.summary_set"}) {
 		t.Fatalf("history %v", got)
 	}
 }

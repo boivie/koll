@@ -350,7 +350,7 @@ type UpdateTask struct {
 
 // SetSummary is PUT /boards/{board}/tasks/{task}/summary.
 type SetSummary struct {
-	Version int    `json:"version" doc:"The task's version you last read."`
+	Version int    `json:"version,omitempty" doc:"The task's version you last read: checked when given. Without it the summary overwrites whatever is there."`
 	Summary string `json:"summary"`
 }
 
@@ -637,9 +637,10 @@ type BoardTask struct {
 // BoardTasks is GET /boards/{board}/tasks: active tasks, then on-hold ones
 // (each by due date, then age), then finished ones (most recent first).
 type BoardTasks struct {
-	Board string      `json:"board"`
-	Name  string      `json:"name"`
-	Tasks []BoardTask `json:"tasks"`
+	Board   string      `json:"board"`
+	Name    string      `json:"name"`
+	Members []MemberRef `json:"members" doc:"The board's members: the handles steps can be given to and asks sent to."`
+	Tasks   []BoardTask `json:"tasks"`
 }
 
 // Artifact is a note, link or file in a task's case file, on the task or on

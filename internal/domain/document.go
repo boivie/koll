@@ -623,7 +623,7 @@ func (s *Service) CreateTaskFromDocument(ctx context.Context, actor Actor, board
 			return err
 		}
 		if d.Summary != "" {
-			if err := c.setSummary(tc, tc.task.Version, d.Summary); err != nil {
+			if err := c.setSummary(tc, 0, d.Summary); err != nil {
 				return err
 			}
 		}

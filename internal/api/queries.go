@@ -140,7 +140,14 @@ func (s *server) registerQueries(a huma.API) {
 		if err != nil {
 			return nil, s.fail(err)
 		}
-		res := types.BoardTasks{Board: v.Board.Slug, Name: v.Board.Name, Tasks: []types.BoardTask{}}
+		bm, err := s.svc.BoardFor(ctx, actor(ctx), in.Board)
+		if err != nil {
+			return nil, s.fail(err)
+		}
+		res := types.BoardTasks{Board: v.Board.Slug, Name: v.Board.Name, Members: toBoard(bm.Board, bm.Members).Members, Tasks: []types.BoardTask{}}
+		if res.Members == nil {
+			res.Members = []types.MemberRef{}
+		}
 		for _, bt := range v.Tasks {
 			t := bt.Task
 			path := v.Board.Slug + "/" + t.Slug

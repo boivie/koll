@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -61,17 +62,46 @@ func (a *app) queueCmd(use, short, long string) *cobra.Command {
 	return &cobra.Command{
 		Use: use, Short: short, Long: long, Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := a.client()
-			if err != nil {
-				return err
-			}
-			var q types.Queue
-			raw, err := c.do(cmd.Context(), http.MethodGet, "/me/"+use, nil, nil, &q)
-			if err != nil {
-				return err
-			}
-			return a.emit(raw, func(w io.Writer) { printQueue(w, q) })
+			return a.showQueue(cmd, use, 0)
 		},
+	}
+}
+
+// showQueue prints a queue. With wait, an empty queue is read again on every
+// change the server announces until something is there or wait has passed.
+func (a *app) showQueue(cmd *cobra.Command, use string, wait time.Duration) error {
+	c, err := a.client()
+	if err != nil {
+		return err
+	}
+	read := func() (types.Queue, []byte, error) {
+		var q types.Queue
+		raw, err := c.do(cmd.Context(), http.MethodGet, "/me/"+use, nil, nil, &q)
+		return q, raw, err
+	}
+	if wait <= 0 {
+		q, raw, err := read()
+		if err != nil {
+			return err
+		}
+		return a.emit(raw, func(w io.Writer) { printQueue(w, q) })
+	}
+	ctx, cancel := context.WithTimeout(cmd.Context(), wait)
+	defer cancel()
+	changed := make(chan struct{}, 1)
+	go c.watch(ctx, changed)
+	for {
+		q, raw, err := read()
+		if err != nil {
+			return err
+		}
+		if len(q.Items) > 0 || ctx.Err() != nil {
+			return a.emit(raw, func(w io.Writer) { printQueue(w, q) })
+		}
+		select {
+		case <-changed:
+		case <-ctx.Done():
+		}
 	}
 }
 
@@ -83,7 +113,23 @@ oldest. Only active tasks count. "nothing needs you now" means there is
 nothing to do.`
 
 func (a *app) nextCmd() *cobra.Command {
-	return a.queueCmd("next", "What is your turn now: steps you hold, ready steps, asks for you, Attention", queueLong)
+	var wait time.Duration
+	cmd := &cobra.Command{
+		Use:   "next",
+		Short: "What is your turn now: steps you hold, ready steps, asks for you, Attention",
+		Long: queueLong + `
+
+With --wait, an empty queue is not the answer yet: koll waits until
+something is your turn (a step becomes ready, someone asks you, a wait
+ends) and then lists it, or, when the time is up, says "nothing needs you
+now". Use it to idle between runs instead of polling.`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return a.showQueue(cmd, "next", wait)
+		},
+	}
+	cmd.Flags().DurationVar(&wait, "wait", 0, "when nothing is your turn, wait up to this long (such as 30m) for something to be")
+	return cmd
 }
 
 func (a *app) needsCmd() *cobra.Command {
@@ -158,11 +204,12 @@ func turnLines(t *types.Turn) []string {
 func (a *app) boardCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "board <board>",
-		Short: "A board's tasks, with whose turn each active one is",
-		Long: `List a board's tasks: active ones (by due date, then age) with whose turn
-each is (who it needs, who is working on it, what it waits on, or that it
-is unattended and so its driver's turn), then on-hold ones, then finished
-ones, most recent first.`,
+		Short: "A board's members and tasks, with whose turn each active task is",
+		Long: `List a board's members (the handles to give steps to and send asks to),
+then its tasks: active ones (by due date, then age) with whose turn each is
+(who it needs, who is working on it, what it waits on, or that it is
+unattended and so its driver's turn), then on-hold ones, then finished ones,
+most recent first.`,
 		Args: exactArgs("<board>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()
@@ -181,6 +228,13 @@ ones, most recent first.`,
 
 func printBoard(w io.Writer, b types.BoardTasks) {
 	fmt.Fprintf(w, "%s · %s\n", b.Board, b.Name)
+	if len(b.Members) > 0 {
+		ms := make([]string, len(b.Members))
+		for i, m := range b.Members {
+			ms[i] = m.Handle + " (" + m.Kind + ")"
+		}
+		fmt.Fprintf(w, "members: %s\n", strings.Join(ms, ", "))
+	}
 	if len(b.Tasks) == 0 {
 		fmt.Fprintln(w, "no tasks")
 		return

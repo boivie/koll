@@ -14,4 +14,4 @@ var BuiltAt = ""
 // MinClientVersion is the oldest CLI the server serves. It is raised whenever
 // a command or flag is added or changed, because the server owns the help
 // text and must never document something an older binary cannot do.
-const MinClientVersion = "0.0.8"
+const MinClientVersion = "0.0.9"

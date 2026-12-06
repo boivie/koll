@@ -1,7 +1,7 @@
 # Victor scoped the feature upstream and writes the plan as one document.
 
 victor$ koll task create -f -
-created work/csv-export (active, driver victor, version 2)
+created work/csv-export (active, driver victor, version 1)
 section work/csv-export/build · Build
   work/csv-export/implement · Implement the export · open, ready · owner implementer
     to fill: pr_url
@@ -79,6 +79,7 @@ work/csv-export/deploy · Merge and deploy to production · waiting on productio
 
 victor$ koll board work
 work · Work
+members: implementer (agent), victor (human)
 active:
   work/csv-export · Export reports as CSV · driver victor
     waiting work/csv-export/deploy · on production deploy until 2027-03-01T10:00:00Z
@@ -111,8 +112,8 @@ completed work/csv-export/deploy
 webhook| attention.added work/csv-export for victor by implementer: attention (unattended): all steps done: mark the task done or plan the next phase
 ntfy| push to victor: attention.added work/csv-export
 
-implementer$ koll summary set work/csv-export "Shipped in v2.14.0." --version 2
-summary set on work/csv-export (version 3)
+implementer$ koll summary set work/csv-export "Shipped in v2.14.0."
+summary set on work/csv-export (version 2)
 
 # Every step is done, so the turn is victor's, the driver's.
 
@@ -143,7 +144,7 @@ past waits:
 
 victor$ koll show work/csv-export
 work/csv-export · Export reports as CSV
-state done · driver victor · version 3
+state done · driver victor · version 2
 summary: Shipped in v2.14.0.
 decisions:
   delimiter: ;

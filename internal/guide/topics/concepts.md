@@ -45,7 +45,8 @@ Task states: `active` (live work: its steps appear in queues), `on hold`
 (not live: being planned, or paused; its steps leave every queue but keep
 their state), `done` and `abandoned` (with an optional reason). Any member
 can move a task to any state: `koll task hold|activate|done|abandon`.
-`koll board <board>` lists a board's tasks with whose turn each is, and
+`koll board <board>` lists a board's members and its tasks with whose turn
+each is, and
 `koll waiting` what is in flight but not your turn: waits, asks for
 others, and steps others hold.
 
@@ -80,13 +81,13 @@ member's handle, `human`, `agent`, or nobody); an optional **due** time;
 
 Step states:
 
-| State     | Meaning                                                                         |
-| --------- | ------------------------------------------------------------------------------- |
+| State     | Meaning                                                                                     |
+| --------- | ------------------------------------------------------------------------------------------- |
 | `open`    | not started; **ready** once its task is active and every step in `after` is done or dropped |
-| `running` | claimed by one member, who is working it                                        |
-| `waiting` | paused on an `ask` to members, or a `wait` on the outside world or the clock    |
-| `done`    | finished, with its required fields filled                                       |
-| `dropped` | no longer needed, with a reason                                                 |
+| `running` | claimed by one member, who is working it                                                    |
+| `waiting` | paused on an `ask` to members, or a `wait` on the outside world or the clock                |
+| `done`    | finished, with its required fields filled                                                   |
+| `dropped` | no longer needed, with a reason                                                             |
 
 `after` is advice, not a lock: it decides when a step becomes ready, but any
 member can claim an `open` step out of order. A dropped step does not hold
@@ -171,8 +172,9 @@ or state, and working steps, need no reason.
 ## Versions
 
 Edits that overwrite text take the version you last read, so two members
-cannot silently overwrite each other: `koll task edit` and
-`koll summary set` take the task's version, `koll step edit --description`
+cannot silently overwrite each other: `koll task edit` takes the task's
+version (and `koll summary set` checks it when given; a summary is meant to
+be overwritten, so it does not need one), `koll step edit --description`
 and changing a filled field take the step's, and `koll artifact edit-note`
 takes the note's. `koll show` prints each `version`. If it changed since you
 read it, the edit is refused (`conflict`, exit 3) with the current version:

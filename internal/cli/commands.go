@@ -457,8 +457,7 @@ func (a *app) summaryCmd() *cobra.Command {
 			})
 		},
 	}
-	set.Flags().IntVar(&version, "version", 0, "the task's version you last read (koll show prints it) (required)")
-	_ = set.MarkFlagRequired("version")
+	set.Flags().IntVar(&version, "version", 0, "the task's version you last read (koll show prints it): refused if the task has moved on since")
 	return group("summary", "Set a task's status summary", set)
 }
 
