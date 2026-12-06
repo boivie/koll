@@ -18,9 +18,24 @@ func TestGuideIsServedWithoutSigningIn(t *testing.T) {
 	if ct := resp.Header.Get("Content-Type"); !strings.HasPrefix(ct, "text/markdown") {
 		t.Errorf("Content-Type %q", ct)
 	}
-	for _, want := range []string{"# Koll", "## The work loop", "# Attention", "# Plan documents", "# Commands", srv.URL + "/api/v1/schema/plan.json"} {
+	for _, want := range []string{"# Koll", "## The work loop", "## Commands", "## Topics", "plan-document", "koll help gardening"} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("the guide lacks %q", want)
+		}
+	}
+	for _, unwanted := range []string{"\n# Plan documents\n", "\n# Commands\n"} {
+		if strings.Contains(string(body), unwanted) {
+			t.Errorf("the entrypoint guide should not inline %q", unwanted)
+		}
+	}
+
+	resp, body = get(t, srv.URL+GuidePath+"/all")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status %d: %s", resp.StatusCode, body)
+	}
+	for _, want := range []string{"# Koll", "## The work loop", "# Attention", "# Plan documents", "# Commands", srv.URL + "/api/v1/schema/plan.json"} {
+		if !strings.Contains(string(body), want) {
+			t.Errorf("the full guide lacks %q", want)
 		}
 	}
 
@@ -34,7 +49,7 @@ func TestGuideIsServedWithoutSigningIn(t *testing.T) {
 	if err := json.Unmarshal(body, &e); err != nil {
 		t.Fatal(err)
 	}
-	if resp.StatusCode != http.StatusNotFound || e.Code != "not_found" || !strings.Contains(e.Message, "overview, concepts") {
+	if resp.StatusCode != http.StatusNotFound || e.Code != "not_found" || !strings.Contains(e.Message, "concepts, gardening") {
 		t.Fatalf("status %d: %+v", resp.StatusCode, e)
 	}
 }

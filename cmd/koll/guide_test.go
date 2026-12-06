@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"regexp"
 	"slices"
@@ -37,6 +38,62 @@ func TestReferenceHasEveryCommand(t *testing.T) {
 	}
 }
 
+func TestSummaryHasEveryTopLevelCommand(t *testing.T) {
+	root := newRootCmd(cli.DefaultEnv())
+	sum := guide.Summary(root)
+	for _, c := range root.Commands() {
+		if c.Hidden || c.Name() == "help" || c.Name() == "completion" || c.Name() == "serve" {
+			continue
+		}
+		label := c.Use
+		if c.HasSubCommands() {
+			label = c.Name()
+		}
+		if !strings.Contains(sum, "\n  "+label+"  ") {
+			t.Errorf("the command summary lacks %q:\n%s", label, sum)
+		}
+	}
+}
+
+func TestSubcommandSeeAlsoTopicsExist(t *testing.T) {
+	var buf bytes.Buffer
+	env := cli.DefaultEnv()
+	env.Stdout = &buf
+	env.Stderr = &buf
+	root := newRootCmd(env)
+	g, err := guide.New(guide.Options{Root: root, ServerVersion: "v1.2.3", MinClientVersion: "0.0.9"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := 0
+	for _, c := range guide.Commands(root)[1:] {
+		buf.Reset()
+		if err := c.Help(); err != nil {
+			t.Fatalf("%s --help: %v", c.CommandPath(), err)
+		}
+		for _, line := range strings.Split(buf.String(), "\n") {
+			rest, ok := strings.CutPrefix(line, "See also: ")
+			if !ok {
+				continue
+			}
+			for _, ref := range strings.Split(rest, ", ") {
+				found++
+				topic, ok := strings.CutPrefix(ref, "koll help ")
+				if !ok {
+					t.Errorf("%s: bad See also entry %q", c.CommandPath(), ref)
+					continue
+				}
+				if _, ok := g.Topic(topic); !ok {
+					t.Errorf("%s: See also references unknown topic %q", c.CommandPath(), topic)
+				}
+			}
+		}
+	}
+	if found == 0 {
+		t.Error("found no See also topic hints on any subcommand")
+	}
+}
+
 var (
 	fenced     = regexp.MustCompile("(?s)```[a-z]*\n(.*?)```")
 	inlineKoll = regexp.MustCompile("`(koll [^`]+)`")
@@ -49,7 +106,7 @@ var (
 func TestGuideExamplesExist(t *testing.T) {
 	text := fullGuide(t)
 	// The reference is generated from the tree; the prose is what can drift.
-	prose := text[:strings.Index(text, "# Commands")]
+	prose := text[:strings.Index(text, "\n# Commands\n")]
 	n := 0
 	check := func(example string, strict bool) {
 		n++
@@ -108,7 +165,8 @@ func exampleProblems(example string, strict bool) []string {
 	}
 	words = words[1:] // koll
 	if len(words) > 0 && words[0] == "help" {
-		if len(words) > 1 && !strings.HasPrefix(words[1], "<") && !slices.Contains(guide.Names(), words[1]) {
+		if len(words) > 1 && !strings.HasPrefix(words[1], "<") &&
+			words[1] != "all" && words[1] != "overview" && !slices.Contains(guide.Names(), words[1]) {
 			return []string{"no guide topic " + words[1]}
 		}
 		return nil

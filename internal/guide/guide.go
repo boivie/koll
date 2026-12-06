@@ -1,7 +1,9 @@
 // Package guide is the help text agents learn Koll from: markdown topics
-// embedded in the server, plus a command reference generated from the
-// binary's own command tree, so it cannot drift from the commands it
-// describes. The server serves it; koll --help prints it.
+// embedded in the server, plus a command summary and reference generated from
+// the binary's own command tree, so they cannot drift from the commands they
+// describe. The server serves the entrypoint (overview + compact command and
+// topic index) at /api/v1/guide for koll --help, and each deeper topic on
+// demand at /api/v1/guide/<topic> for koll help <topic>.
 package guide
 
 import (
@@ -17,30 +19,30 @@ import (
 //go:embed topics/*.md
 var topicFiles embed.FS
 
-// Topic is one part of the guide, read alone with koll help <name>.
+// Topic is one deeper part of the guide, read on demand with koll help <name>.
 type Topic struct {
 	Name    string
 	Summary string
 }
 
-// topics is the guide in reading order. Each but commands has a file
-// topics/<name>.md; commands is generated.
+// topics is the deeper guide topics in reading order. Each but commands has a
+// file topics/<name>.md; commands is generated. overview.md is the entrypoint
+// printed by koll --help.
 var topics = []Topic{
-	{"overview", "what Koll is, and the work loop: next, show, claim, then complete, ask, wait or drop"},
 	{"concepts", "tasks, plans, steps, waiting, fields and Decisions, references, versions, times and errors"},
 	{"gardening", "keeping a task's plan, summary and Decisions in shape, and when to ask a human"},
 	{"attention", "what puts a task in your queue, and what clears it"},
 	{"plan-document", "creating a task with its whole plan, or adding to a plan, in one call"},
 	{"install", "getting the koll CLI that matches this server, and configuring it"},
-	{"commands", "every command and its flags"},
+	{"commands", "every command and all its flags"},
 }
 
-// Topics lists the guide's topics in reading order.
+// Topics lists the deeper guide topics in reading order.
 func Topics() []Topic { return append([]Topic(nil), topics...) }
 
 // Options is what the guide says about the server serving it.
 type Options struct {
-	// Root is the binary's command tree, for the command reference.
+	// Root is the binary's command tree, for the command summary and reference.
 	Root *cobra.Command
 	// ServerVersion and MinClientVersion are the server's version and the
 	// oldest koll it accepts.
@@ -53,10 +55,11 @@ type Options struct {
 
 // Guide is the rendered guide.
 type Guide struct {
-	text map[string]string
+	overview string
+	text     map[string]string
 }
 
-// New renders every topic once.
+// New renders the entrypoint and every topic once.
 func New(o Options) (*Guide, error) {
 	vars := strings.NewReplacer(
 		"{{server_version}}", o.ServerVersion,
@@ -64,8 +67,16 @@ func New(o Options) (*Guide, error) {
 		"{{install}}", o.InstallLine,
 		"{{public_url}}", strings.TrimRight(o.PublicURL, "/"),
 		"{{topics}}", topicList(),
+		"{{commands}}", Summary(o.Root),
 	)
-	g := &Guide{text: map[string]string{}}
+	ob, err := topicFiles.ReadFile("topics/overview.md")
+	if err != nil {
+		return nil, fmt.Errorf("guide overview: %w", err)
+	}
+	g := &Guide{
+		overview: strings.TrimRight(vars.Replace(string(ob)), "\n") + "\n",
+		text:     map[string]string{},
+	}
 	for _, t := range topics {
 		if t.Name == "commands" {
 			g.text[t.Name] = Reference(o.Root)
@@ -80,17 +91,29 @@ func New(o Options) (*Guide, error) {
 	return g, nil
 }
 
-// Topic is one topic's text.
+// Overview is the entrypoint guide: the work loop, compact command index and
+// topic list that koll --help prints.
+func (g *Guide) Overview() string { return g.overview }
+
+// Topic is one topic's text. "overview" returns the entrypoint and "all"
+// returns the full concatenated guide.
 func (g *Guide) Topic(name string) (string, bool) {
+	switch name {
+	case "overview":
+		return g.overview, true
+	case "all":
+		return g.Full(), true
+	}
 	s, ok := g.text[name]
 	return s, ok
 }
 
-// Full is every topic in reading order: what koll --help prints.
+// Full is the entrypoint followed by every topic in reading order.
 func (g *Guide) Full() string {
-	parts := make([]string, len(topics))
-	for i, t := range topics {
-		parts[i] = strings.TrimRight(g.text[t.Name], "\n")
+	parts := make([]string, 0, len(topics)+1)
+	parts = append(parts, strings.TrimRight(g.overview, "\n"))
+	for _, t := range topics {
+		parts = append(parts, strings.TrimRight(g.text[t.Name], "\n"))
 	}
 	return strings.Join(parts, "\n\n") + "\n"
 }
@@ -108,6 +131,57 @@ func topicList() string {
 	var b strings.Builder
 	for _, t := range topics {
 		fmt.Fprintf(&b, "  %-14s %s\n", t.Name, t.Summary)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+// Summary is the compact top-level command and group index for koll --help,
+// leaving flags and subcommands to koll <command> --help and koll help commands.
+func Summary(root *cobra.Command) string {
+	if root == nil {
+		return "(This server has no command tree to describe.)"
+	}
+	var cmds, groups []*cobra.Command
+	hasServe := false
+	width := 0
+	for _, c := range root.Commands() {
+		if c.Hidden || c.Name() == "help" || c.Name() == "completion" {
+			continue
+		}
+		if c.Name() == "serve" {
+			hasServe = true
+			continue
+		}
+		if c.HasSubCommands() {
+			groups = append(groups, c)
+			if len(c.Name()) > width {
+				width = len(c.Name())
+			}
+		} else {
+			cmds = append(cmds, c)
+			if len(c.Use) > width {
+				width = len(c.Use)
+			}
+		}
+	}
+	var b strings.Builder
+	b.WriteString("Every command also takes `--json`. Run `koll <command> --help` for flags and\n")
+	b.WriteString("details, `koll <group> --help` for a group's subcommands, or `koll help commands`\n")
+	b.WriteString("for every command and flag at once.\n")
+	if len(cmds) > 0 {
+		b.WriteString("\nCommands:\n")
+		for _, c := range cmds {
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, c.Use, c.Short)
+		}
+	}
+	if len(groups) > 0 {
+		b.WriteString("\nGroups:\n")
+		for _, c := range groups {
+			fmt.Fprintf(&b, "  %-*s  %s\n", width, c.Name(), c.Short)
+		}
+	}
+	if hasServe {
+		b.WriteString("\nTo run a server: `koll serve --help`.")
 	}
 	return strings.TrimRight(b.String(), "\n")
 }

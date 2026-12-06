@@ -47,10 +47,10 @@ func markdown(s string) *guideOutput {
 func (s *server) registerGuide(a huma.API, g *guide.Guide) {
 	huma.Register(a, public(huma.Operation{
 		OperationID: "get-guide", Method: http.MethodGet, Path: GuidePath,
-		Summary: "The whole guide to working with Koll, as markdown (koll --help)",
+		Summary: "The guide to working with Koll, as markdown (koll --help)",
 		Tags:    []string{"meta"}, Security: []map[string][]string{},
 	}), func(context.Context, *struct{}) (*guideOutput, error) {
-		return markdown(g.Full()), nil
+		return markdown(g.Overview()), nil
 	})
 
 	huma.Register(a, public(huma.Operation{
@@ -62,7 +62,7 @@ func (s *server) registerGuide(a huma.API, g *guide.Guide) {
 	}) (*guideOutput, error) {
 		text, ok := g.Topic(in.Topic)
 		if !ok {
-			return nil, s.fail(domain.Errorf(domain.CodeNotFound, "no guide topic %q; the topics are %s",
+			return nil, s.fail(domain.Errorf(domain.CodeNotFound, "no guide topic %q; the topics are %s (or all)",
 				in.Topic, strings.Join(guide.Names(), ", ")))
 		}
 		return markdown(text), nil

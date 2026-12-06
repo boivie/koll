@@ -25,7 +25,20 @@ func render(t *testing.T, root *cobra.Command) *guide.Guide {
 
 func TestEveryTopicRenders(t *testing.T) {
 	g := render(t, nil)
+	overview := g.Overview()
 	full := g.Full()
+	if !strings.Contains(full, strings.TrimSpace(overview)) {
+		t.Error("the full guide leaves out the overview")
+	}
+	if strings.Contains(overview, "{{") {
+		t.Errorf("overview has a placeholder left: %s", overview[strings.Index(overview, "{{"):])
+	}
+	if got, ok := g.Topic("overview"); !ok || got != overview {
+		t.Error("topic overview did not match Overview()")
+	}
+	if got, ok := g.Topic("all"); !ok || got != full {
+		t.Error("topic all did not match Full()")
+	}
 	for _, name := range guide.Names() {
 		text, ok := g.Topic(name)
 		if !ok || strings.TrimSpace(text) == "" {
@@ -86,5 +99,30 @@ func TestReferenceListsCommandsAndFlags(t *testing.T) {
 	}
 	if strings.Contains(got, "secret") {
 		t.Error("the reference lists a hidden command")
+	}
+}
+
+func TestSummaryListsCommandsAndGroups(t *testing.T) {
+	root := &cobra.Command{Use: "koll"}
+	run := &cobra.Command{Use: "run <step>", Short: "Run a step", RunE: func(*cobra.Command, []string) error { return nil }}
+	group := &cobra.Command{Use: "group", Short: "A group"}
+	group.AddCommand(&cobra.Command{Use: "child", Short: "A child command", Run: func(*cobra.Command, []string) {}})
+	serve := &cobra.Command{Use: "serve", Short: "Run server"}
+	serve.AddCommand(&cobra.Command{Use: "backup", Short: "Backup", Run: func(*cobra.Command, []string) {}})
+	root.AddCommand(run, group, serve, &cobra.Command{Use: "secret", Hidden: true, Run: func(*cobra.Command, []string) {}})
+	got := guide.Summary(root)
+	for _, want := range []string{
+		"Commands:\n  run <step>  Run a step\n",
+		"Groups:\n  group       A group\n",
+		"To run a server: `koll serve --help`.",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the summary lacks %q:\n%s", want, got)
+		}
+	}
+	for _, unwanted := range []string{"secret", "child", "backup"} {
+		if strings.Contains(got, unwanted) {
+			t.Errorf("the summary should not list %q:\n%s", unwanted, got)
+		}
 	}
 }

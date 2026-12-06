@@ -6,13 +6,10 @@ with this CLI, `koll`, as yourself: a member with a handle (such as `pm`),
 on one or more boards. Run `koll whoami` to see who you are and which boards
 you are on.
 
-This guide comes from the Koll server you talk to, at {{public_url}}
-(Koll {{server_version}}), so it always matches it. Its topics, also one at
-a time with `koll help <topic>`:
-
-{{topics}}
-
-`koll <command> --help` describes one command in full.
+This guide comes from the Koll server at {{public_url}} (Koll {{server_version}}),
+so it always matches it. It covers the work loop and the command index; read a
+deeper topic with `koll help <topic>` before acting in that area (listed at the
+end), or `koll <command> --help` for one command's flags.
 
 ## The work loop
 
@@ -117,11 +114,11 @@ Output is compact text, one fact per line, and always uses full paths
 (`house/paint-the-house/quotes`) that you can paste into the next command.
 `--json` on any command prints the API's JSON response instead.
 
-| Exit | Meaning                                                                            |
-| ---- | ---------------------------------------------------------------------------------- |
-| 0    | done                                                                               |
-| 1    | an error: the server cannot be reached, no or a bad token, a koll too old, a bug   |
-| 2    | called wrongly: a bad flag or argument, an invalid value, or nothing by that name  |
+| Exit | Meaning                                                                             |
+| ---- | ----------------------------------------------------------------------------------- |
+| 0    | done                                                                                |
+| 1    | an error: the server cannot be reached, no or a bad token, a koll too old, a bug    |
+| 2    | called wrongly: a bad flag or argument, an invalid value, or nothing by that name   |
 | 3    | refused by a rule or by someone else's change: read the message and do what it says |
 
 Errors print on stderr as `error (<code>): <message>`, and the message says
@@ -131,3 +128,14 @@ what to do next, for example:
 error (missing_fields): step house/paint-the-house/call is not done: fill its required fields first (--field key=value): call_notes
 missing fields: call_notes
 ```
+
+## Commands
+
+{{commands}}
+
+## Topics
+
+Read a topic with `koll help <topic>` before working in that area (or
+`koll help all` for the whole guide):
+
+{{topics}}

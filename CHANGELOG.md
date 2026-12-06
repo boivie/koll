@@ -11,6 +11,7 @@ releases without an upgrade path.
 
 ### Changed
 
+- `koll --help` now prints a concise overview.
 - Built with Go 1.27.4.
 - Help shows a flag that takes no value as `--json[=true|false]`.
 

@@ -29,10 +29,13 @@ func TestHelpPrintsTheServersGuide(t *testing.T) {
 		if want := strings.ReplaceAll(string(served), h.srv.URL, "$URL") + "\n"; got != want {
 			t.Errorf("koll %v printed something other than the server's guide:\n%s", args, got)
 		}
-		for _, want := range []string{"## The work loop", "  koll claim <step>\n"} {
+		for _, want := range []string{"## The work loop", "## Commands", "  claim <step>", "## Topics"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("koll %v: the guide lacks %q", args, want)
 			}
+		}
+		if strings.Contains(got, "# Plan documents") {
+			t.Errorf("koll %v should print the entrypoint guide, not every topic", args)
 		}
 	}
 }
