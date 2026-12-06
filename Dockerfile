@@ -29,7 +29,7 @@
 # Web: the SPA the binary embeds (web/dist). Runs on the build platform; its
 # output is the same for every target.
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:22-bookworm@sha256:e13726ca604184d7a91fcacab1fc09eefd642dc28e79ac34e85540dd93b78cfb AS web-builder
+FROM --platform=$BUILDPLATFORM node:25-bookworm@sha256:78839ac448c23517f8eab2e8f7943d9b4f73979eb7f8bed2c73dbf72ff869e7b AS web-builder
 WORKDIR /src/web
 
 COPY web/package.json web/package-lock.json ./
@@ -45,7 +45,7 @@ RUN npm run build
 # build platform for either target, with no emulation. The web app comes
 # from the web stage, never from the build context.
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM golang:1.26.11-bookworm@sha256:dc40a13b61304647ed7e5d581d246b86413dfc29d63c6d018310feb93cd98fc0 AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-builder
 WORKDIR /src
 
 ARG TARGETARCH
