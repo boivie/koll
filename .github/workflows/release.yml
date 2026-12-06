@@ -1,0 +1,145 @@
+# Releases koll from a version tag (v1.2.3): the same checks as CI, then the
+# binaries for linux, darwin and windows on amd64 and arm64 with SHA256SUMS
+# attached to a GitHub release, and a multi-arch container image.
+#
+# Run by hand (workflow_dispatch) it is a dry run: it checks and builds
+# everything, keeps the binaries as a workflow artifact and builds the image,
+# but creates no release and pushes nothing. That is how to test it.
+#
+# Actions are pinned by commit, with the release in a comment.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'The version to stamp into the dry-run build, such as v0.0.0-test'
+        required: true
+        default: v0.0.0-dryrun
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # The container image to publish, without a tag. Pushed with the workflow's
+  # own token, so the image job needs no secrets.
+  IMAGE: ghcr.io/boivie/koll
+  VERSION: ${{ github.event_name == 'push' && github.ref_name || inputs.version }}
+  PUBLISH: ${{ github.event_name == 'push' }}
+  NODE_VERSION: '22' # the Dockerfile's node image
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  checks:
+    name: Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: scripts/ci.sh
+
+  binaries:
+    name: Binaries
+    needs: [checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      # The script builds the web app every binary embeds.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: scripts/build-release.sh "$VERSION" dist
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: koll-${{ env.VERSION }}
+          path: dist
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    name: GitHub release
+    if: github.event_name == 'push'
+    needs: [binaries]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: koll-${{ env.VERSION }}
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # A tag with a hyphen (v1.2.0-rc.1) is a prerelease, so it never
+        # becomes the "latest" the install line and client_too_old point to.
+        run: |
+          flags=(--verify-tag --generate-notes --title "Koll $VERSION")
+          [[ "$VERSION" == *-* ]] && flags+=(--prerelease)
+          gh release create "$VERSION" dist/* --repo "$GITHUB_REPOSITORY" "${flags[@]}"
+
+  image:
+    name: Container image
+    needs: [checks]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Image name and tags
+        id: meta
+        run: |
+          image=$IMAGE
+          tags="$image:$VERSION"
+          # Only a final release moves latest.
+          [[ "$VERSION" != *-* ]] && tags="$tags,$image:latest"
+          {
+            echo "tags=$tags"
+            echo "built_at=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          } >>"$GITHUB_OUTPUT"
+      - name: Log in to the registry
+        if: env.PUBLISH == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      # The Dockerfile cross-compiles and its runtime stage runs nothing, so
+      # both platforms build without emulation.
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: ${{ env.PUBLISH == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            BUILT_AT=${{ steps.meta.outputs.built_at }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

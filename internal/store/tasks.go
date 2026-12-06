@@ -1,0 +1,431 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"time"
+)
+
+// Task is a row of tasks.
+type Task struct {
+	ID          int64
+	BoardID     int64
+	Slug        string
+	Title       string
+	Description string
+	Summary     string
+	State       string
+	StateReason string
+	DriverID    int64
+	Due         *time.Time
+	Unattended  bool
+	Version     int
+	CreatedBy   int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+// Decision is a row of decisions.
+type Decision struct {
+	TaskID    int64
+	Key       string
+	Value     string
+	UpdatedBy int64
+	UpdatedAt time.Time
+}
+
+// Section is a row of sections.
+type Section struct {
+	ID       int64
+	TaskID   int64
+	Slug     string
+	Title    string
+	Position int
+}
+
+// Step is a row of steps.
+type Step struct {
+	ID            int64
+	TaskID        int64
+	Slug          string
+	SectionID     int64
+	Position      int
+	Title         string
+	Description   string
+	State         string
+	OwnerKind     string // "member", "human", "agent", or "" for unassigned
+	OwnerMemberID int64  // set when OwnerKind is "member"
+	Due           *time.Time
+	ClaimedBy     int64 // 0 when unclaimed
+	ClaimedAt     *time.Time
+	DropReason    string
+	Ready         bool
+	Version       int
+	CreatedBy     int64
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
+}
+
+// After is one row of step_after: Step comes after After.
+type After struct {
+	StepID  int64
+	AfterID int64
+}
+
+// Field is a row of step_fields.
+type Field struct {
+	StepID   int64
+	Key      string
+	Label    string
+	Required bool
+	Position int
+	Value    *string // nil until filled
+	FilledBy int64   // 0 until filled
+	FilledAt *time.Time
+}
+
+func nullInt(id int64) sql.Null[int64] {
+	return sql.Null[int64]{V: id, Valid: id != 0}
+}
+
+// Tasks
+
+const taskCols = `t.id, t.board_id, t.slug, t.title, t.description, t.summary, t.state, t.state_reason,
+	t.driver_id, t.due, t.unattended, t.version, t.created_by, t.created_at, t.updated_at`
+
+func scanTask(sc scanner) (Task, error) {
+	var t Task
+	var due NullTime
+	var created, updated Time
+	err := sc.Scan(&t.ID, &t.BoardID, &t.Slug, &t.Title, &t.Description, &t.Summary, &t.State, &t.StateReason,
+		&t.DriverID, &due, &t.Unattended, &t.Version, &t.CreatedBy, &created, &updated)
+	t.Due, t.CreatedAt, t.UpdatedAt = ptr(due), created.Time, updated.Time
+	return t, err
+}
+
+// TaskByID reads one task.
+func (r Reader) TaskByID(ctx context.Context, id int64) (Task, error) {
+	t, err := scanTask(r.q.QueryRowContext(ctx, `SELECT `+taskCols+` FROM tasks t WHERE t.id = ?`, id))
+	return t, one("task", err)
+}
+
+// TaskBySlug reads the task with this slug on a board.
+func (r Reader) TaskBySlug(ctx context.Context, boardID int64, slug string) (Task, error) {
+	t, err := scanTask(r.q.QueryRowContext(ctx, `SELECT `+taskCols+` FROM tasks t WHERE t.board_id = ? AND t.slug = ?`, boardID, slug))
+	return t, one("task", err)
+}
+
+// TaskSlugTaken reports whether a task on the board has this slug, whatever
+// its state.
+func (r Reader) TaskSlugTaken(ctx context.Context, boardID int64, slug string) (bool, error) {
+	var n int
+	err := r.q.QueryRowContext(ctx, `SELECT COUNT(*) FROM tasks WHERE board_id = ? AND slug = ?`, boardID, slug).Scan(&n)
+	return n > 0, one("task", err)
+}
+
+// TasksWithSlugFor lists the tasks with this slug on the boards the member is
+// on, by board slug.
+func (r Reader) TasksWithSlugFor(ctx context.Context, memberID int64, slug string) ([]Task, error) {
+	return list(ctx, r.q, "tasks", scanTask, `
+		SELECT `+taskCols+`
+		FROM tasks t
+		JOIN board_members bm ON bm.board_id = t.board_id AND bm.member_id = ?
+		JOIN boards b ON b.id = t.board_id
+		WHERE t.slug = ? ORDER BY b.slug`, memberID, slug)
+}
+
+// InsertTask adds t and answers its id.
+func (tx *Tx) InsertTask(ctx context.Context, t Task) (int64, error) {
+	res, err := tx.tx.ExecContext(ctx, `
+		INSERT INTO tasks (board_id, slug, title, description, summary, state, state_reason, driver_id,
+			due, version, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		t.BoardID, t.Slug, t.Title, t.Description, t.Summary, t.State, t.StateReason, t.DriverID,
+		null(t.Due), t.Version, t.CreatedBy, T(t.CreatedAt), T(t.UpdatedAt))
+	if err != nil {
+		return 0, fmt.Errorf("insert task: %w", err)
+	}
+	return res.LastInsertId()
+}
+
+// UpdateTask writes t's mutable columns. It does not touch unattended, which
+// only reconcile writes.
+func (tx *Tx) UpdateTask(ctx context.Context, t Task) error {
+	return tx.exec(ctx, "update task", `
+		UPDATE tasks SET title = ?, description = ?, summary = ?, state = ?, state_reason = ?, driver_id = ?,
+			due = ?, version = ?, updated_at = ?
+		WHERE id = ?`,
+		t.Title, t.Description, t.Summary, t.State, t.StateReason, t.DriverID, null(t.Due), t.Version,
+		T(t.UpdatedAt), t.ID)
+}
+
+// SetTaskUnattended records whether a task is unattended.
+func (tx *Tx) SetTaskUnattended(ctx context.Context, id int64, unattended bool) error {
+	return tx.exec(ctx, "set task unattended", `UPDATE tasks SET unattended = ? WHERE id = ?`, unattended, id)
+}
+
+// TouchTask records that the task or its plan changed.
+func (tx *Tx) TouchTask(ctx context.Context, id int64, at time.Time) error {
+	return tx.exec(ctx, "touch task", `UPDATE tasks SET updated_at = ? WHERE id = ?`, T(at), id)
+}
+
+// Decisions
+
+func scanDecision(sc scanner) (Decision, error) {
+	var d Decision
+	var at Time
+	err := sc.Scan(&d.TaskID, &d.Key, &d.Value, &d.UpdatedBy, &at)
+	d.UpdatedAt = at.Time
+	return d, err
+}
+
+// Decisions lists a task's Decisions by key.
+func (r Reader) Decisions(ctx context.Context, taskID int64) ([]Decision, error) {
+	return list(ctx, r.q, "decisions", scanDecision, `
+		SELECT task_id, key, value, updated_by, updated_at FROM decisions WHERE task_id = ? ORDER BY key`, taskID)
+}
+
+// Decision reads one Decision.
+func (r Reader) Decision(ctx context.Context, taskID int64, key string) (Decision, error) {
+	d, err := scanDecision(r.q.QueryRowContext(ctx, `
+		SELECT task_id, key, value, updated_by, updated_at FROM decisions WHERE task_id = ? AND key = ?`, taskID, key))
+	return d, one("decision", err)
+}
+
+// PutDecision sets a Decision, adding it if it is new.
+func (tx *Tx) PutDecision(ctx context.Context, d Decision) error {
+	return tx.exec(ctx, "put decision", `
+		INSERT INTO decisions (task_id, key, value, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
+		ON CONFLICT (task_id, key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by,
+			updated_at = excluded.updated_at`,
+		d.TaskID, d.Key, d.Value, d.UpdatedBy, T(d.UpdatedAt))
+}
+
+// DeleteDecision removes a Decision.
+func (tx *Tx) DeleteDecision(ctx context.Context, taskID int64, key string) error {
+	return tx.exec(ctx, "delete decision", `DELETE FROM decisions WHERE task_id = ? AND key = ?`, taskID, key)
+}
+
+// Sections
+
+func scanSection(sc scanner) (Section, error) {
+	var s Section
+	err := sc.Scan(&s.ID, &s.TaskID, &s.Slug, &s.Title, &s.Position)
+	return s, err
+}
+
+// Sections lists a task's sections in order.
+func (r Reader) Sections(ctx context.Context, taskID int64) ([]Section, error) {
+	return list(ctx, r.q, "sections", scanSection, `
+		SELECT id, task_id, slug, title, position FROM sections WHERE task_id = ? ORDER BY position, id`, taskID)
+}
+
+// InsertSection adds s and answers its id.
+func (tx *Tx) InsertSection(ctx context.Context, s Section) (int64, error) {
+	res, err := tx.tx.ExecContext(ctx, `INSERT INTO sections (task_id, slug, title, position) VALUES (?, ?, ?, ?)`,
+		s.TaskID, s.Slug, s.Title, s.Position)
+	if err != nil {
+		return 0, fmt.Errorf("insert section: %w", err)
+	}
+	return res.LastInsertId()
+}
+
+// UpdateSection writes a section's title and position.
+func (tx *Tx) UpdateSection(ctx context.Context, s Section) error {
+	return tx.exec(ctx, "update section", `UPDATE sections SET title = ?, position = ? WHERE id = ?`, s.Title, s.Position, s.ID)
+}
+
+// DeleteSection removes an empty section.
+func (tx *Tx) DeleteSection(ctx context.Context, id int64) error {
+	return tx.exec(ctx, "delete section", `DELETE FROM sections WHERE id = ?`, id)
+}
+
+// NameTaken reports whether a section or a step of the task has this slug:
+// the two share one namespace.
+func (r Reader) NameTaken(ctx context.Context, taskID int64, slug string) (bool, error) {
+	var n int
+	err := r.q.QueryRowContext(ctx, `
+		SELECT (SELECT COUNT(*) FROM sections WHERE task_id = ?1 AND slug = ?2)
+		     + (SELECT COUNT(*) FROM steps WHERE task_id = ?1 AND slug = ?2)`, taskID, slug).Scan(&n)
+	return n > 0, one("slug", err)
+}
+
+// Steps
+
+const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.description, s.state,
+	COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.due, COALESCE(s.claimed_by, 0), s.claimed_at,
+	s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at`
+
+func scanStep(sc scanner) (Step, error) {
+	var s Step
+	var due, claimed NullTime
+	var created, updated Time
+	err := sc.Scan(&s.ID, &s.TaskID, &s.Slug, &s.SectionID, &s.Position, &s.Title, &s.Description, &s.State,
+		&s.OwnerKind, &s.OwnerMemberID, &due, &s.ClaimedBy, &claimed, &s.DropReason, &s.Ready, &s.Version,
+		&s.CreatedBy, &created, &updated)
+	s.Due, s.ClaimedAt, s.CreatedAt, s.UpdatedAt = ptr(due), ptr(claimed), created.Time, updated.Time
+	return s, err
+}
+
+// Steps lists a task's steps in plan order: by section, then position.
+func (r Reader) Steps(ctx context.Context, taskID int64) ([]Step, error) {
+	return list(ctx, r.q, "steps", scanStep, `
+		SELECT `+stepCols+` FROM steps s JOIN sections x ON x.id = s.section_id
+		WHERE s.task_id = ? ORDER BY x.position, x.id, s.position, s.id`, taskID)
+}
+
+// StepBySlug reads the step with this slug in a task.
+func (r Reader) StepBySlug(ctx context.Context, taskID int64, slug string) (Step, error) {
+	s, err := scanStep(r.q.QueryRowContext(ctx, `SELECT `+stepCols+` FROM steps s WHERE s.task_id = ? AND s.slug = ?`, taskID, slug))
+	return s, one("step", err)
+}
+
+// StepByID reads one step.
+func (r Reader) StepByID(ctx context.Context, id int64) (Step, error) {
+	s, err := scanStep(r.q.QueryRowContext(ctx, `SELECT `+stepCols+` FROM steps s WHERE s.id = ?`, id))
+	return s, one("step", err)
+}
+
+// InsertStep adds s and answers its id.
+func (tx *Tx) InsertStep(ctx context.Context, s Step) (int64, error) {
+	res, err := tx.tx.ExecContext(ctx, `
+		INSERT INTO steps (task_id, slug, section_id, position, title, description, state, owner_kind,
+			owner_member_id, due, version, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		s.TaskID, s.Slug, s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
+		nullInt(s.OwnerMemberID), null(s.Due), s.Version, s.CreatedBy, T(s.CreatedAt), T(s.UpdatedAt))
+	if err != nil {
+		return 0, fmt.Errorf("insert step: %w", err)
+	}
+	return res.LastInsertId()
+}
+
+// UpdateStep writes s's mutable columns. It does not touch ready, which only
+// reconcile writes.
+func (tx *Tx) UpdateStep(ctx context.Context, s Step) error {
+	return tx.exec(ctx, "update step", `
+		UPDATE steps SET section_id = ?, position = ?, title = ?, description = ?, state = ?, owner_kind = ?,
+			owner_member_id = ?, due = ?, claimed_by = ?, claimed_at = ?, drop_reason = ?, version = ?,
+			updated_at = ?
+		WHERE id = ?`,
+		s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
+		nullInt(s.OwnerMemberID), null(s.Due), nullInt(s.ClaimedBy), null(s.ClaimedAt), s.DropReason, s.Version,
+		T(s.UpdatedAt), s.ID)
+}
+
+// SetStepReady records a step's readiness.
+func (tx *Tx) SetStepReady(ctx context.Context, id int64, ready bool) error {
+	return tx.exec(ctx, "set step ready", `UPDATE steps SET ready = ? WHERE id = ?`, ready, id)
+}
+
+// ClaimStep moves an open step to running, held by memberID, in one
+// conditional update, and reports whether it did. False means the step was
+// no longer open: someone else got there first.
+func (tx *Tx) ClaimStep(ctx context.Context, id, memberID int64, at time.Time) (bool, error) {
+	res, err := tx.tx.ExecContext(ctx, `
+		UPDATE steps SET state = 'running', claimed_by = ?, claimed_at = ?, updated_at = ?
+		WHERE id = ? AND state = 'open'`, memberID, T(at), T(at), id)
+	if err != nil {
+		return false, fmt.Errorf("claim step: %w", err)
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return false, fmt.Errorf("claim step: %w", err)
+	}
+	return n == 1, nil
+}
+
+// AfterLinks lists every after link between a task's steps.
+func (r Reader) AfterLinks(ctx context.Context, taskID int64) ([]After, error) {
+	return list(ctx, r.q, "after links", func(sc scanner) (After, error) {
+		var a After
+		err := sc.Scan(&a.StepID, &a.AfterID)
+		return a, err
+	}, `
+		SELECT a.step_id, a.after_step_id FROM step_after a JOIN steps s ON s.id = a.step_id
+		WHERE s.task_id = ? ORDER BY a.step_id, a.after_step_id`, taskID)
+}
+
+// SetAfter replaces the steps a step comes after.
+func (tx *Tx) SetAfter(ctx context.Context, stepID int64, afterIDs []int64) error {
+	if err := tx.exec(ctx, "clear after", `DELETE FROM step_after WHERE step_id = ?`, stepID); err != nil {
+		return err
+	}
+	for _, id := range afterIDs {
+		if err := tx.exec(ctx, "add after", `INSERT INTO step_after (step_id, after_step_id) VALUES (?, ?)`, stepID, id); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Fields
+
+func scanField(sc scanner) (Field, error) {
+	var f Field
+	var value sql.Null[string]
+	var filled NullTime
+	err := sc.Scan(&f.StepID, &f.Key, &f.Label, &f.Required, &f.Position, &value, &f.FilledBy, &filled)
+	if value.Valid {
+		v := value.V
+		f.Value = &v
+	}
+	f.FilledAt = ptr(filled)
+	return f, err
+}
+
+const fieldCols = `f.step_id, f.key, f.label, f.required, f.position, f.value, COALESCE(f.filled_by, 0), f.filled_at`
+
+// Fields lists a step's fields in order.
+func (r Reader) Fields(ctx context.Context, stepID int64) ([]Field, error) {
+	return list(ctx, r.q, "fields", scanField, `
+		SELECT `+fieldCols+` FROM step_fields f WHERE f.step_id = ? ORDER BY f.position`, stepID)
+}
+
+// TaskFields lists the fields of every step of a task, each step's in order.
+func (r Reader) TaskFields(ctx context.Context, taskID int64) ([]Field, error) {
+	return list(ctx, r.q, "fields", scanField, `
+		SELECT `+fieldCols+` FROM step_fields f JOIN steps s ON s.id = f.step_id
+		WHERE s.task_id = ? ORDER BY f.step_id, f.position`, taskID)
+}
+
+// ReplaceFields makes fs a step's field definitions, in that order. A field
+// whose key is kept keeps its value; the others are removed.
+func (tx *Tx) ReplaceFields(ctx context.Context, stepID int64, fs []Field) error {
+	keep := make([]any, 0, len(fs)+1)
+	keep = append(keep, stepID)
+	marks := ""
+	for i, f := range fs {
+		if i > 0 {
+			marks += ", "
+		}
+		marks += "?"
+		keep = append(keep, f.Key)
+	}
+	del := `DELETE FROM step_fields WHERE step_id = ?`
+	if len(fs) > 0 {
+		del += ` AND key NOT IN (` + marks + `)`
+	}
+	if err := tx.exec(ctx, "remove fields", del, keep...); err != nil {
+		return err
+	}
+	for i, f := range fs {
+		if err := tx.exec(ctx, "put field", `
+			INSERT INTO step_fields (step_id, key, label, required, position) VALUES (?, ?, ?, ?, ?)
+			ON CONFLICT (step_id, key) DO UPDATE SET label = excluded.label, required = excluded.required,
+				position = excluded.position`,
+			stepID, f.Key, f.Label, f.Required, i+1); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// FillField sets a field's value, recording who filled it and when.
+func (tx *Tx) FillField(ctx context.Context, stepID int64, key, value string, by int64, at time.Time) error {
+	return tx.exec(ctx, "fill field", `UPDATE step_fields SET value = ?, filled_by = ?, filled_at = ? WHERE step_id = ? AND key = ?`,
+		value, by, T(at), stepID, key)
+}
+
+func nullString(s string) sql.Null[string] { return sql.Null[string]{V: s, Valid: s != ""} }

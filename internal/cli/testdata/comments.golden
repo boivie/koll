@@ -1,0 +1,108 @@
+victor$ koll task create --board house --title "Paint the house" --driver pm
+created house/paint-the-house (active, driver pm, version 1)
+
+victor$ koll step add paint-the-house "Phone the painters" --slug call --owner pm
+added step house/paint-the-house/call (open, ready)
+
+pm$ koll ack paint-the-house
+acknowledged: your Attention items on house/paint-the-house are cleared
+
+victor$ koll comment paint-the-house "Go for red, not blue."
+commented on house/paint-the-house (comment 1)
+steering: pm
+
+pm$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active · driver pm · version 1
+summary: none
+attention:
+  pm · steering · victor commented on the task
+comments:
+  #1 victor at 2027-03-01T09:00:00Z:
+    Go for red, not blue.
+steps:
+  house/paint-the-house/call · Phone the painters · open, ready · owner pm
+
+pm$ koll comment paint-the-house "Noted, @victor. I will ask @eva too." --step call
+commented on house/paint-the-house/call (comment 2)
+mentioned: victor
+not on the board, so not told: eva
+
+pm$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active · driver pm · version 1
+summary: none
+attention:
+  victor · mention · house/paint-the-house/call · pm mentioned you in a comment
+comments:
+  #1 victor at 2027-03-01T09:00:00Z:
+    Go for red, not blue.
+  #2 pm at 2027-03-01T09:00:00Z on house/paint-the-house/call:
+    Noted, @victor. I will ask @eva too.
+steps:
+  house/paint-the-house/call · Phone the painters · open, ready · owner pm
+
+victor$ koll comment paint-the-house "Which number?" --step call --pause-as-ask
+stderr| error (invalid): to pause a step as an ask, @mention whom you are asking (a member of board house)
+[exit 2]
+
+pm$ koll comment paint-the-house "@victor which number should I use?" --step paint-the-house/call --pause-as-ask
+commented on house/paint-the-house/call (comment 3)
+mentioned: victor
+house/paint-the-house/call is waiting for an answer from victor
+
+victor$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active · driver pm · version 1
+summary: none
+attention:
+  victor · mention · house/paint-the-house/call · pm mentioned you in a comment
+comments:
+  #1 victor at 2027-03-01T09:00:00Z:
+    Go for red, not blue.
+  #2 pm at 2027-03-01T09:00:00Z on house/paint-the-house/call:
+    Noted, @victor. I will ask @eva too.
+  #3 pm at 2027-03-01T09:00:00Z on house/paint-the-house/call:
+    @victor which number should I use?
+steps:
+  house/paint-the-house/call · Phone the painters · waiting · owner pm · waiting for an answer from victor
+
+victor$ koll answer paint-the-house/call 555-1234
+answered house/paint-the-house/call (open, ready)
+
+victor$ koll attention add paint-the-house agent
+stderr| error (invalid): Attention is for one member, not the agent pool
+[exit 2]
+
+victor$ koll attention add paint-the-house pm --step call --reason "check the number"
+pm is in the Attention of house/paint-the-house
+
+victor$ koll attention add paint-the-house victor --reason "follow up on Friday"
+victor is in the Attention of house/paint-the-house
+
+victor$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active · driver pm · version 1
+summary: none
+attention:
+  pm · manual · house/paint-the-house/call · check the number
+  victor · manual · follow up on Friday
+comments:
+  #1 victor at 2027-03-01T09:00:00Z:
+    Go for red, not blue.
+  #2 pm at 2027-03-01T09:00:00Z on house/paint-the-house/call:
+    Noted, @victor. I will ask @eva too.
+  #3 pm at 2027-03-01T09:00:00Z on house/paint-the-house/call:
+    @victor which number should I use?
+steps:
+  house/paint-the-house/call · Phone the painters · open, ready · owner pm
+
+pm$ koll comment paint-the-house Done. --json
+{
+  "id": 4,
+  "task": "house/paint-the-house",
+  "author": "pm",
+  "body": "Done.",
+  "created_at": "2027-03-01T09:00:00Z"
+}
+

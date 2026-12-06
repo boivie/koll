@@ -1,0 +1,146 @@
+victor$ koll task create --board house --title "Paint the house" --driver pm
+created house/paint-the-house (active, driver pm, version 1)
+
+pm$ koll step add paint-the-house "Find three local painters" --owner pm --field "painters:Painters and phone numbers"
+stderr| error (reason_required): agents must give a reason when they change the plan (--reason)
+[exit 3]
+
+pm$ koll step add paint-the-house "Find three local painters" --owner pm --field "painters:Painters and phone numbers" --reason "need names first"
+added step house/paint-the-house/find-three-local-painters (open, ready)
+
+pm$ koll step add paint-the-house "Phone the painters" --owner human --reason "a human makes calls" --after find-three-local-painters --field call_notes --field quotes? --due "2027-03-12 17:00" --description "Script: ask for a quote for the exterior.\nDone when: all three have answered."
+added step house/paint-the-house/phone-the-painters (open)
+
+pm$ koll step add paint-the-house "Phone the painters" --owner human --reason "a human makes calls" --after find-three-local-painters --field call_notes --field quotes? --due "2027-03-12 17:00" --description "Script: ask for a quote for the exterior.\nDone when: all three have answered."
+added step house/paint-the-house/phone-the-painters-2 (open)
+
+victor$ koll step add paint-the-house "Pick a painter" --slug pick --after phone-the-painters
+added step house/paint-the-house/pick (open)
+
+victor$ koll show house/paint-the-house/phone-the-painters
+house/paint-the-house/phone-the-painters · Phone the painters
+task house/paint-the-house · Paint the house (active)
+state open · section steps · owner human · due 2027-03-12T17:00:00Z · version 1
+after:
+  house/paint-the-house/find-three-local-painters · Find three local painters · open, ready · owner pm
+    to fill: painters
+fields:
+  call_notes: empty, required
+  quotes: empty, optional
+description:
+  Script: ask for a quote for the exterior.
+  Done when: all three have answered.
+
+victor$ koll show paint-the-house/pick --json
+{
+  "path": "house/paint-the-house/pick",
+  "slug": "pick",
+  "title": "Pick a painter",
+  "task": "house/paint-the-house",
+  "task_title": "Paint the house",
+  "task_state": "active",
+  "section": "steps",
+  "state": "open",
+  "ready": false,
+  "description": "",
+  "after": [
+    {
+      "path": "house/paint-the-house/phone-the-painters",
+      "slug": "phone-the-painters",
+      "title": "Phone the painters",
+      "section": "steps",
+      "state": "open",
+      "ready": false,
+      "owner": "human",
+      "due": "2027-03-12T17:00:00Z",
+      "after": [
+        "house/paint-the-house/find-three-local-painters"
+      ],
+      "fields": [
+        {
+          "key": "call_notes",
+          "required": true
+        },
+        {
+          "key": "quotes",
+          "required": false
+        }
+      ],
+      "version": 1
+    }
+  ],
+  "fields": [],
+  "past_waits": [],
+  "artifacts": [],
+  "version": 1,
+  "created_by": "victor",
+  "created_at": "2027-03-01T09:00:00Z",
+  "updated_at": "2027-03-01T09:00:00Z"
+}
+
+victor$ koll step edit paint-the-house/find-three-local-painters --after pick
+stderr| error (invalid): after would make a cycle: find-three-local-painters after pick after phone-the-painters after find-three-local-painters
+[exit 2]
+
+victor$ koll step edit paint-the-house/pick --description "Cheapest wins."
+stderr| error (invalid): give the version of step house/paint-the-house/pick you last read (--version; koll show prints it)
+[exit 2]
+
+victor$ koll step edit paint-the-house/pick --description "Cheapest wins." --version 1 --owner victor --field "chosen:The painter we picked"
+edited step house/paint-the-house/pick (version 2)
+
+pm$ koll step edit paint-the-house/pick --title "Choose a painter" --version 1 --reason clearer
+stderr| error (conflict): step house/paint-the-house/pick changed since you read it (you sent version 1; it is at version 2): show it again, then retry
+[exit 3]
+
+pm$ koll step edit paint-the-house/phone-the-painters-2 --owner "" --after "" --no-fields --reason duplicate
+edited step house/paint-the-house/phone-the-painters-2 (version 2)
+
+victor$ koll section add paint-the-house "Get quotes"
+added section house/paint-the-house/get-quotes
+
+victor$ koll section add paint-the-house Prep --position 1 --slug prep
+added section house/paint-the-house/prep
+
+victor$ koll step move paint-the-house/find-three-local-painters --section get-quotes
+moved step house/paint-the-house/find-three-local-painters to section house/paint-the-house/get-quotes
+
+victor$ koll step move paint-the-house/phone-the-painters --section house/paint-the-house/get-quotes
+moved step house/paint-the-house/phone-the-painters to section house/paint-the-house/get-quotes
+
+victor$ koll step move paint-the-house/pick --position 1
+moved step house/paint-the-house/pick to section house/paint-the-house/steps
+
+victor$ koll section rename paint-the-house/get-quotes Quotes
+renamed section house/paint-the-house/get-quotes to "Quotes"
+
+victor$ koll section move paint-the-house/steps --position 1
+moved section house/paint-the-house/steps to position 1
+
+pm$ koll section delete paint-the-house/prep --reason "nothing to prep"
+deleted section house/paint-the-house/prep
+
+pm$ koll section delete paint-the-house/steps --reason "fold into quotes"
+stderr| error (invalid): section house/paint-the-house/steps has 2 steps: name a section to move them to (--move-steps-to)
+[exit 2]
+
+pm$ koll section delete paint-the-house/steps --move-steps-to get-quotes --reason "fold into quotes"
+deleted section house/paint-the-house/steps
+
+victor$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active · driver pm · version 1
+summary: none
+section house/paint-the-house/get-quotes · Quotes
+  house/paint-the-house/find-three-local-painters · Find three local painters · open, ready · owner pm
+    to fill: painters
+  house/paint-the-house/phone-the-painters · Phone the painters · open · owner human · after house/paint-the-house/find-three-local-painters · due 2027-03-12T17:00:00Z
+    to fill: call_notes
+  house/paint-the-house/pick · Pick a painter · open · owner victor · after house/paint-the-house/phone-the-painters
+    to fill: chosen
+  house/paint-the-house/phone-the-painters-2 · Phone the painters · open, ready · due 2027-03-12T17:00:00Z
+
+victor$ koll show paint-the-house/get-quotes
+stderr| error: house/paint-the-house/get-quotes is a section; show its task, house/paint-the-house
+[exit 2]
+

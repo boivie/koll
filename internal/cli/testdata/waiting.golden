@@ -1,0 +1,202 @@
+victor$ koll task create --board house --title "Paint the house" --driver pm
+created house/paint-the-house (active, driver pm, version 1)
+
+victor$ koll step add paint-the-house "Pick a colour" --slug colour --owner pm
+added step house/paint-the-house/colour (open, ready)
+
+victor$ koll step add paint-the-house "Get quotes" --slug quotes --owner pm --field quotes
+added step house/paint-the-house/quotes (open, ready)
+
+victor$ koll step add paint-the-house Paint --slug paint --after colour,quotes --wait-until 2027-05-01 --wait-on spring
+added step house/paint-the-house/paint (waiting on spring until 2027-05-01T00:00:00Z)
+
+pm$ koll claim paint-the-house/colour
+house/paint-the-house/colour is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll ask paint-the-house/colour --to victor
+stderr| error: required flag(s) "prompt" not set
+[exit 2]
+
+pm$ koll ask paint-the-house/colour --to eva --prompt "Which colour?"
+stderr| error (invalid): ask target "eva" is not on board house
+[exit 2]
+
+pm$ koll ask paint-the-house/colour --to victor,human --prompt "Which colour, and what is the budget?"
+house/paint-the-house/colour is waiting for an answer from victor, human
+
+pm$ koll claim paint-the-house/colour
+stderr| error (conflict): step house/paint-the-house/colour is waiting; it opens again when its wait ends: answer its ask (koll answer) or end the wait now (koll resume)
+[exit 3]
+
+pm$ koll answer paint-the-house/colour Red
+stderr| error (forbidden): the ask on step house/paint-the-house/colour is for victor, human; only they or a human can answer it
+[exit 3]
+
+pm$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active · driver pm · version 1
+summary: none
+steps:
+  house/paint-the-house/colour · Pick a colour · waiting · owner pm · waiting for an answer from victor, human
+  house/paint-the-house/quotes · Get quotes · open, ready · owner pm
+    to fill: quotes
+  house/paint-the-house/paint · Paint · waiting · after house/paint-the-house/colour, house/paint-the-house/quotes · waiting on spring until 2027-05-01T00:00:00Z
+
+victor$ koll answer paint-the-house/colour "Barn red; at most 45000 SEK."
+answered house/paint-the-house/colour (open, ready)
+
+pm$ koll show paint-the-house/colour
+house/paint-the-house/colour · Pick a colour
+task house/paint-the-house · Paint the house (active)
+state open, ready · section steps · owner pm · version 1
+description: none
+past waits:
+  asked victor, human by pm at 2027-03-01T09:00:00Z; answered by victor at 2027-03-01T09:00:00Z
+    prompt:
+      Which colour, and what is the budget?
+    answer:
+      Barn red; at most 45000 SEK.
+
+pm$ koll wait paint-the-house/quotes
+stderr| error (invalid): say what the step waits on (--on), until when (--until), or both
+[exit 2]
+
+pm$ koll wait paint-the-house/quotes --until yesterday
+stderr| error (invalid): cannot read "yesterday" as a time; use one of: 2027-03-01, 2027-03-01 09:00, 2027-03-01T09:00:00Z, +2h, +3d, +1w, today 17:00, tomorrow, fri, fri 09:00
+[exit 2]
+
+pm$ koll wait paint-the-house/quotes --on "3 painters for quotes" --until +2d --note "Chase them on Friday."
+house/paint-the-house/quotes is waiting on 3 painters for quotes until 2027-03-03T09:00:00Z
+
+pm$ koll show paint-the-house/quotes
+house/paint-the-house/quotes · Get quotes
+task house/paint-the-house · Paint the house (active)
+state waiting · section steps · owner pm · version 1
+waiting on 3 painters for quotes until 2027-03-03T09:00:00Z (since 2027-03-01T09:00:00Z, by pm)
+note:
+  Chase them on Friday.
+fields:
+  quotes: empty, required
+description: none
+
+pm$ koll answer paint-the-house/quotes x
+stderr| error (conflict): step house/paint-the-house/quotes waits on 3 painters for quotes, not on an answer; end the wait with koll resume
+[exit 3]
+
+pm$ koll show paint-the-house/quotes
+house/paint-the-house/quotes · Get quotes
+task house/paint-the-house · Paint the house (active)
+state open, ready · section steps · owner pm · version 1
+fields:
+  quotes: empty, required
+description: none
+past waits:
+  waited on 3 painters for quotes until 2027-03-03T09:00:00Z by pm at 2027-03-01T09:00:00Z; its time came at 2027-03-03T10:00:00Z
+
+pm$ koll wait paint-the-house/quotes --on "the last painter"
+house/paint-the-house/quotes is waiting on the last painter
+
+victor$ koll resume paint-the-house/quotes
+resumed house/paint-the-house/quotes (open, ready)
+
+victor$ koll resume paint-the-house/quotes
+stderr| error (conflict): step house/paint-the-house/quotes is open, not waiting: there is no wait to end
+[exit 3]
+
+pm$ koll complete paint-the-house/quotes --field "quotes=3 quotes, 38-52k"
+completed house/paint-the-house/quotes
+
+pm$ koll step edit paint-the-house/colour --wait-on "paint samples" --reason "samples ordered"
+edited step house/paint-the-house/colour (version 1; waiting on paint samples)
+
+pm$ koll show paint-the-house --json
+{
+  "path": "house/paint-the-house",
+  "board": "house",
+  "slug": "paint-the-house",
+  "title": "Paint the house",
+  "description": "",
+  "summary": "",
+  "state": "active",
+  "driver": "pm",
+  "version": 1,
+  "created_by": "victor",
+  "created_at": "2027-03-01T09:00:00Z",
+  "updated_at": "2027-03-03T10:00:00Z",
+  "decisions": [],
+  "sections": [
+    {
+      "path": "house/paint-the-house/steps",
+      "slug": "steps",
+      "title": "Steps",
+      "steps": [
+        {
+          "path": "house/paint-the-house/colour",
+          "slug": "colour",
+          "title": "Pick a colour",
+          "section": "steps",
+          "state": "waiting",
+          "ready": false,
+          "owner": "pm",
+          "after": [],
+          "fields": [],
+          "version": 1,
+          "wait": {
+            "id": 5,
+            "flavor": "wait",
+            "waiting_on": "paint samples",
+            "created_by": "pm",
+            "created_at": "2027-03-03T10:00:00Z"
+          }
+        },
+        {
+          "path": "house/paint-the-house/quotes",
+          "slug": "quotes",
+          "title": "Get quotes",
+          "section": "steps",
+          "state": "done",
+          "ready": false,
+          "owner": "pm",
+          "after": [],
+          "fields": [
+            {
+              "key": "quotes",
+              "required": true,
+              "value": "3 quotes, 38-52k",
+              "filled_by": "pm",
+              "filled_at": "2027-03-03T10:00:00Z"
+            }
+          ],
+          "version": 2
+        },
+        {
+          "path": "house/paint-the-house/paint",
+          "slug": "paint",
+          "title": "Paint",
+          "section": "steps",
+          "state": "waiting",
+          "ready": false,
+          "after": [
+            "house/paint-the-house/colour",
+            "house/paint-the-house/quotes"
+          ],
+          "fields": [],
+          "version": 1,
+          "wait": {
+            "id": 1,
+            "flavor": "wait",
+            "waiting_on": "spring",
+            "until": "2027-05-01T00:00:00Z",
+            "created_by": "victor",
+            "created_at": "2027-03-01T09:00:00Z"
+          }
+        }
+      ]
+    }
+  ],
+  "unattended": false,
+  "attention": [],
+  "comments": [],
+  "artifacts": []
+}
+

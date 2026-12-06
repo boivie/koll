@@ -1,0 +1,352 @@
+import { useId, useMemo, useState } from 'react';
+import { IconAlertTriangle, IconCheck, IconX } from '@tabler/icons-react';
+import { $api, errCode, splitPath } from '../../api/client';
+import { useTimeZone } from '../../api/me';
+import { useAfterWrite, type Section, type Step } from '../../api/task';
+import { laterSteps } from '../../task/logic';
+import { inputTime } from '../../time';
+import { Button, ErrorLine, inputCls } from '../../ui';
+import { DueInput, FormRow, OwnerSelect } from './inputs';
+
+type Draft = {
+  title: string;
+  description: string;
+  owner: string;
+  due: string;
+  after: string[]; // step paths
+  section: string;
+};
+
+function draftOf(step: Step, tz: string): Draft {
+  return {
+    title: step.title,
+    description: step.description,
+    owner: step.owner ?? '',
+    due: step.due ? inputTime(new Date(step.due), tz) : '',
+    after: step.after.map((a) => a.path),
+    section: step.section,
+  };
+}
+
+const sameSet = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((x) => b.includes(x));
+
+// Edits a step's title, description, owner, due, the steps it comes after
+// and its section. Only what changed is sent, against the version read when
+// editing began; if someone changed the step meanwhile the editor keeps
+// what the person typed and offers to save it over the newer step.
+export function StepEditor({
+  step,
+  sections,
+  onClose,
+}: {
+  step: Step;
+  sections: Section[];
+  onClose: () => void;
+}) {
+  const tz = useTimeZone();
+  const uid = useId();
+  const { board, task, step: slug } = splitPath(step.path);
+  const path = { board, task, step: slug! };
+  const afterWrite = useAfterWrite(board, task);
+  const [base, setBase] = useState(() => ({
+    version: step.version,
+    draft: draftOf(step, tz),
+  }));
+  const [d, setD] = useState<Draft>(base.draft);
+  const [error, setError] = useState<unknown>();
+  const [saving, setSaving] = useState(false);
+  const set = <K extends keyof Draft>(k: K, v: Draft[K]) =>
+    setD((x) => ({ ...x, [k]: v }));
+
+  const update = $api.useMutation(
+    'patch',
+    '/api/v1/boards/{board}/tasks/{task}/steps/{step}'
+  );
+  const move = $api.useMutation(
+    'post',
+    '/api/v1/boards/{board}/tasks/{task}/steps/{step}/move'
+  );
+
+  const conflict = errCode(error) === 'conflict';
+  const changed =
+    d.title !== base.draft.title ||
+    d.description !== base.draft.description ||
+    d.owner !== base.draft.owner ||
+    d.due !== base.draft.due ||
+    !sameSet(d.after, base.draft.after) ||
+    d.section !== base.draft.section;
+
+  // save sends what differs from b, the step as read at version.
+  const save = async (version: number, b: Draft) => {
+    setSaving(true);
+    setError(undefined);
+    try {
+      const body: Record<string, unknown> = { version };
+      if (d.title.trim() !== b.title) body.title = d.title.trim();
+      if (d.description !== b.description) body.description = d.description;
+      if (d.owner !== b.owner) body.owner = d.owner;
+      if (d.due.trim() !== b.due) body.due = d.due.trim();
+      if (!sameSet(d.after, b.after)) {
+        body.after = d.after.map((p) => splitPath(p).step!);
+      }
+      if (Object.keys(body).length > 1) {
+        await update.mutateAsync({ params: { path }, body });
+      }
+      if (d.section !== b.section) {
+        await move.mutateAsync({
+          params: { path },
+          body: { section: d.section },
+        });
+      }
+      onClose();
+    } catch (err) {
+      setError(err);
+    } finally {
+      setSaving(false);
+      void afterWrite();
+    }
+  };
+
+  return (
+    <form
+      className="space-y-3 rounded-xl bg-surface p-3 shadow-card"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (d.title.trim()) void save(base.version, base.draft);
+      }}
+    >
+      <FormRow label="Title" htmlFor={`${uid}-title`}>
+        <input
+          id={`${uid}-title`}
+          value={d.title}
+          onChange={(e) => set('title', e.target.value)}
+          className={inputCls}
+        />
+      </FormRow>
+      <FormRow
+        label="Description"
+        htmlFor={`${uid}-desc`}
+        hint="Markdown. Say what to do and when it is done."
+      >
+        <textarea
+          id={`${uid}-desc`}
+          rows={4}
+          value={d.description}
+          onChange={(e) => set('description', e.target.value)}
+          className={`${inputCls} resize-y`}
+        />
+      </FormRow>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <FormRow label="For" htmlFor={`${uid}-owner`}>
+          <OwnerSelect
+            id={`${uid}-owner`}
+            board={board}
+            value={d.owner}
+            onChange={(v) => set('owner', v)}
+          />
+        </FormRow>
+        {sections.length > 1 && (
+          <FormRow label="Section" htmlFor={`${uid}-section`}>
+            <select
+              id={`${uid}-section`}
+              value={d.section}
+              onChange={(e) => set('section', e.target.value)}
+              className={inputCls}
+            >
+              {sections.map((s) => (
+                <option key={s.slug} value={s.slug}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </FormRow>
+        )}
+      </div>
+      <FormRow label="Due" htmlFor={`${uid}-due`}>
+        <DueInput
+          id={`${uid}-due`}
+          value={d.due}
+          onChange={(v) => set('due', v)}
+        />
+      </FormRow>
+      <AfterPicker
+        sections={sections}
+        self={step.path}
+        value={d.after}
+        onChange={(v) => set('after', v)}
+      />
+
+      {conflict ? (
+        <div className="rounded-xl bg-warn-soft p-3 text-sm text-on-warn-soft">
+          <p className="flex items-center gap-1.5 font-medium">
+            <IconAlertTriangle size={16} aria-hidden />
+            Someone changed this step while you were editing
+          </p>
+          <p className="mt-1">
+            Your changes were not saved. The step now reads “{step.title}”.
+          </p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            <Button
+              tone="primary"
+              disabled={saving}
+              onClick={() => {
+                // Save what the person typed over the newer step, sending
+                // only what differs from it.
+                const next = {
+                  version: step.version,
+                  draft: draftOf(step, tz),
+                };
+                setBase(next);
+                void save(next.version, next.draft);
+              }}
+            >
+              Save mine
+            </Button>
+            <Button
+              tone="ghost"
+              onClick={() => {
+                const next = {
+                  version: step.version,
+                  draft: draftOf(step, tz),
+                };
+                setBase(next);
+                setD(next.draft);
+                setError(undefined);
+              }}
+            >
+              Take the newer step
+            </Button>
+          </div>
+        </div>
+      ) : (
+        error !== undefined && <ErrorLine error={error} />
+      )}
+
+      {!conflict && (
+        <div className="flex gap-2">
+          <Button
+            type="submit"
+            tone="primary"
+            disabled={!changed || !d.title.trim() || saving}
+          >
+            <IconCheck size={16} aria-hidden />
+            {saving ? 'Saving…' : 'Save'}
+          </Button>
+          <Button tone="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+        </div>
+      )}
+    </form>
+  );
+}
+
+// Which steps this one comes after: a checklist of the task's other steps,
+// grouped by section, leaving out the steps that come after it (choosing
+// one would make a loop). Chosen steps are listed first as removable chips.
+export function AfterPicker({
+  sections,
+  self,
+  value,
+  onChange,
+}: {
+  sections: Section[];
+  self?: string;
+  value: string[];
+  onChange: (v: string[]) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const all = useMemo(() => sections.flatMap((s) => s.steps), [sections]);
+  const later = useMemo(
+    () => (self ? laterSteps(all, self) : new Set<string>()),
+    [all, self]
+  );
+  const title = (p: string) => all.find((s) => s.path === p)?.title ?? p;
+  const choosable = (p: string) => p !== self && !later.has(p);
+  const toggle = (p: string) =>
+    onChange(value.includes(p) ? value.filter((x) => x !== p) : [...value, p]);
+  const grouped = sections.length > 1;
+
+  return (
+    <div>
+      <p className="mb-1 text-sm font-medium text-ink-2">Comes after</p>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {value.length === 0 && (
+          <span className="text-sm text-ink-3">
+            Nothing: it can start any time.
+          </span>
+        )}
+        {value.map((p) => (
+          <span
+            key={p}
+            className="inline-flex max-w-full items-center gap-1 rounded-full bg-primary-soft py-0.5 pr-1 pl-2.5 text-sm text-on-primary-soft"
+          >
+            <span className="truncate">{title(p)}</span>
+            <button
+              type="button"
+              aria-label={`No longer after ${title(p)}`}
+              onClick={() => toggle(p)}
+              className="flex size-6 items-center justify-center rounded-full hover:bg-white/60"
+            >
+              <IconX size={14} aria-hidden />
+            </button>
+          </span>
+        ))}
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="rounded-full px-2.5 py-1 text-sm font-medium text-primary hover:bg-primary-soft"
+        >
+          {open ? 'Done choosing' : 'Choose steps'}
+        </button>
+      </div>
+      {open && (
+        <div className="mt-2 max-h-72 overflow-y-auto rounded-xl ring-1 ring-hairline">
+          {sections.map((s) => {
+            const steps = s.steps.filter((x) => x.path !== self);
+            if (steps.length === 0) return null;
+            return (
+              <div key={s.slug}>
+                {grouped && (
+                  <p className="sticky top-0 bg-sunken px-3 py-1.5 text-xs font-semibold tracking-wide text-ink-3 uppercase">
+                    {s.title}
+                  </p>
+                )}
+                {steps.map((x) => {
+                  const ok = choosable(x.path);
+                  return (
+                    <label
+                      key={x.path}
+                      className={`flex items-center gap-2.5 px-3 py-2.5 text-[15px] ${ok ? 'cursor-pointer hover:bg-sunken/60' : 'text-ink-3'}`}
+                    >
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={value.includes(x.path)}
+                        disabled={!ok}
+                        onChange={() => toggle(x.path)}
+                      />
+                      <span className="min-w-0 flex-1 truncate">{x.title}</span>
+                      {!ok && (
+                        <span className="shrink-0 text-xs">
+                          comes after this
+                        </span>
+                      )}
+                    </label>
+                  );
+                })}
+              </div>
+            );
+          })}
+          {all.length <= 1 && (
+            <p className="px-3 py-2.5 text-sm text-ink-3">
+              There are no other steps yet.
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

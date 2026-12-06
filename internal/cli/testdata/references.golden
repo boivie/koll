@@ -1,0 +1,57 @@
+victor$ koll task create --board house --title Paint
+created house/paint (active, driver victor, version 1)
+
+victor$ koll task create --board work --title Paint
+created work/paint (active, driver victor, version 1)
+
+victor$ koll task create --board work --title Report
+created work/report (active, driver victor, version 1)
+
+victor$ koll step add work/report "Write it"
+added step work/report/write-it (open, ready)
+
+victor$ koll show paint
+stderr| error (invalid): "paint" is ambiguous; use the full path: house/paint, work/paint
+[exit 2]
+
+pm$ koll show paint
+house/paint · Paint
+state active, unattended (the driver's turn) · driver victor · version 1
+summary: none
+attention:
+  victor · unattended · no steps yet
+steps: none
+
+victor$ koll show report/write-it
+work/report/write-it · Write it
+task work/report · Report (active)
+state open, ready · section steps · owner none · version 1
+description: none
+
+victor$ koll show work/report
+work/report · Report
+state active · driver victor · version 1
+summary: none
+steps:
+  work/report/write-it · Write it · open, ready
+
+victor$ koll show nope
+stderr| error (not_found): no task or step "nope" on your boards
+[exit 2]
+
+victor$ koll show house/paint/nope
+stderr| error (not_found): task house/paint has no step "nope"
+[exit 2]
+
+victor$ koll show "Not A Ref"
+stderr| error (invalid): reference "Not A Ref": write it as board/task or board/task/step, with slugs (lowercase letters, digits and hyphens)
+[exit 2]
+
+eva$ koll show house/paint
+stderr| error (not_found): no task or step "house/paint" on your boards
+[exit 2]
+
+pm$ koll task create --board work --title "Sneak in"
+stderr| error (not_found): no board "work" among your boards
+[exit 2]
+

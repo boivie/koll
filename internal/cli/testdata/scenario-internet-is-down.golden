@@ -1,0 +1,67 @@
+victor$ koll task create --board house --title "Internet is down"
+created house/internet-is-down (active, driver victor, version 1)
+
+webhook| attention.added house/internet-is-down for victor by victor: attention (unattended): no steps yet
+
+victor$ koll step add house/internet-is-down "Restart the router" --slug restart --owner victor
+added step house/internet-is-down/restart (open, ready)
+
+webhook| step.ready house/internet-is-down/restart for victor by victor: ready, for victor
+
+victor$ koll step add house/internet-is-down "Check the outage map" --slug outage --owner victor
+added step house/internet-is-down/outage (open, ready)
+
+webhook| step.ready house/internet-is-down/outage for victor by victor: ready, for victor
+
+victor$ koll step add house/internet-is-down "Call the ISP" --slug call --owner victor --after restart,outage --field ticket --description "Support: 0771-123 456. Done when: they have opened a ticket."
+added step house/internet-is-down/call (open)
+
+victor$ koll needs
+house/internet-is-down/outage · Check the outage map · ready, yours
+house/internet-is-down/restart · Restart the router · ready, yours
+
+pm$ koll next
+nothing needs you now
+
+victor$ koll complete house/internet-is-down/restart
+completed house/internet-is-down/restart
+
+victor$ koll drop house/internet-is-down/outage --reason "phone has no data either"
+dropped house/internet-is-down/outage
+
+webhook| step.ready house/internet-is-down/call for victor by victor: ready, for victor
+
+victor$ koll needs
+house/internet-is-down/call · Call the ISP · ready, yours
+
+victor$ koll complete house/internet-is-down/call
+stderr| error (missing_fields): step house/internet-is-down/call is not done: fill its required fields first (--field key=value): ticket
+stderr| missing fields: ticket
+[exit 3]
+
+victor$ koll complete house/internet-is-down/call --field "ticket=INC-88213, technician Thursday"
+completed house/internet-is-down/call
+
+webhook| attention.added house/internet-is-down for victor by victor: attention (unattended): all steps done: mark the task done or plan the next phase
+
+victor$ koll needs
+house/internet-is-down · Internet is down · attention (unattended): all steps done: mark the task done or plan the next phase
+
+victor$ koll task done house/internet-is-down
+house/internet-is-down is done
+
+webhook| task.state_changed house/internet-is-down for victor by victor: changed from active to done
+
+victor$ koll show house/internet-is-down
+house/internet-is-down · Internet is down
+state done · driver victor · version 1
+summary: none
+steps:
+  house/internet-is-down/restart · Restart the router · done · owner victor
+  house/internet-is-down/outage · Check the outage map · dropped · owner victor
+  house/internet-is-down/call · Call the ISP · done · owner victor · after house/internet-is-down/restart, house/internet-is-down/outage
+    ticket: INC-88213, technician Thursday
+
+pm$ koll next
+nothing needs you now
+

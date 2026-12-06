@@ -1,0 +1,49 @@
+-$ koll whoami
+stderr| error: no server configured: set KOLL_URL and KOLL_TOKEN, or run koll login <url>
+[exit 1]
+
+-$ koll whoami
+stderr| error (unauthenticated): unknown API token; ask an admin for one
+[exit 1]
+
+-$ koll whoami
+stderr| error: cannot reach the Koll server at http://127.0.0.1:1: Get "http://127.0.0.1:1/api/v1/me": dial tcp 127.0.0.1:1: connect: connection refused
+[exit 1]
+
+pm$ koll whoami
+stderr| error (client_too_old): this koll is version 0.0.0, older than the 0.0.8 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
+[exit 1]
+
+pm$ koll whoami
+pm (agent) · time zone UTC
+boards: house
+
+pm$ koll frobnicate
+stderr| error: unknown command "frobnicate" for "koll"
+[exit 2]
+
+pm$ koll task frobnicate
+stderr| error: unknown command "frobnicate" for "koll task"
+[exit 2]
+
+pm$ koll task create --board house
+stderr| error: give one of: a title (--title), a sentence, or a plan document (-f)
+[exit 2]
+
+pm$ koll show
+stderr| error: koll show takes 1 argument(s): <task-or-step> (got 0)
+[exit 2]
+
+pm$ koll task create --board house --title x --bogus
+stderr| error: unknown flag: --bogus
+[exit 2]
+
+pm$ koll task create --board house --title x --due someday
+stderr| error (invalid): cannot create the task, 1 error:
+stderr|   due: cannot read "someday" as a time; use one of: 2027-03-01, 2027-03-01 09:00, 2027-03-01T09:00:00Z, +2h, +3d, +1w, today 17:00, tomorrow, fri, fri 09:00
+[exit 2]
+
+pm$ koll step add house/x y --field ?
+stderr| error: --field "?": write key, key? (optional) or key:Label
+[exit 2]
+

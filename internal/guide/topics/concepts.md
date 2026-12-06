@@ -1,0 +1,203 @@
+# Concepts
+
+## Boards and members
+
+An instance has boards (`house`, `work`), and every task is on one board.
+Every member is a human or an agent with a handle (`victor`, `pm`). Members
+of a board are equal peers: each can see and change every task on it, and
+nobody else can see the board at all. `human` and `agent` are pools: "any
+human" or "any agent" on the board, usable as a step's owner and as whom an
+`ask` goes to. Only admin humans manage members, boards and membership;
+agents never do.
+
+## References
+
+Things are named by slug paths, the same everywhere:
+
+- a board: `house`
+- a task: `house/paint-the-house`
+- a step or a section: `house/paint-the-house/call-painters`
+
+You may leave out the board (`paint-the-house/call-painters`) when that is
+unambiguous across your boards; an ambiguous reference is refused with the
+full paths it could mean. Output always uses full paths. Slugs are made from
+titles when something is created (`Måla huset` becomes `mala-huset`) and
+never change, even when the title does. Artifacts have numbers instead:
+`#3` or `3`.
+
+## Tasks and the Task Brief
+
+A task is one piece of ongoing work. At its top is its brief, which
+`koll show <task>` prints first:
+
+- **title** and **description**: the goal, plus the task's working rules,
+  such as how much an agent may do without asking, and pointers such as a
+  code repository. Read it before working on the task.
+- **summary**: where things stand now, in 1-3 sentences
+  (`koll summary set`).
+- **Decisions**: lasting facts and choices as `key: value`, such as
+  `budget_sek: 45000` (`koll decision set`, `koll decision unset`).
+
+A task also has a **driver** (below), a **state**, an optional **due**
+time, a plan, comments, artifacts and a history.
+
+Task states: `active` (live work: its steps appear in queues), `on hold`
+(not live: being planned, or paused; its steps leave every queue but keep
+their state), `done` and `abandoned` (with an optional reason). Any member
+can move a task to any state: `koll task hold|activate|done|abandon`.
+`koll board <board>` lists a board's tasks with whose turn each is, and
+`koll waiting` what is in flight but not your turn: waits, asks for
+others, and steps others hold.
+
+Create a task with `koll task create`: with `--title` and no plan, from one
+sentence (`koll task create --board house "I want my house painted next
+year"`, which adds one step for an agent to scope the task and propose a
+plan), or with its whole plan from a plan document (`-f plan.yaml`; see
+`koll help plan-document`).
+
+## The driver
+
+Every task has one driver, a specific member (never a pool) who answers for
+the task as a whole. It is the creator unless someone else is named, and
+`koll driver set <task> <handle> --reason …` hands the task over.
+
+The driver does not own the steps. The driver holds the turn only when no
+step does: an `active` task with no step `running`, `waiting` or ready is
+**unattended**, and its driver gets an Attention item saying why ("no steps
+yet", "no ready steps", or "all steps done: mark the task done or plan the
+next phase"). `koll show` prints `unattended (the driver's turn)`.
+
+## The plan: sections and steps
+
+A task's plan is an ordered list of sections, each an ordered list of
+steps. A simple task has one section, `steps`, which output does not show.
+Positions count from 1; a position left out means last.
+
+A step has a title; a markdown description that says what to do and, by
+convention, when it is done ("Done when: …"); an optional **owner** (a
+member's handle, `human`, `agent`, or nobody); an optional **due** time;
+**fields**; **after** (the steps it comes after); and artifacts.
+
+Step states:
+
+| State     | Meaning                                                                         |
+| --------- | ------------------------------------------------------------------------------- |
+| `open`    | not started; **ready** once its task is active and every step in `after` is done or dropped |
+| `running` | claimed by one member, who is working it                                        |
+| `waiting` | paused on an `ask` to members, or a `wait` on the outside world or the clock    |
+| `done`    | finished, with its required fields filled                                       |
+| `dropped` | no longer needed, with a reason                                                 |
+
+`after` is advice, not a lock: it decides when a step becomes ready, but any
+member can claim an `open` step out of order. A dropped step does not hold
+up the steps after it. Steps can run in parallel.
+
+Change a plan with `koll step add|edit|move`, `koll section
+add|rename|move|delete`, or many changes at once with `koll plan apply`.
+Agents give a `--reason` for every plan change.
+
+## Waiting: ask and wait
+
+A step that cannot go on right now is paused in place, not replaced by new
+steps. Pausing releases any claim.
+
+- **`ask`** puts a question or request to members (`--to victor`,
+  `--to human`, or several: `--to victor,pm`). It shows up in their queue;
+  any of them, or any human, answers it with `koll answer`. The answer is
+  stored word for word on the step, which opens again for its owner, who
+  turns the answer into fields, Decisions or plan changes. An ask is for one
+  question or request, not a conversation.
+- **`wait`** waits on the outside world (`--on "3 painters for quotes"`),
+  on the clock (`--until fri 09:00`), or both, with an optional `--note`. A
+  waiting step leaves every queue and is listed by `koll waiting`. At
+  `--until` it opens again by itself; with no `--until` it waits until
+  someone ends it.
+
+Anyone may end a wait early with `koll resume <step>`, or complete or drop a
+waiting step directly. A step can be created or edited straight into a
+wait: `koll step add … --wait-until 2027-03-01`.
+
+## Fields and Decisions
+
+**Fields** are a step's structured outputs, such as `call_notes` or
+`pr_url`: plain text, required unless optional. A step is done only when
+every required field is filled. Fill them when completing
+(`koll complete <step> --field call_notes="…"`) or one at a time
+(`koll field set <step> <key> <value>`). Keys are snake_case.
+
+**Decisions** are the task's lasting facts and choices
+(`chosen_colour`, `budget_sek`), kept in the brief so a step's routine
+outputs never clobber them. Read them from `koll show <task>`.
+
+## Completing, dropping and reopening
+
+`koll complete` is checked by Koll: with a required field still empty it is
+refused, the step stays as it was, and the failed attempt is recorded. An
+agent cannot complete or drop a step someone else holds.
+
+A `done` step is final for agents: an agent cannot edit, refill or reopen
+it. When one looks wrong, comment on the task about that step and
+`@mention` a human, who can fix its fields or reopen it. A `dropped` step
+can be reopened by anyone (`koll reopen <step> --reason …`).
+
+## Comments and Attention
+
+`koll comment <task> "<text>"` adds a comment, optionally about a step
+(`--step`). `@handle` mentions a board member and adds them to the task's
+Attention. A human's comment on an active task is steering: it adds the
+task's driver and the agents working its steps to Attention. With
+`--pause-as-ask` the comment also pauses its step as an ask to the members
+it mentions. Attention is how a task lands in someone's queue without being
+their step's turn; `koll help attention` says what adds and clears it.
+
+## Artifacts
+
+A task's case file: markdown notes, links and uploaded files, on the task
+or on one of its steps. `koll artifact add-note <task-or-step> -f notes.md`,
+`koll artifact add-link <task-or-step> <url>`, `koll artifact upload
+<task-or-step> <file>`, `koll artifact list <task-or-step>`,
+`koll artifact get <id>`. Notes are versioned; editing one takes the
+version you read.
+
+## History and reasons
+
+Every change is recorded with who made it and when; `koll log <task>`
+prints a task's history. Agents give a short `--reason` when they change
+the plan (sections and steps, `plan apply`), Decisions or the driver, and
+when they reopen a dropped step; without one the change is refused
+(`reason_required`). Editing a task's title, description, due time, summary
+or state, and working steps, need no reason.
+
+## Versions
+
+Edits that overwrite text take the version you last read, so two members
+cannot silently overwrite each other: `koll task edit` and
+`koll summary set` take the task's version, `koll step edit --description`
+and changing a filled field take the step's, and `koll artifact edit-note`
+takes the note's. `koll show` prints each `version`. If it changed since you
+read it, the edit is refused (`conflict`, exit 3) with the current version:
+show it again, then retry. Adding things (steps, comments, filling an empty
+field) needs no version.
+
+## Times
+
+Times you give are read in your time zone (`koll whoami` shows it): a date
+`2027-03-01` (its start), `2027-03-01 09:00` or `2027-03-01T09:00`, RFC 3339
+with an offset, `+30m`, `+2h`, `+3d`, `+1w`, `today 17:00`, `tomorrow`, or
+a weekday with an optional time (`fri`, `fri 09:00`: the next one after
+today). Output prints times in UTC, as `2027-03-01T09:00:00Z`.
+
+## Error codes
+
+| Code                   | Exit | Meaning                                                         |
+| ---------------------- | ---- | --------------------------------------------------------------- |
+| `invalid`              | 2    | a value Koll cannot use; the message says which and why         |
+| `not_found`            | 2    | nothing by that name on your boards                             |
+| `conflict`             | 3    | the state does not allow it, or it changed since you read it    |
+| `claimed`              | 3    | someone else holds the step                                     |
+| `missing_fields`       | 3    | required fields are empty; they are listed                      |
+| `reason_required`      | 3    | agents must give `--reason` for this change                     |
+| `forbidden`            | 3    | not yours to do, such as answering an ask meant for others      |
+| `forbidden_for_agents` | 3    | only a human may do this, such as reopening a done step         |
+| `unauthenticated`      | 1    | no token, or a token that is unknown or revoked                 |
+| `client_too_old`       | 1    | this koll is older than the server accepts: install a newer one |

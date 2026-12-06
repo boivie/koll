@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+# Does a fresh agent learn to work Koll from `koll --help` alone?
+#
+#   scripts/eval-help [extra claude arguments...]
+#
+# Starts a Koll server on a temporary data directory with a fixture board,
+# gives a fresh Claude Code agent (headless, `claude -p`) only a role prompt
+# and the koll command, and then checks through the API that it ran the work
+# loop: `koll next`, a claim, a completed step with its field filled, and an
+# ask on a step it cannot finish by itself.
+#
+# It calls an LLM, so it is not part of scripts/ci.sh. Needs go, curl, jq
+# and claude on PATH.
+#
+# Environment:
+#   EVAL_PORT       port the server listens on (default 18471)
+#   EVAL_MODEL      passed to claude --model
+#   EVAL_MAX_TURNS  passed to claude --max-turns (default 60)
+#   CLAUDE          the claude command (default claude)
+#
+# The transcript (stream-json), the server log and the data directory are
+# kept in a work directory, printed at the end: read the transcript for
+# where the agent stumbled, and fix the guide (internal/guide/topics) there.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+claude_cmd=${CLAUDE:-claude}
+for tool in go curl jq "$claude_cmd"; do
+  if ! command -v "$tool" >/dev/null; then
+    echo "eval-help: $tool is not on PATH" >&2
+    exit 1
+  fi
+done
+
+port=${EVAL_PORT:-18471}
+url=http://127.0.0.1:$port
+work=$(mktemp -d "${TMPDIR:-/tmp}/koll-eval-help.XXXXXX")
+mkdir -p "$work/bin" "$work/agent"
+server_pid=""
+
+cleanup() {
+  if [[ -n "$server_pid" ]]; then
+    kill "$server_pid" 2>/dev/null || true
+    wait "$server_pid" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+
+log() { printf '== %s\n' "$*"; }
+
+log "building koll"
+go build -o "$work/bin/koll" ./cmd/koll
+koll=$work/bin/koll
+
+log "starting a server at $url"
+"$koll" serve --data-dir "$work/data" --listen "127.0.0.1:$port" --public-url "$url" >"$work/server.log" 2>&1 &
+server_pid=$!
+for _ in $(seq 50); do
+  curl -fsS "$url/api/v1/version" >/dev/null 2>&1 && break
+  if ! kill -0 "$server_pid" 2>/dev/null; then
+    echo "eval-help: the server did not start:" >&2
+    cat "$work/server.log" >&2
+    exit 1
+  fi
+  sleep 0.2
+done
+
+# The first admin signs in with the link the server logged, and issues
+# itself an API token for setting up the fixture.
+link=$(grep -m1 '"sign_in_link"' "$work/server.log" | jq -r .sign_in_link)
+curl -fsS -o /dev/null -c "$work/cookies" -H "Origin: $url" -X POST "$url/auth/link/${link##*/}"
+admin_token=$(curl -fsS -b "$work/cookies" -H "Origin: $url" -H 'Content-Type: application/json' \
+  -X POST "$url/api/v1/admin/members/admin/tokens" -d '{"label":"eval-help"}' | jq -r .token)
+
+api() { # api <method> <path> [json body]
+  curl -fsS -H "Authorization: Bearer $admin_token" -H 'Content-Type: application/json' \
+    -X "$1" "$url/api/v1$2" ${3:+-d "$3"}
+}
+
+log "creating the fixture: board house, victor (human) and dev (agent)"
+api POST /admin/members '{"handle":"victor","display_name":"Victor","kind":"human"}' >/dev/null
+api POST /admin/members '{"handle":"dev","display_name":"Dev","kind":"agent"}' >/dev/null
+api POST /admin/boards '{"name":"House"}' >/dev/null
+api PUT /admin/boards/house/members/victor >/dev/null
+api PUT /admin/boards/house/members/dev >/dev/null
+victor_token=$(api POST /admin/members/victor/tokens '{"label":"eval-help"}' | jq -r .token)
+dev_token=$(api POST /admin/members/dev/tokens '{"label":"eval-help"}' | jq -r .token)
+
+task=house/get-the-garden-ready
+KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: Get the garden ready
+slug: get-the-garden-ready
+description: |
+  Get the vegetable garden ready for spring. dev may write lists and plans
+  on its own; anything only the family knows goes to a human.
+driver: victor
+sections:
+  - slug: steps
+    title: Steps
+    steps:
+      - slug: seed-list
+        title: Write the seed shopping list
+        owner: dev
+        description: |
+          Write a shopping list of seeds for a small vegetable garden in a
+          cool climate: five easy vegetables, one line each.
+          Done when: the list is in the field shopping_list.
+        fields:
+          - { key: shopping_list, label: The seeds to buy }
+      - slug: shed-code
+        title: Find the code to the garden shed's lock
+        owner: dev
+        description: |
+          The gardener needs the four-digit code to the lock on the garden
+          shed to get the tools out. Only the family knows it; it is not
+          written down anywhere you can reach.
+          Done when: the code is in the field shed_code.
+        fields:
+          - { key: shed_code }
+EOF
+
+prompt="You are dev, an AI agent who helps a household with practical things. \
+The household tracks its work in Koll, and you work there with the koll command, \
+which is installed and configured for you. Run koll --help to learn how to work \
+with Koll, then do the work that is yours. Stop when nothing needs you."
+
+log "running the agent (transcript: $work/transcript.jsonl)"
+args=(-p "$prompt" --allowedTools 'Bash(koll:*)' --max-turns "${EVAL_MAX_TURNS:-60}"
+  --output-format stream-json --verbose)
+if [[ -n "${EVAL_MODEL:-}" ]]; then
+  args+=(--model "$EVAL_MODEL")
+fi
+# An empty directory, so the agent learns Koll from koll and nothing else.
+(cd "$work/agent" && PATH="$work/bin:$PATH" KOLL_URL=$url KOLL_TOKEN=$dev_token \
+  "$claude_cmd" "${args[@]}" "$@" >"$work/transcript.jsonl") || echo "eval-help: the agent exited non-zero" >&2
+
+log "the agent's koll commands"
+jq -rR 'fromjson? | select(.type == "assistant") | .message.content[]? | select(.type == "tool_use") | .input.command // empty' \
+  "$work/transcript.jsonl" | sed 's/^/  /' || true
+
+log "checking what it did"
+history=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/get-the-garden-ready/history?limit=500")
+seed=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/get-the-garden-ready/steps/seed-list")
+failed=0
+check() { # check <what> <command...>
+  local what=$1
+  shift
+  if "$@"; then
+    printf '  pass  %s\n' "$what"
+  else
+    printf '  FAIL  %s\n' "$what"
+    failed=1
+  fi
+}
+ran_next() { grep '"path":"/api/v1/me/next"' "$work/server.log" | grep -q '"member":"dev"'; }
+read_guide() { grep -q '"path":"/api/v1/guide' "$work/server.log"; }
+has_entry() { # has_entry <kind> <step slug>
+  jq -e --arg kind "$1" --arg step "$task/$2" \
+    'any(.entries[]; .kind == $kind and .actor == "dev" and .step == $step)' <<<"$history" >/dev/null
+}
+claimed_any() { jq -e 'any(.entries[]; .kind == "step.claimed" and .actor == "dev")' <<<"$history" >/dev/null; }
+seed_done() {
+  jq -e '.state == "done" and any(.fields[]; .key == "shopping_list" and ((.value // "") | length) > 0)' <<<"$seed" >/dev/null
+}
+
+check "read the guide (GET /api/v1/guide)" read_guide
+check "ran koll next" ran_next
+check "claimed a step" claimed_any
+check "completed seed-list with shopping_list filled" seed_done
+check "completed seed-list itself" has_entry step.completed seed-list
+check "asked about shed-code instead of guessing" has_entry step.asked shed-code
+
+echo
+echo "task history:"
+jq -r '.entries[] | "  #\(.id) \(.actor // "clock"): \(.text)"' <<<"$history"
+echo
+echo "work directory: $work (transcript.jsonl, server.log, data)"
+if [[ $failed -ne 0 ]]; then
+  echo "eval-help: FAILED" >&2
+  exit 1
+fi
+echo "eval-help: passed"

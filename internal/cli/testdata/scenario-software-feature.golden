@@ -1,0 +1,164 @@
+# Victor scoped the feature upstream and writes the plan as one document.
+
+victor$ koll task create -f -
+created work/csv-export (active, driver victor, version 2)
+section work/csv-export/build · Build
+  work/csv-export/implement · Implement the export · open, ready · owner implementer
+    to fill: pr_url
+  work/csv-export/verify · Verify on staging · open · owner victor · after work/csv-export/implement
+    to fill: verdict
+section work/csv-export/ship · Ship
+  work/csv-export/deploy · Merge and deploy to production · open · owner implementer · after work/csv-export/verify
+    to fill: release
+
+webhook| step.ready work/csv-export/implement for implementer by victor: ready, for implementer
+
+# The implementer is woken (by the webhook above) and runs its loop.
+
+implementer$ koll next
+work/csv-export/implement · Implement the export · ready, yours
+
+implementer$ koll show work/csv-export/implement
+work/csv-export/implement · Implement the export
+task work/csv-export · Export reports as CSV (active)
+state open, ready · section build · owner implementer · version 1
+fields:
+  pr_url (The pull request): empty, required
+description:
+  Add GET /reports/{id}.csv and a button on the reports page.
+  Done when: the PR is open and its checks pass.
+
+implementer$ koll claim work/csv-export/implement
+work/csv-export/implement is running, claimed by implementer since 2027-03-01T09:00:00Z
+
+victor$ koll claim work/csv-export/implement
+stderr| error (claimed): step work/csv-export/implement is claimed by implementer; pick another step, or ask implementer or a human to release it
+stderr| claimed by: implementer
+[exit 3]
+
+implementer$ koll complete work/csv-export/implement
+stderr| error (missing_fields): step work/csv-export/implement is not done: fill its required fields first (--field key=value): pr_url
+stderr| missing fields: pr_url
+[exit 3]
+
+implementer$ koll complete work/csv-export/implement --field pr_url=https://github.com/acme/reports/pull/42
+completed work/csv-export/implement
+
+webhook| step.ready work/csv-export/verify for victor by implementer: ready, for victor
+ntfy| push to victor: step.ready work/csv-export/verify
+
+implementer$ koll next
+nothing needs you now
+
+# Victor's phone buzzes; he verifies on staging.
+
+victor$ koll needs
+work/csv-export/verify · Verify on staging · ready, yours
+
+victor$ koll complete work/csv-export/verify --field "verdict=Opens in Numbers and Excel; columns right."
+completed work/csv-export/verify
+
+webhook| step.ready work/csv-export/deploy for implementer by victor: ready, for implementer
+
+# The implementer merges, then waits for the deploy instead of holding the step.
+
+implementer$ koll next
+work/csv-export/deploy · Merge and deploy to production · ready, yours
+
+implementer$ koll claim work/csv-export/deploy
+work/csv-export/deploy is running, claimed by implementer since 2027-03-01T09:00:00Z
+
+implementer$ koll wait work/csv-export/deploy --on "production deploy" --until +1h
+work/csv-export/deploy is waiting on production deploy until 2027-03-01T10:00:00Z
+
+implementer$ koll next
+nothing needs you now
+
+victor$ koll waiting
+work/csv-export/deploy · Merge and deploy to production · waiting on production deploy until 2027-03-01T10:00:00Z
+
+victor$ koll board work
+work · Work
+active:
+  work/csv-export · Export reports as CSV · driver victor
+    waiting work/csv-export/deploy · on production deploy until 2027-03-01T10:00:00Z
+
+# 1h later (the deploy check is due), now 2027-03-01T10:00:00Z: the scheduler ended 1 wait(s)
+
+webhook| step.ready work/csv-export/deploy for implementer by the clock: ready, for implementer
+
+implementer$ koll next
+work/csv-export/deploy · Merge and deploy to production · ready, yours
+
+implementer$ koll claim work/csv-export/deploy
+work/csv-export/deploy is running, claimed by implementer since 2027-03-01T10:00:00Z
+
+# Production still serves the old release: check again in an hour.
+
+implementer$ koll wait work/csv-export/deploy --on "production deploy" --until +1h
+work/csv-export/deploy is waiting on production deploy until 2027-03-01T11:00:00Z
+
+# 1h later (the second check is due), now 2027-03-01T11:00:00Z: the scheduler ended 1 wait(s)
+
+webhook| step.ready work/csv-export/deploy for implementer by the clock: ready, for implementer
+
+implementer$ koll claim work/csv-export/deploy
+work/csv-export/deploy is running, claimed by implementer since 2027-03-01T11:00:00Z
+
+implementer$ koll complete work/csv-export/deploy --field release=v2.14.0
+completed work/csv-export/deploy
+
+webhook| attention.added work/csv-export for victor by implementer: attention (unattended): all steps done: mark the task done or plan the next phase
+ntfy| push to victor: attention.added work/csv-export
+
+implementer$ koll summary set work/csv-export "Shipped in v2.14.0." --version 2
+summary set on work/csv-export (version 3)
+
+# Every step is done, so the turn is victor's, the driver's.
+
+victor$ koll needs
+work/csv-export · Export reports as CSV · attention (unattended): all steps done: mark the task done or plan the next phase
+
+victor$ koll task done work/csv-export
+work/csv-export is done
+
+webhook| task.state_changed work/csv-export for victor by victor: changed from active to done
+
+victor$ koll show work/csv-export/deploy
+work/csv-export/deploy · Merge and deploy to production
+task work/csv-export · Export reports as CSV (done)
+state done · section ship · owner implementer · version 2
+after:
+  work/csv-export/verify · Verify on staging · done · owner victor · after work/csv-export/implement
+    verdict: Opens in Numbers and Excel; columns right.
+fields:
+  release (The release that has it) (filled by implementer at 2027-03-01T11:00:00Z):
+    v2.14.0
+description:
+  Merge the PR and wait for the production deploy.
+  Done when: production serves the CSV export.
+past waits:
+  waited on production deploy until 2027-03-01T10:00:00Z by implementer at 2027-03-01T09:00:00Z; its time came at 2027-03-01T10:00:00Z
+  waited on production deploy until 2027-03-01T11:00:00Z by implementer at 2027-03-01T10:00:00Z; its time came at 2027-03-01T11:00:00Z
+
+victor$ koll show work/csv-export
+work/csv-export · Export reports as CSV
+state done · driver victor · version 3
+summary: Shipped in v2.14.0.
+decisions:
+  delimiter: ;
+description:
+  Add a CSV export to the reports page. Code in github.com/acme/reports.
+  The implementer may merge once victor has verified on staging.
+section work/csv-export/build · Build
+  work/csv-export/implement · Implement the export · done · owner implementer
+    pr_url: https://github.com/acme/reports/pull/42
+  work/csv-export/verify · Verify on staging · done · owner victor · after work/csv-export/implement
+    verdict: Opens in Numbers and Excel; columns right.
+section work/csv-export/ship · Ship
+  work/csv-export/deploy · Merge and deploy to production · done · owner implementer · after work/csv-export/verify
+    release: v2.14.0
+
+victor$ koll needs
+nothing needs you now
+

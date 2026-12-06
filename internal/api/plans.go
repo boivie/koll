@@ -1,0 +1,84 @@
+package api
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+
+	"github.com/danielgtaylor/huma/v2"
+
+	"github.com/boivie/koll/internal/api/types"
+	"github.com/boivie/koll/internal/domain"
+)
+
+// SchemaPath is where the plan document's JSON Schema is served.
+const SchemaPath = Prefix + "/schema/plan.json"
+
+// documentBody describes a request whose body is a plan document. The
+// handler reads the body itself, YAML or JSON, and the domain checks it
+// against the schema, so Huma is told not to (it reads only JSON).
+func documentBody() *huma.RequestBody {
+	var sch huma.Schema
+	if err := json.Unmarshal(domain.PlanSchema(), &sch); err != nil {
+		panic(fmt.Sprintf("plan schema: %v", err))
+	}
+	return &huma.RequestBody{
+		Required:    true,
+		Description: "A plan document, YAML or JSON; its schema is at " + SchemaPath + ".",
+		Content: map[string]*huma.MediaType{
+			"application/json": {Schema: &sch},
+			"application/yaml": {Schema: &huma.Schema{Type: "string", Description: "The same document as YAML."}},
+		},
+	}
+}
+
+type schemaOutput struct {
+	ContentType string `header:"Content-Type"`
+	Body        []byte
+}
+
+func (s *server) registerPlans(a huma.API) {
+	huma.Register(a, public(huma.Operation{
+		OperationID: "get-plan-schema", Method: http.MethodGet, Path: SchemaPath,
+		Summary: "The plan document's JSON Schema", Tags: []string{"tasks"}, Security: []map[string][]string{},
+	}), func(context.Context, *struct{}) (*schemaOutput, error) {
+		return &schemaOutput{ContentType: "application/schema+json", Body: domain.PlanSchema()}, nil
+	})
+
+	huma.Register(a, created(huma.Operation{
+		OperationID: "create-task", Method: http.MethodPost, Path: Prefix + "/boards/{board}/tasks",
+		Summary:     "Create a task from a plan document: its Brief and plan, or one sentence and the starter template",
+		Tags:        []string{"tasks"},
+		RequestBody: documentBody(), SkipValidateBody: true,
+	}), func(ctx context.Context, in *struct {
+		Board   string `path:"board"`
+		RawBody []byte `contentType:"application/yaml"`
+	}) (*body[types.Task], error) {
+		d, err := domain.ParseDocument(in.RawBody)
+		if err != nil {
+			return nil, s.fail(err)
+		}
+		ref, err := s.svc.CreateTaskFromDocument(ctx, actor(ctx), in.Board, d)
+		return s.task(ctx, ref, err)
+	})
+
+	huma.Register(a, huma.Operation{
+		OperationID: "apply-plan", Method: http.MethodPost, Path: taskBase + "/plan",
+		Summary:     "Add a plan document's sections and steps to a task; a section the task has is appended to",
+		Tags:        []string{"tasks"},
+		RequestBody: documentBody(), SkipValidateBody: true,
+	}, func(ctx context.Context, in *struct {
+		Board   string `path:"board"`
+		Task    string `path:"task"`
+		Reason  string `query:"reason" doc:"Required from agents."`
+		RawBody []byte `contentType:"application/yaml"`
+	}) (*body[types.Task], error) {
+		ref := domain.TaskRef{Board: in.Board, Task: in.Task}
+		d, err := domain.ParseDocument(in.RawBody)
+		if err != nil {
+			return nil, s.fail(err)
+		}
+		return s.task(ctx, ref, s.svc.ApplyPlan(ctx, actor(ctx), ref, d, in.Reason))
+	})
+}

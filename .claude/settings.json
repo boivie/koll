@@ -1,0 +1,5 @@
+{
+  "enabledPlugins": {
+    "pm-skills@claude-code-skills": true
+  }
+}

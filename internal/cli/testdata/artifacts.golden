@@ -1,0 +1,143 @@
+victor$ koll task create --board house --title "Paint the house" --driver pm
+created house/paint-the-house (active, driver pm, version 1)
+
+victor$ koll step add paint-the-house "Phone the painters" --slug call --owner human
+added step house/paint-the-house/call (open, ready)
+
+pm$ koll artifact add-note paint-the-house/call -f $CONFIG/phone-script.md
+added #1 note · phone-script · on house/paint-the-house/call · version 1 · by pm
+
+pm$ koll artifact add-note paint-the-house -f - --title Painters
+added #2 note · Painters · on house/paint-the-house · version 1 · by pm
+
+pm$ koll artifact add-note paint-the-house -f -
+stderr| error (invalid): a note's title is required
+[exit 2]
+
+pm$ koll artifact edit-note 1 --version 1 -f $CONFIG/v2.md
+saved #1 note · phone-script · on house/paint-the-house/call · version 2 · by pm
+
+victor$ koll artifact edit-note #1 --version 1 --title "Phone script"
+stderr| error (conflict): note 1 changed since you read it (you sent version 1; it is at version 2): show it again, then retry
+[exit 3]
+
+victor$ koll artifact edit-note 1 --version 2 --title "Phone script"
+saved #1 note · Phone script · on house/paint-the-house/call · version 3 · by pm
+
+victor$ koll artifact edit-note 1
+stderr| error: say what to change: -f <file> for the text, --title for the title
+[exit 2]
+
+pm$ koll artifact get 1
+# Script
+
+Ask for a written quote.
+
+pm$ koll artifact get 1 --version 1
+# Script
+
+Ask for a quote.
+
+pm$ koll artifact get 1 -o $CONFIG/out.md
+wrote note #1 version 3 to $CONFIG/out.md
+
+pm$ koll artifact add-link paint-the-house https://example.com/painters --title "Painters' guild" --note "lists local painters"
+added #3 link · Painters' guild · on house/paint-the-house · https://example.com/painters · by pm
+
+pm$ koll artifact add-link paint-the-house javascript:alert(1)
+stderr| error (invalid): link "javascript:alert(1)": give an absolute http or https URL, such as https://example.com/quote
+[exit 2]
+
+pm$ koll artifact get 3
+https://example.com/painters
+
+victor$ koll artifact upload paint-the-house/call $CONFIG/quote.pdf
+uploaded #4 file · quote.pdf · on house/paint-the-house/call · application/pdf · 16 bytes · by victor
+
+victor$ koll artifact upload paint-the-house $CONFIG/photo --title "The wall"
+uploaded #5 file · The wall · on house/paint-the-house · photo · image/jpeg · 12 bytes · by victor
+
+victor$ koll artifact get 4
+%PDF-1.4 a quote
+victor$ koll artifact get 4 --json
+{
+  "id": 4,
+  "task": "house/paint-the-house",
+  "step": "house/paint-the-house/call",
+  "kind": "file",
+  "title": "quote.pdf",
+  "file_name": "quote.pdf",
+  "media_type": "application/pdf",
+  "size": 16,
+  "sha256": "045ec759b89e278933de3be4b5bbca1b728165b53339dbcdeafd2ad6e1a178a2",
+  "version": 1,
+  "created_by": "victor",
+  "created_at": "2027-03-01T09:00:00Z",
+  "updated_at": "2027-03-01T09:00:00Z"
+}
+
+victor$ koll artifact list paint-the-house
+#1 note · Phone script · on house/paint-the-house/call · version 3 · by pm
+#2 note · Painters · on house/paint-the-house · version 1 · by pm
+#3 link · Painters' guild · on house/paint-the-house · https://example.com/painters · by pm
+  lists local painters
+#4 file · quote.pdf · on house/paint-the-house/call · application/pdf · 16 bytes · by victor
+#5 file · The wall · on house/paint-the-house · photo · image/jpeg · 12 bytes · by victor
+
+victor$ koll artifact list paint-the-house/call
+#1 note · Phone script · on house/paint-the-house/call · version 3 · by pm
+#4 file · quote.pdf · on house/paint-the-house/call · application/pdf · 16 bytes · by victor
+
+victor$ koll artifact rm 3 --reason "wrong guild"
+deleted #3 link · Painters' guild · on house/paint-the-house · https://example.com/painters · by pm
+
+victor$ koll artifact get 3
+stderr| error (not_found): artifact 3 was deleted
+[exit 2]
+
+victor$ koll artifact get x
+stderr| error: artifact "x": give its id, a number such as 12 (koll artifact list prints them)
+[exit 2]
+
+eva$ koll artifact get 1
+stderr| error (not_found): no artifact 1 on your boards
+[exit 2]
+
+pm$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active · driver pm · version 1
+summary: none
+artifacts:
+  #1 note · Phone script · on house/paint-the-house/call · version 3 · by pm
+  #2 note · Painters · on house/paint-the-house · version 1 · by pm
+  #4 file · quote.pdf · on house/paint-the-house/call · application/pdf · 16 bytes · by victor
+  #5 file · The wall · on house/paint-the-house · photo · image/jpeg · 12 bytes · by victor
+steps:
+  house/paint-the-house/call · Phone the painters · open, ready · owner human
+
+pm$ koll show paint-the-house/call
+house/paint-the-house/call · Phone the painters
+task house/paint-the-house · Paint the house (active)
+state open, ready · section steps · owner human · version 1
+description: none
+artifacts:
+  #1 note · Phone script · on house/paint-the-house/call · version 3 · by pm
+  #4 file · quote.pdf · on house/paint-the-house/call · application/pdf · 16 bytes · by victor
+
+victor$ koll log paint-the-house
+house/paint-the-house · Paint the house
+#1 2027-03-01T09:00:00Z victor: created the task (active, driver pm)
+#2 2027-03-01T09:00:00Z victor: the task is unattended (no steps yet): the driver pm's turn
+#3 2027-03-01T09:00:00Z victor: added step house/paint-the-house/call (owner human)
+#4 2027-03-01T09:00:00Z victor: house/paint-the-house/call became ready (owner human)
+#5 2027-03-01T09:00:00Z victor: cleared pm's Attention item (unattended)
+#6 2027-03-01T09:00:00Z pm: added note #1 "phone-script" to house/paint-the-house/call
+#7 2027-03-01T09:00:00Z pm: added note #2 "Painters"
+#8 2027-03-01T09:00:00Z pm: edited note #1 "phone-script" on house/paint-the-house/call (body; version 2)
+#9 2027-03-01T09:00:00Z victor: edited note #1 "Phone script" on house/paint-the-house/call (title; version 3)
+#10 2027-03-01T09:00:00Z pm: added link #3 "Painters' guild"
+#11 2027-03-01T09:00:00Z victor: added file #4 "quote.pdf" to house/paint-the-house/call
+#12 2027-03-01T09:00:00Z victor: added file #5 "The wall"
+#13 2027-03-01T09:00:00Z victor: deleted link #3 "Painters' guild"
+  reason: wrong guild
+

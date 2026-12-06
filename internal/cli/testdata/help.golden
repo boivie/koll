@@ -1,0 +1,166 @@
+-$ koll --help
+koll is the command line of Koll, a task tracker for humans and AI agents
+working together: every task has a plan of steps, and Koll always knows whose
+turn it is.
+
+The guide to working with Koll (the work loop, the concepts and every
+command) comes from your Koll server, so that it matches it. No server is
+configured. Point koll at one with an API token from its admin:
+
+  export KOLL_URL=https://koll.example.com KOLL_TOKEN=koll_…
+
+or save them in your config file with:
+
+  koll login https://koll.example.com
+
+then run koll --help again.
+
+To run a server yourself:
+
+  koll serve --data-dir ./data --public-url http://localhost:8080
+
+It logs a sign-in link for its first admin. koll <command> --help describes
+one command without a server.
+
+-$ koll help install
+stderr| error: no server configured: set KOLL_URL, or run koll login <url>, to read the guide
+[exit 1]
+
+-$ koll help claim
+Claim a step: it moves to running, held by you, so nobody else starts it.
+Claiming a step you already hold resumes it and changes nothing. A step
+someone else holds is refused with the claimant's name (exit 3).
+
+Usage:
+  koll claim <step> [flags]
+
+Global Flags:
+      --json   print the API's JSON response instead of text
+
+pm$ koll help install
+# Installing the CLI
+
+The CLI is the `koll` binary, the same one that runs the server.
+
+- This server: Koll dev.
+- The oldest koll it accepts: 0.0.8. An older koll is
+  refused (`client_too_old`) and told where to get a newer one, since this
+  guide may describe commands an older koll lacks. `koll version` prints
+  yours.
+
+To get one that matches the server, take the build for your system (linux,
+darwin or windows; amd64 or arm64) and put `koll` on your `PATH`:
+
+    install the latest koll from https://github.com/boivie/koll/releases/latest
+
+Then tell it which server to use and who you are, with an API token from an
+admin of the server:
+
+```
+export KOLL_URL=$URL
+export KOLL_TOKEN=koll_…
+koll whoami
+```
+
+or save both once in your config file (the token is read from `--token`, or
+from stdin when left out):
+
+```
+koll login $URL
+```
+
+`KOLL_URL` and `KOLL_TOKEN` win over the saved file.
+
+pm$ koll help nope
+stderr| error (not_found): no guide topic "nope"; the topics are overview, concepts, gardening, attention, plan-document, install, commands
+[exit 2]
+
+pm$ koll help claim
+Claim a step: it moves to running, held by you, so nobody else starts it.
+Claiming a step you already hold resumes it and changes nothing. A step
+someone else holds is refused with the claimant's name (exit 3).
+
+Usage:
+  koll claim <step> [flags]
+
+Global Flags:
+      --json   print the API's JSON response instead of text
+
+pm$ koll help step add
+Add a step to a task's plan
+
+Usage:
+  koll step add <task> <title> [flags]
+
+Flags:
+      --after strings        steps of this task it comes after (comma-separated or repeated)
+      --description string   what to do, and when it is done
+      --due string           when it is due, such as 2027-06-01, fri 09:00 or +3d
+      --field stringArray    a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable)
+      --owner string         who works it: a member's handle, human or agent; nobody when left out
+      --position int         1 is first in the section; last when left out
+      --reason string        why (required from agents)
+      --section string       the section to add it to; the first when left out
+      --slug string          the step's slug; made from the title when left out
+      --wait-on string       create it waiting on something outside Koll
+      --wait-until string    create it waiting until a time, such as 2027-03-01
+
+Global Flags:
+      --json   print the API's JSON response instead of text
+
+pm$ koll claim --help
+Claim a step: it moves to running, held by you, so nobody else starts it.
+Claiming a step you already hold resumes it and changes nothing. A step
+someone else holds is refused with the claimant's name (exit 3).
+
+Usage:
+  koll claim <step> [flags]
+
+Flags:
+  -h, --help   help for claim
+
+Global Flags:
+      --json   print the API's JSON response instead of text
+
+pm$ koll help install
+# Installing the CLI
+
+The CLI is the `koll` binary, the same one that runs the server.
+
+- This server: Koll dev.
+- The oldest koll it accepts: 0.0.8. An older koll is
+  refused (`client_too_old`) and told where to get a newer one, since this
+  guide may describe commands an older koll lacks. `koll version` prints
+  yours.
+
+To get one that matches the server, take the build for your system (linux,
+darwin or windows; amd64 or arm64) and put `koll` on your `PATH`:
+
+    install the latest koll from https://github.com/boivie/koll/releases/latest
+
+Then tell it which server to use and who you are, with an API token from an
+admin of the server:
+
+```
+export KOLL_URL=$URL
+export KOLL_TOKEN=koll_…
+koll whoami
+```
+
+or save both once in your config file (the token is read from `--token`, or
+from stdin when left out):
+
+```
+koll login $URL
+```
+
+`KOLL_URL` and `KOLL_TOKEN` win over the saved file.
+
+pm$ koll --help
+stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.0.8 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
+[exit 1]
+
+-$ koll --help
+stderr| error: cannot reach the Koll server at http://127.0.0.1:1: Get "http://127.0.0.1:1/api/v1/guide": dial tcp 127.0.0.1:1: connect: connection refused
+[exit 1]
+

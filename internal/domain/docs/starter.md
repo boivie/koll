@@ -1,0 +1,35 @@
+This task was started from one sentence, its description. Scope it with
+{human} and propose a plan.
+
+1. Read the task:
+
+       koll show {task}
+
+2. Ask about anything you need and cannot find out yourself (the goal,
+   budget, deadline, constraints), all in one go. This step waits until
+   they answer; or discuss it elsewhere, if that is how you work together.
+
+       koll ask {step} --to {to} --prompt "…"
+
+3. Record what you learn as Decisions:
+
+       koll decision set {task} <key> <value> --reason "…"
+
+4. Draft the plan as a plan document (sections and steps, with owners,
+   `after` links and fields) and add it:
+
+       koll plan apply {task} -f plan.yaml --reason "…"
+
+5. Keep the plan from starting before it is approved: make a human-owned
+   "Approve plan" step that the other steps come after, or put the task on
+   hold and ask {human} to make it active again once the plan is right:
+
+       koll task hold {task}
+
+6. Set the summary, then complete this step:
+
+       koll summary set {task} "…" --version <n>
+       koll complete {step}
+
+Done when: the task has a plan that cannot start before it is approved, and
+its summary says where things stand.

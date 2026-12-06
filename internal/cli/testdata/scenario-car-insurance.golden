@@ -1,0 +1,222 @@
+# Victor types one sentence; the PM drives.
+
+victor$ koll task create --board house --driver pm "Renew the car insurance by April 1"
+created house/renew-the-car-insurance-by-april-1 (active, driver pm, version 1)
+steps:
+  house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan · open, ready · owner agent
+
+webhook| step.ready house/renew-the-car-insurance-by-april-1/scope-this-task for agent by victor: ready, for any agent
+
+pm$ koll next
+house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan · ready, for any agent
+
+pm$ koll show house/renew-the-car-insurance-by-april-1/scope-this-task
+house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan
+task house/renew-the-car-insurance-by-april-1 · Renew the car insurance by April 1 (active)
+state open, ready · section steps · owner agent · version 1
+description:
+  This task was started from one sentence, its description. Scope it with
+  victor and propose a plan.
+  
+  1. Read the task:
+  
+         koll show house/renew-the-car-insurance-by-april-1
+  
+  2. Ask about anything you need and cannot find out yourself (the goal,
+     budget, deadline, constraints), all in one go. This step waits until
+     they answer; or discuss it elsewhere, if that is how you work together.
+  
+         koll ask house/renew-the-car-insurance-by-april-1/scope-this-task --to victor --prompt "…"
+  
+  3. Record what you learn as Decisions:
+  
+         koll decision set house/renew-the-car-insurance-by-april-1 <key> <value> --reason "…"
+  
+  4. Draft the plan as a plan document (sections and steps, with owners,
+     `after` links and fields) and add it:
+  
+         koll plan apply house/renew-the-car-insurance-by-april-1 -f plan.yaml --reason "…"
+  
+  5. Keep the plan from starting before it is approved: make a human-owned
+     "Approve plan" step that the other steps come after, or put the task on
+     hold and ask victor to make it active again once the plan is right:
+  
+         koll task hold house/renew-the-car-insurance-by-april-1
+  
+  6. Set the summary, then complete this step:
+  
+         koll summary set house/renew-the-car-insurance-by-april-1 "…" --version <n>
+         koll complete house/renew-the-car-insurance-by-april-1/scope-this-task
+  
+  Done when: the task has a plan that cannot start before it is approved, and
+  its summary says where things stand.
+
+pm$ koll claim house/renew-the-car-insurance-by-april-1/scope-this-task
+house/renew-the-car-insurance-by-april-1/scope-this-task is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll ask house/renew-the-car-insurance-by-april-1/scope-this-task --to victor --prompt "Stay with Trygg or compare? What is the most you will pay a year, and do you want full cover?"
+house/renew-the-car-insurance-by-april-1/scope-this-task is waiting for an answer from victor
+
+webhook| step.asked house/renew-the-car-insurance-by-april-1/scope-this-task for victor by pm: pm asked victor
+ntfy| push to victor: step.asked house/renew-the-car-insurance-by-april-1/scope-this-task
+
+pm$ koll next
+nothing needs you now
+
+# Victor answers from his phone.
+
+victor$ koll needs
+house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan · asked by pm: Stay with Trygg or compare? What is the most you will pay a year, and do you wa…
+
+victor$ koll answer house/renew-the-car-insurance-by-april-1/scope-this-task "Compare two insurers. At most 6000 SEK a year. Half cover is enough."
+answered house/renew-the-car-insurance-by-april-1/scope-this-task (open, ready)
+
+webhook| step.answered house/renew-the-car-insurance-by-april-1/scope-this-task for pm by victor: victor answered pm's ask
+webhook| step.ready house/renew-the-car-insurance-by-april-1/scope-this-task for agent by victor: ready, for any agent
+
+# The PM turns the answer into Decisions and a small plan. Victor has said what he wants and decides in the plan's own step, so it needs no approval gate.
+
+pm$ koll next
+house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan · ready, for any agent
+
+pm$ koll claim house/renew-the-car-insurance-by-april-1/scope-this-task
+house/renew-the-car-insurance-by-april-1/scope-this-task is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll show house/renew-the-car-insurance-by-april-1/scope-this-task
+house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan
+task house/renew-the-car-insurance-by-april-1 · Renew the car insurance by April 1 (active)
+state running · section steps · owner agent · claimed by pm at 2027-03-01T09:00:00Z · version 1
+description:
+  This task was started from one sentence, its description. Scope it with
+  victor and propose a plan.
+  
+  1. Read the task:
+  
+         koll show house/renew-the-car-insurance-by-april-1
+  
+  2. Ask about anything you need and cannot find out yourself (the goal,
+     budget, deadline, constraints), all in one go. This step waits until
+     they answer; or discuss it elsewhere, if that is how you work together.
+  
+         koll ask house/renew-the-car-insurance-by-april-1/scope-this-task --to victor --prompt "…"
+  
+  3. Record what you learn as Decisions:
+  
+         koll decision set house/renew-the-car-insurance-by-april-1 <key> <value> --reason "…"
+  
+  4. Draft the plan as a plan document (sections and steps, with owners,
+     `after` links and fields) and add it:
+  
+         koll plan apply house/renew-the-car-insurance-by-april-1 -f plan.yaml --reason "…"
+  
+  5. Keep the plan from starting before it is approved: make a human-owned
+     "Approve plan" step that the other steps come after, or put the task on
+     hold and ask victor to make it active again once the plan is right:
+  
+         koll task hold house/renew-the-car-insurance-by-april-1
+  
+  6. Set the summary, then complete this step:
+  
+         koll summary set house/renew-the-car-insurance-by-april-1 "…" --version <n>
+         koll complete house/renew-the-car-insurance-by-april-1/scope-this-task
+  
+  Done when: the task has a plan that cannot start before it is approved, and
+  its summary says where things stand.
+past waits:
+  asked victor by pm at 2027-03-01T09:00:00Z; answered by victor at 2027-03-01T09:00:00Z
+    prompt:
+      Stay with Trygg or compare? What is the most you will pay a year, and do you want full cover?
+    answer:
+      Compare two insurers. At most 6000 SEK a year. Half cover is enough.
+
+pm$ koll decision set house/renew-the-car-insurance-by-april-1 max_premium_sek 6000 --reason "victor's answer"
+decision max_premium_sek set on house/renew-the-car-insurance-by-april-1
+
+pm$ koll decision set house/renew-the-car-insurance-by-april-1 cover half --reason "victor's answer"
+decision cover set on house/renew-the-car-insurance-by-april-1
+
+pm$ koll plan apply house/renew-the-car-insurance-by-april-1 -f - --reason "victor wants two quotes compared"
+applied the plan to house/renew-the-car-insurance-by-april-1
+steps:
+  house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan · running · owner agent · claimed by pm
+  house/renew-the-car-insurance-by-april-1/quotes · Get two quotes · open · owner pm · after house/renew-the-car-insurance-by-april-1/scope-this-task
+    to fill: quotes
+  house/renew-the-car-insurance-by-april-1/choose · Choose the insurer · open · owner victor · after house/renew-the-car-insurance-by-april-1/quotes
+    to fill: insurer
+  house/renew-the-car-insurance-by-april-1/sign · Sign the policy · open · owner human · after house/renew-the-car-insurance-by-april-1/choose
+
+webhook| step.human_owned_changed house/renew-the-car-insurance-by-april-1/choose for victor by pm: pm added a step owned by victor
+webhook| step.human_owned_changed house/renew-the-car-insurance-by-april-1/sign for human by pm: pm added a step owned by human
+
+pm$ koll summary set house/renew-the-car-insurance-by-april-1 "Getting two quotes; victor picks, a human signs." --version 1
+summary set on house/renew-the-car-insurance-by-april-1 (version 2)
+
+pm$ koll complete house/renew-the-car-insurance-by-april-1/scope-this-task
+completed house/renew-the-car-insurance-by-april-1/scope-this-task
+
+webhook| step.ready house/renew-the-car-insurance-by-april-1/quotes for pm by pm: ready, for pm
+
+pm$ koll next
+house/renew-the-car-insurance-by-april-1/quotes · Get two quotes · ready, yours
+
+pm$ koll claim house/renew-the-car-insurance-by-april-1/quotes
+house/renew-the-car-insurance-by-april-1/quotes is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll complete house/renew-the-car-insurance-by-april-1/quotes --field "quotes=Trygg 5400 SEK, If 4900 SEK (half cover, same excess)"
+completed house/renew-the-car-insurance-by-april-1/quotes
+
+webhook| step.ready house/renew-the-car-insurance-by-april-1/choose for victor by pm: ready, for victor
+ntfy| push to victor: step.ready house/renew-the-car-insurance-by-april-1/choose
+
+# Victor chooses, records it, and signs; no ceremony on the last step.
+
+victor$ koll needs
+house/renew-the-car-insurance-by-april-1/choose · Choose the insurer · ready, yours
+
+victor$ koll complete house/renew-the-car-insurance-by-april-1/choose --field insurer=If
+completed house/renew-the-car-insurance-by-april-1/choose
+
+webhook| step.ready house/renew-the-car-insurance-by-april-1/sign for human by victor: ready, for any human
+
+victor$ koll decision set house/renew-the-car-insurance-by-april-1 insurer If
+decision insurer set on house/renew-the-car-insurance-by-april-1
+
+victor$ koll complete house/renew-the-car-insurance-by-april-1/sign
+completed house/renew-the-car-insurance-by-april-1/sign
+
+webhook| attention.added house/renew-the-car-insurance-by-april-1 for pm by victor: attention (unattended): all steps done: mark the task done or plan the next phase
+
+# The plan ran out, so the PM, the driver, has the turn again.
+
+pm$ koll next
+house/renew-the-car-insurance-by-april-1 · Renew the car insurance by April 1 · attention (unattended): all steps done: mark the task done or plan the next phase
+
+pm$ koll summary set house/renew-the-car-insurance-by-april-1 "Renewed with If at 4900 SEK a year." --version 2
+summary set on house/renew-the-car-insurance-by-april-1 (version 3)
+
+pm$ koll task done house/renew-the-car-insurance-by-april-1
+house/renew-the-car-insurance-by-april-1 is done
+
+webhook| task.state_changed house/renew-the-car-insurance-by-april-1 for pm by pm: changed from active to done
+
+pm$ koll next
+nothing needs you now
+
+victor$ koll show house/renew-the-car-insurance-by-april-1
+house/renew-the-car-insurance-by-april-1 · Renew the car insurance by April 1
+state done · driver pm · version 3
+summary: Renewed with If at 4900 SEK a year.
+decisions:
+  cover: half
+  insurer: If
+  max_premium_sek: 6000
+description:
+  Renew the car insurance by April 1
+steps:
+  house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan · done · owner agent
+  house/renew-the-car-insurance-by-april-1/quotes · Get two quotes · done · owner pm · after house/renew-the-car-insurance-by-april-1/scope-this-task
+    quotes: Trygg 5400 SEK, If 4900 SEK (half cover, same excess)
+  house/renew-the-car-insurance-by-april-1/choose · Choose the insurer · done · owner victor · after house/renew-the-car-insurance-by-april-1/quotes
+    insurer: If
+  house/renew-the-car-insurance-by-april-1/sign · Sign the policy · done · owner human · after house/renew-the-car-insurance-by-april-1/choose
+

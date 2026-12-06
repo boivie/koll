@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Koll plan document",
+  "description": "A task with its plan (koll task create -f), or sections and steps to add to a task that exists (koll plan apply -f). YAML or JSON. Every time is read in the sender's time zone.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "board": {
+      "type": "string",
+      "description": "The board's slug. Optional; when given it must be the board the task is created on. Not in plan apply."
+    },
+    "title": {
+      "type": "string",
+      "description": "The task's title. Required to create a task, unless sentence is given. Not in plan apply."
+    },
+    "sentence": {
+      "type": "string",
+      "description": "Start the task from one sentence with the starter template instead: the sentence becomes the description, its start the title, and the plan one step for an agent to scope the task. Leave out title, description and sections. Not in plan apply."
+    },
+    "slug": {
+      "type": "string",
+      "description": "The task's slug: lowercase letters, digits and single hyphens. Generated from the title when left out. Not in plan apply."
+    },
+    "description": {
+      "type": "string",
+      "description": "Markdown: the goal, and any working rules for the task. Not in plan apply."
+    },
+    "driver": {
+      "type": "string",
+      "description": "The handle of the board member who answers for the task; the creator when left out. Not in plan apply."
+    },
+    "due": {
+      "type": "string",
+      "description": "When the task is due, such as 2027-06-01, 2027-06-01T17:00, fri 09:00 or +3d. Not in plan apply."
+    },
+    "on_hold": {
+      "type": "boolean",
+      "description": "Create the task on hold instead of active. Not in plan apply."
+    },
+    "summary": {
+      "type": "string",
+      "description": "Where things stand, in 1-3 sentences. Not in plan apply."
+    },
+    "decisions": {
+      "type": "object",
+      "description": "Lasting facts and choices by snake_case key, such as budget_sek. Values are text: quote numbers. Not in plan apply.",
+      "additionalProperties": { "type": "string" }
+    },
+    "sections": {
+      "type": "array",
+      "description": "The plan, in order. Creating a task, the sections replace the default section (steps). In plan apply, a section whose slug the task already has is appended to; any other is added after the task's sections.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "slug": {
+            "type": "string",
+            "description": "Unique among the task's sections and steps. Generated from the title when left out."
+          },
+          "title": {
+            "type": "string",
+            "description": "Required for a new section; may be left out when appending to a section the task has."
+          },
+          "steps": {
+            "type": "array",
+            "description": "The section's steps, in order.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["title"],
+              "properties": {
+                "slug": {
+                  "type": "string",
+                  "description": "Unique among the task's sections and steps; give one to name the step in after. Generated from the title when left out."
+                },
+                "title": { "type": "string" },
+                "description": {
+                  "type": "string",
+                  "description": "Markdown: what to do and, by convention, when it is done (Done when: …)."
+                },
+                "owner": {
+                  "type": "string",
+                  "description": "A board member's handle, human (any human) or agent (any agent). Left out, nobody."
+                },
+                "after": {
+                  "type": "array",
+                  "description": "Slugs of the steps it comes after: steps in this document, or steps the task has.",
+                  "items": { "type": "string" }
+                },
+                "due": {
+                  "type": "string",
+                  "description": "Such as 2027-06-01, fri 09:00 or +3d."
+                },
+                "fields": {
+                  "type": "array",
+                  "description": "Structured outputs filled when the step is completed.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["key"],
+                    "properties": {
+                      "key": { "type": "string", "description": "snake_case, such as call_notes." },
+                      "label": { "type": "string" },
+                      "optional": { "type": "boolean", "description": "Fields are required unless optional." }
+                    }
+                  }
+                },
+                "wait": {
+                  "type": "object",
+                  "description": "Create the step waiting: on something outside Koll, until a time, or both.",
+                  "additionalProperties": false,
+                  "properties": {
+                    "waiting_on": { "type": "string", "description": "Such as 3 painters for quotes." },
+                    "until": { "type": "string", "description": "When the step opens by itself, such as 2027-02-12T09:00." },
+                    "note": { "type": "string" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

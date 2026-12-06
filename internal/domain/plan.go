@@ -1,0 +1,878 @@
+package domain
+
+import (
+	"context"
+	"slices"
+	"strings"
+
+	"github.com/boivie/koll/internal/store"
+)
+
+// planCtx is a task with its plan loaded, for commands that change the plan.
+type planCtx struct {
+	*taskCtx
+	sections []store.Section
+	steps    []store.Step
+}
+
+func (c *cmd) openPlan(boardSlug, taskSlug string) (*planCtx, error) {
+	tc, err := c.openTask(boardSlug, taskSlug)
+	if err != nil {
+		return nil, err
+	}
+	pc := &planCtx{taskCtx: tc}
+	return pc, c.reloadPlan(pc)
+}
+
+func (c *cmd) reloadPlan(pc *planCtx) error {
+	var err error
+	if pc.sections, err = c.tx.Sections(c.ctx, pc.task.ID); err != nil {
+		return err
+	}
+	pc.steps, err = c.tx.Steps(c.ctx, pc.task.ID)
+	return err
+}
+
+func (pc *planCtx) section(sl string) (store.Section, error) {
+	for _, s := range pc.sections {
+		if s.Slug == sl {
+			return s, nil
+		}
+	}
+	return store.Section{}, Errorf(CodeNotFound, "task %s has no section %q", pc.path(), sl)
+}
+
+func (pc *planCtx) step(sl string) (store.Step, error) {
+	for _, s := range pc.steps {
+		if s.Slug == sl {
+			return s, nil
+		}
+	}
+	return store.Step{}, Errorf(CodeNotFound, "task %s has no step %q", pc.path(), sl)
+}
+
+func (pc *planCtx) stepByID(id int64) store.Step {
+	for _, s := range pc.steps {
+		if s.ID == id {
+			return s
+		}
+	}
+	return store.Step{}
+}
+
+// put replaces the loaded copy of a step after a write, so a later write
+// in the same command (renumbering a section) does not undo it.
+func (pc *planCtx) put(st store.Step) {
+	for i := range pc.steps {
+		if pc.steps[i].ID == st.ID {
+			pc.steps[i] = st
+		}
+	}
+}
+
+// inSection lists a section's steps in order.
+func (pc *planCtx) inSection(id int64) []store.Step {
+	var out []store.Step
+	for _, s := range pc.steps {
+		if s.SectionID == id {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// place inserts id into order at a 1-based position; 0, or past the end,
+// puts it last.
+func place(order []int64, id int64, pos int) []int64 {
+	order = slices.DeleteFunc(slices.Clone(order), func(x int64) bool { return x == id })
+	if pos <= 0 || pos > len(order) {
+		return append(order, id)
+	}
+	return slices.Insert(order, pos-1, id)
+}
+
+func (c *cmd) nameTaken(taskID int64) func(string) (bool, error) {
+	return func(sl string) (bool, error) { return c.tx.NameTaken(c.ctx, taskID, sl) }
+}
+
+// Sections
+
+// SectionRef names a section, or a step, by its slugs.
+type SectionRef struct {
+	Board, Task, Name string
+}
+
+func (r SectionRef) task() TaskRef { return TaskRef{Board: r.Board, Task: r.Task} }
+
+// NewSection is what AddSection needs.
+type NewSection struct {
+	Title    string
+	Slug     string // generated from the title when empty
+	Position int    // 1-based; 0 puts it last
+	Reason   string
+}
+
+// AddSection adds a section to a task's plan. Any member may; agents give a
+// reason.
+func (s *Service) AddSection(ctx context.Context, actor Actor, ref TaskRef, ns NewSection) (string, error) {
+	var sl string
+	_, err := s.run(ctx, actor, func(c *cmd) error {
+		pc, err := c.openPlan(ref.Board, ref.Task)
+		if err != nil {
+			return err
+		}
+		sl, err = c.addSection(pc, ns)
+		return err
+	})
+	return sl, err
+}
+
+func (c *cmd) addSection(pc *planCtx, ns NewSection) (string, error) {
+	if err := needReason(pc.taskCtx, ns.Reason, "change the plan"); err != nil {
+		return "", err
+	}
+	title, err := cleanTitle("section title", ns.Title)
+	if err != nil {
+		return "", err
+	}
+	sl, err := pickSlug(ns.Slug, title, "section", "a section or step of "+pc.path(), c.nameTaken(pc.task.ID))
+	if err != nil {
+		return "", err
+	}
+	sec := store.Section{TaskID: pc.task.ID, Slug: sl, Title: title, Position: len(pc.sections) + 1}
+	if sec.ID, err = c.tx.InsertSection(c.ctx, sec); err != nil {
+		return "", err
+	}
+	pc.sections = append(pc.sections, sec)
+	if err := c.orderSections(pc, sec.ID, ns.Position); err != nil {
+		return "", err
+	}
+	c.recordTask(pc.taskCtx, 0, "section.added", ns.Reason, map[string]any{"section": pc.itemPath(sl), "title": title})
+	return sl, c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
+}
+
+// orderSections moves a section to a 1-based position and renumbers the rest.
+func (c *cmd) orderSections(pc *planCtx, id int64, pos int) error {
+	ids := make([]int64, len(pc.sections))
+	for i, s := range pc.sections {
+		ids[i] = s.ID
+	}
+	ids = place(ids, id, pos)
+	for i, sid := range ids {
+		for j := range pc.sections {
+			if pc.sections[j].ID == sid && pc.sections[j].Position != i+1 {
+				pc.sections[j].Position = i + 1
+				if err := c.tx.UpdateSection(c.ctx, pc.sections[j]); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// RenameSection changes a section's title; its slug stays. Any member may;
+// agents give a reason.
+func (s *Service) RenameSection(ctx context.Context, actor Actor, ref SectionRef, title, reason string) error {
+	_, err := s.run(ctx, actor, func(c *cmd) error {
+		pc, err := c.openPlan(ref.Board, ref.Task)
+		if err != nil {
+			return err
+		}
+		sec, err := pc.section(ref.Name)
+		if err != nil {
+			return err
+		}
+		if err := needReason(pc.taskCtx, reason, "change the plan"); err != nil {
+			return err
+		}
+		if title, err = cleanTitle("section title", title); err != nil {
+			return err
+		}
+		if title == sec.Title {
+			return nil
+		}
+		before := sec.Title
+		sec.Title = title
+		if err := c.tx.UpdateSection(c.ctx, sec); err != nil {
+			return err
+		}
+		c.recordTask(pc.taskCtx, 0, "section.renamed", reason, map[string]any{"section": pc.itemPath(sec.Slug), "title": title, "title_before": before})
+		return c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
+	})
+	return err
+}
+
+// MoveSection moves a section to a 1-based position among the task's
+// sections. Any member may; agents give a reason.
+func (s *Service) MoveSection(ctx context.Context, actor Actor, ref SectionRef, pos int, reason string) error {
+	_, err := s.run(ctx, actor, func(c *cmd) error {
+		pc, err := c.openPlan(ref.Board, ref.Task)
+		if err != nil {
+			return err
+		}
+		sec, err := pc.section(ref.Name)
+		if err != nil {
+			return err
+		}
+		if err := needReason(pc.taskCtx, reason, "change the plan"); err != nil {
+			return err
+		}
+		if pos < 1 {
+			return Errorf(CodeInvalid, "position %d: positions start at 1", pos)
+		}
+		before := sec.Position
+		if err := c.orderSections(pc, sec.ID, pos); err != nil {
+			return err
+		}
+		after := 0
+		for _, x := range pc.sections {
+			if x.ID == sec.ID {
+				after = x.Position
+			}
+		}
+		if after == before {
+			return nil
+		}
+		c.recordTask(pc.taskCtx, 0, "section.moved", reason, map[string]any{"section": pc.itemPath(sec.Slug), "position": after, "position_before": before})
+		return c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
+	})
+	return err
+}
+
+// DeleteSection removes a section. A section with steps needs moveTo, the
+// section its steps go to (appended in their order), so no step is ever
+// deleted with it. A task keeps at least one section. Any member may; agents
+// give a reason.
+func (s *Service) DeleteSection(ctx context.Context, actor Actor, ref SectionRef, moveTo, reason string) error {
+	_, err := s.run(ctx, actor, func(c *cmd) error {
+		pc, err := c.openPlan(ref.Board, ref.Task)
+		if err != nil {
+			return err
+		}
+		sec, err := pc.section(ref.Name)
+		if err != nil {
+			return err
+		}
+		if err := needReason(pc.taskCtx, reason, "change the plan"); err != nil {
+			return err
+		}
+		if len(pc.sections) == 1 {
+			return Errorf(CodeInvalid, "section %s is the task's only section; a task keeps at least one", pc.itemPath(sec.Slug))
+		}
+		data := map[string]any{"section": pc.itemPath(sec.Slug), "title": sec.Title}
+		steps := pc.inSection(sec.ID)
+		if len(steps) > 0 {
+			if moveTo == "" {
+				return Errorf(CodeInvalid, "section %s has %d steps: name a section to move them to (--move-steps-to)", pc.itemPath(sec.Slug), len(steps))
+			}
+			if moveTo == sec.Slug {
+				return Errorf(CodeInvalid, "cannot move the steps of section %s into itself", pc.itemPath(sec.Slug))
+			}
+			target, err := pc.section(moveTo)
+			if err != nil {
+				return err
+			}
+			n := len(pc.inSection(target.ID))
+			moved := make([]string, 0, len(steps))
+			for i, st := range steps {
+				st.SectionID, st.Position = target.ID, n+i+1
+				if err := c.tx.UpdateStep(c.ctx, st); err != nil {
+					return err
+				}
+				moved = append(moved, pc.itemPath(st.Slug))
+			}
+			data["moved_steps_to"] = pc.itemPath(target.Slug)
+			data["moved_steps"] = moved
+		}
+		if err := c.tx.DeleteSection(c.ctx, sec.ID); err != nil {
+			return err
+		}
+		pc.sections = slices.DeleteFunc(pc.sections, func(x store.Section) bool { return x.ID == sec.ID })
+		if err := c.orderSections(pc, pc.sections[0].ID, 1); err != nil {
+			return err
+		}
+		c.recordTask(pc.taskCtx, 0, "section.deleted", reason, data)
+		return c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
+	})
+	return err
+}
+
+// Steps
+
+// FieldDef defines one of a step's fields.
+type FieldDef struct {
+	Key      string
+	Label    string
+	Optional bool
+}
+
+// NewStep is what AddStep needs.
+type NewStep struct {
+	Title       string
+	Slug        string // generated from the title when empty
+	Section     string // the task's first section when empty
+	Position    int    // 1-based within the section; 0 puts it last
+	After       []string
+	Owner       string // a handle, human, agent, or "" for nobody
+	Due         string
+	Description string
+	Fields      []FieldDef
+	// Wait, when set, puts the new step straight into waiting, such as a
+	// step planned for the future that waits until a date.
+	Wait   *WaitSpec
+	Reason string
+}
+
+// AddStep adds an open step to a task's plan, or a waiting one when ns.Wait
+// is set. Any member may; agents give a reason.
+func (s *Service) AddStep(ctx context.Context, actor Actor, ref TaskRef, ns NewStep) (string, error) {
+	var sl string
+	_, err := s.run(ctx, actor, func(c *cmd) error {
+		pc, err := c.openPlan(ref.Board, ref.Task)
+		if err != nil {
+			return err
+		}
+		if sl, err = c.addStep(pc, ns); err != nil {
+			return err
+		}
+		return c.reconcile(pc.taskCtx)
+	})
+	return sl, err
+}
+
+// addStep adds a step and leaves reconciling to the caller.
+func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
+	if err := needReason(pc.taskCtx, ns.Reason, "change the plan"); err != nil {
+		return "", err
+	}
+	title, err := cleanTitle("step title", ns.Title)
+	if err != nil {
+		return "", err
+	}
+	if err := checkText("description", ns.Description, maxTextLen); err != nil {
+		return "", err
+	}
+	sec := pc.sections[0]
+	if ns.Section != "" {
+		if sec, err = pc.section(ns.Section); err != nil {
+			return "", err
+		}
+	}
+	sl, err := pickSlug(ns.Slug, title, "step", "a section or step of "+pc.path(), c.nameTaken(pc.task.ID))
+	if err != nil {
+		return "", err
+	}
+	kind, ownerID, owner, err := c.owner(pc.taskCtx, ns.Owner)
+	if err != nil {
+		return "", err
+	}
+	due, err := c.parseDue(pc.taskCtx, ns.Due)
+	if err != nil {
+		return "", err
+	}
+	afterIDs, after, err := pc.afterList(0, ns.After)
+	if err != nil {
+		return "", err
+	}
+	fields, err := checkFields(ns.Fields)
+	if err != nil {
+		return "", err
+	}
+	var wait store.Wait
+	if ns.Wait != nil {
+		if wait, err = c.newWait(pc.taskCtx, *ns.Wait); err != nil {
+			return "", err
+		}
+	}
+	st := store.Step{TaskID: pc.task.ID, Slug: sl, SectionID: sec.ID, Position: len(pc.inSection(sec.ID)) + 1,
+		Title: title, Description: ns.Description, State: StepOpen, OwnerKind: kind, OwnerMemberID: ownerID,
+		Due: due, Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now}
+	if st.ID, err = c.tx.InsertStep(c.ctx, st); err != nil {
+		return "", err
+	}
+	pc.steps = append(pc.steps, st)
+	if err := c.orderSteps(pc, sec.ID, st.ID, ns.Position); err != nil {
+		return "", err
+	}
+	if err := c.tx.SetAfter(c.ctx, st.ID, afterIDs); err != nil {
+		return "", err
+	}
+	if err := c.tx.ReplaceFields(c.ctx, st.ID, fields); err != nil {
+		return "", err
+	}
+	humanOwned, err := c.humanOwned(kind, ownerID)
+	if err != nil {
+		return "", err
+	}
+	c.recordTask(pc.taskCtx, st.ID, "step.added", ns.Reason, map[string]any{
+		"step": pc.itemPath(sl), "step_title": title, "section": pc.itemPath(sec.Slug),
+		"owner": owner, "after": after, "due": dueData(due),
+		"human_owned_by_agent": humanOwned && pc.isAgent(),
+	})
+	if ns.Wait != nil {
+		if err := c.startWait(pc, pc.stepByID(st.ID), wait, ns.Reason); err != nil {
+			return "", err
+		}
+	}
+	return sl, c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
+}
+
+// orderSteps moves a step to a 1-based position in a section and renumbers
+// that section's steps. The step must already be in pc.steps with its
+// SectionID set to the section.
+func (c *cmd) orderSteps(pc *planCtx, sectionID, id int64, pos int) error {
+	var ids []int64
+	for _, s := range pc.inSection(sectionID) {
+		ids = append(ids, s.ID)
+	}
+	ids = place(ids, id, pos)
+	for i, sid := range ids {
+		for j := range pc.steps {
+			if pc.steps[j].ID == sid && pc.steps[j].Position != i+1 {
+				pc.steps[j].Position = i + 1
+				if err := c.tx.UpdateStep(c.ctx, pc.steps[j]); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// owner reads an owner as a handle, a pool or "" for nobody, and answers it
+// as the columns store it and as history writes it.
+func (c *cmd) owner(tc *taskCtx, s string) (kind string, memberID int64, name string, err error) {
+	switch s {
+	case "":
+		return "", 0, "", nil
+	case KindHuman, KindAgent:
+		return s, 0, s, nil
+	}
+	m, err := c.boardMember(tc, s, "owner")
+	if err != nil {
+		return "", 0, "", err
+	}
+	return "member", m.ID, m.Handle, nil
+}
+
+// ownerName is a step's owner as history and the API write it.
+func (c *cmd) ownerName(st store.Step) (string, error) {
+	if st.OwnerKind == "member" {
+		return c.handleOf(st.OwnerMemberID)
+	}
+	return st.OwnerKind, nil
+}
+
+// humanOwned reports whether a step with this owner is human work: owned by
+// the human pool or a human member.
+func (c *cmd) humanOwned(kind string, memberID int64) (bool, error) {
+	switch kind {
+	case KindHuman:
+		return true, nil
+	case "member":
+		m, err := c.tx.MemberByID(c.ctx, memberID)
+		if err != nil {
+			return false, err
+		}
+		return m.Kind == KindHuman, nil
+	}
+	return false, nil
+}
+
+// afterList resolves the slugs a step comes after to step ids, refusing
+// anything but other steps of the task and any link that would close a
+// cycle. stepID is the step being changed, 0 for a new one.
+func (pc *planCtx) afterList(stepID int64, slugs []string) ([]int64, []string, error) {
+	ids := make([]int64, 0, len(slugs))
+	names := make([]string, 0, len(slugs))
+	seen := map[int64]bool{}
+	for _, sl := range slugs {
+		sl = strings.TrimSpace(sl)
+		// A full or short path names a step of this task too; only its last
+		// part matters.
+		if i := strings.LastIndexByte(sl, '/'); i >= 0 {
+			sl = sl[i+1:]
+		}
+		st, err := pc.step(sl)
+		if err != nil {
+			return nil, nil, Errorf(CodeInvalid, "after %q: task %s has no step %q", sl, pc.path(), sl)
+		}
+		if st.ID == stepID {
+			return nil, nil, Errorf(CodeInvalid, "after %q: a step cannot come after itself", sl)
+		}
+		if seen[st.ID] {
+			continue
+		}
+		seen[st.ID] = true
+		ids = append(ids, st.ID)
+		names = append(names, pc.itemPath(sl))
+	}
+	return ids, names, nil
+}
+
+// checkCycle refuses after links for stepID that would make it come, through
+// some chain, after itself.
+func (c *cmd) checkCycle(pc *planCtx, stepID int64, afterIDs []int64) error {
+	links, err := c.tx.AfterLinks(c.ctx, pc.task.ID)
+	if err != nil {
+		return err
+	}
+	edges := map[int64][]int64{}
+	for _, l := range links {
+		if l.StepID != stepID {
+			edges[l.StepID] = append(edges[l.StepID], l.AfterID)
+		}
+	}
+	edges[stepID] = afterIDs
+	// Walk back from each new after step; reaching stepID closes a cycle.
+	visited := map[int64]bool{}
+	var path []int64
+	var walk func(id int64) bool
+	walk = func(id int64) bool {
+		path = append(path, id)
+		if id == stepID {
+			return true
+		}
+		if !visited[id] {
+			visited[id] = true
+			for _, next := range edges[id] {
+				if walk(next) {
+					return true
+				}
+			}
+		}
+		path = path[:len(path)-1]
+		return false
+	}
+	for _, a := range afterIDs {
+		path = path[:0]
+		if walk(a) {
+			names := []string{pc.stepByID(stepID).Slug}
+			for _, id := range path {
+				names = append(names, pc.stepByID(id).Slug)
+			}
+			return Errorf(CodeInvalid, "after would make a cycle: %s", strings.Join(names, " after "))
+		}
+	}
+	return nil
+}
+
+func checkFields(defs []FieldDef) ([]store.Field, error) {
+	out := make([]store.Field, 0, len(defs))
+	seen := map[string]bool{}
+	for _, d := range defs {
+		if err := checkKey("field", d.Key); err != nil {
+			return nil, err
+		}
+		if seen[d.Key] {
+			return nil, Errorf(CodeInvalid, "field %q is defined twice", d.Key)
+		}
+		seen[d.Key] = true
+		label := strings.TrimSpace(d.Label)
+		if err := checkText("field label", label, maxFieldLabelLen); err != nil {
+			return nil, err
+		}
+		out = append(out, store.Field{Key: d.Key, Label: label, Required: !d.Optional})
+	}
+	return out, nil
+}
+
+// StepEdit changes a step; nil leaves a field as it is. An empty Owner
+// unassigns the step and an empty Due clears it; After and Fields replace
+// the whole list (a field whose key stays keeps its value). Version is the
+// step's version the caller last read: it is required to change the
+// description, which overwrites text, and checked whenever it is given.
+type StepEdit struct {
+	Version     int
+	Title       *string
+	Description *string
+	Owner       *string
+	Due         *string
+	After       *[]string
+	Fields      *[]FieldDef
+	// Wait, when set, puts an open or running step into waiting, as
+	// WaitStep does.
+	Wait   *WaitSpec
+	Reason string
+}
+
+// EditStep changes a step, and with e.Wait puts it into waiting. Any member
+// may, except that agents cannot edit a done step; agents give a reason.
+func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e StepEdit) error {
+	_, err := s.run(ctx, actor, func(c *cmd) error {
+		pc, err := c.openPlan(ref.Board, ref.Task)
+		if err != nil {
+			return err
+		}
+		st, err := pc.step(ref.Name)
+		if err != nil {
+			return err
+		}
+		path := pc.itemPath(st.Slug)
+		if st.State == StepDone && pc.isAgent() {
+			return Errorf(CodeForbiddenForAgents, "step %s is done and agents cannot change a done step; comment on the task and @mention a human instead", path)
+		}
+		if err := needReason(pc.taskCtx, e.Reason, "change the plan"); err != nil {
+			return err
+		}
+		ownerBefore, err := c.ownerName(st)
+		if err != nil {
+			return err
+		}
+		humanBefore, err := c.humanOwned(st.OwnerKind, st.OwnerMemberID)
+		if err != nil {
+			return err
+		}
+		data := map[string]any{"step": path, "owner_before": ownerBefore}
+		var changed []string
+		if e.Title != nil {
+			title, err := cleanTitle("step title", *e.Title)
+			if err != nil {
+				return err
+			}
+			if title != st.Title {
+				data["title_before"] = st.Title
+				st.Title = title
+				changed = append(changed, "title")
+			}
+		}
+		if e.Description != nil && *e.Description != st.Description {
+			if err := checkText("description", *e.Description, maxTextLen); err != nil {
+				return err
+			}
+			if e.Version == 0 {
+				return checkVersion("step "+path, st.Version, 0)
+			}
+			st.Description = *e.Description
+			changed = append(changed, "description")
+		}
+		ownerAfter := ownerBefore
+		if e.Owner != nil {
+			kind, id, name, err := c.owner(pc.taskCtx, *e.Owner)
+			if err != nil {
+				return err
+			}
+			if kind != st.OwnerKind || id != st.OwnerMemberID {
+				st.OwnerKind, st.OwnerMemberID, ownerAfter = kind, id, name
+				changed = append(changed, "owner")
+			}
+		}
+		if e.Due != nil {
+			due, err := c.parseDue(pc.taskCtx, *e.Due)
+			if err != nil {
+				return err
+			}
+			if !sameTime(due, st.Due) {
+				data["due_before"], data["due"] = dueData(st.Due), dueData(due)
+				st.Due = due
+				changed = append(changed, "due")
+			}
+		}
+		if e.After != nil {
+			ids, names, err := pc.afterList(st.ID, *e.After)
+			if err != nil {
+				return err
+			}
+			links, err := c.tx.AfterLinks(c.ctx, pc.task.ID)
+			if err != nil {
+				return err
+			}
+			var current []int64
+			for _, l := range links {
+				if l.StepID == st.ID {
+					current = append(current, l.AfterID)
+				}
+			}
+			if !sameSet(current, ids) {
+				if err := c.checkCycle(pc, st.ID, ids); err != nil {
+					return err
+				}
+				if err := c.tx.SetAfter(c.ctx, st.ID, ids); err != nil {
+					return err
+				}
+				data["after"] = names
+				changed = append(changed, "after")
+			}
+		}
+		if e.Fields != nil {
+			fields, err := checkFields(*e.Fields)
+			if err != nil {
+				return err
+			}
+			current, err := c.tx.Fields(c.ctx, st.ID)
+			if err != nil {
+				return err
+			}
+			if !sameFields(current, fields) {
+				if err := c.tx.ReplaceFields(c.ctx, st.ID, fields); err != nil {
+					return err
+				}
+				keys := make([]string, len(fields))
+				for i, f := range fields {
+					keys[i] = f.Key
+				}
+				data["fields"] = keys
+				changed = append(changed, "fields")
+			}
+		}
+		var wait store.Wait
+		if e.Wait != nil {
+			if err := c.pauseable(pc, st, "pause"); err != nil {
+				return err
+			}
+			if wait, err = c.newWait(pc.taskCtx, *e.Wait); err != nil {
+				return err
+			}
+		}
+		if len(changed) == 0 && e.Wait == nil {
+			return nil
+		}
+		if e.Version != 0 {
+			if err := checkVersion("step "+path, st.Version, e.Version); err != nil {
+				return err
+			}
+		}
+		if len(changed) > 0 {
+			humanAfter, err := c.humanOwned(st.OwnerKind, st.OwnerMemberID)
+			if err != nil {
+				return err
+			}
+			st.Version++
+			st.UpdatedAt = c.now
+			if err := c.tx.UpdateStep(c.ctx, st); err != nil {
+				return err
+			}
+			data["changed"] = changed
+			data["step_title"] = st.Title
+			data["owner"] = ownerAfter
+			data["human_owned_by_agent"] = (humanBefore || humanAfter) && pc.isAgent()
+			// Whom the change concerns: the owner who lost the step may be a
+			// human while the one who got it is not, or the other way round.
+			var humans []string
+			if humanBefore {
+				humans = append(humans, ownerBefore)
+			}
+			if humanAfter && (!humanBefore || ownerAfter != ownerBefore) {
+				humans = append(humans, ownerAfter)
+			}
+			data["human_owners"] = humans
+			c.recordTask(pc.taskCtx, st.ID, "step.edited", e.Reason, data)
+		}
+		if e.Wait != nil {
+			if err := c.startWait(pc, st, wait, e.Reason); err != nil {
+				return err
+			}
+		}
+		if err := c.tx.TouchTask(c.ctx, pc.task.ID, c.now); err != nil {
+			return err
+		}
+		return c.reconcile(pc.taskCtx)
+	})
+	return err
+}
+
+func sameSet(a, b []int64) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(a, b)
+}
+
+func sameFields(have []store.Field, want []store.Field) bool {
+	if len(have) != len(want) {
+		return false
+	}
+	for i := range have {
+		if have[i].Key != want[i].Key || have[i].Label != want[i].Label || have[i].Required != want[i].Required {
+			return false
+		}
+	}
+	return true
+}
+
+// StepMove moves a step within its section or to another one.
+type StepMove struct {
+	Section  string // the step's own section when empty
+	Position int    // 1-based; 0 puts it last
+	Reason   string
+}
+
+// MoveStep moves a step. Any member may, done steps included, since moving
+// reorganizes the plan without changing the step; agents give a reason.
+func (s *Service) MoveStep(ctx context.Context, actor Actor, ref SectionRef, m StepMove) error {
+	_, err := s.run(ctx, actor, func(c *cmd) error {
+		pc, err := c.openPlan(ref.Board, ref.Task)
+		if err != nil {
+			return err
+		}
+		st, err := pc.step(ref.Name)
+		if err != nil {
+			return err
+		}
+		if err := needReason(pc.taskCtx, m.Reason, "change the plan"); err != nil {
+			return err
+		}
+		if m.Position < 0 {
+			return Errorf(CodeInvalid, "position %d: positions start at 1", m.Position)
+		}
+		from := sectionByID(pc.sections, st.SectionID)
+		to := from
+		if m.Section != "" {
+			if to, err = pc.section(m.Section); err != nil {
+				return err
+			}
+		}
+		before := st.Position
+		for i := range pc.steps {
+			if pc.steps[i].ID == st.ID {
+				pc.steps[i].SectionID = to.ID
+			}
+		}
+		if to.ID != from.ID {
+			// Close the gap the step leaves behind.
+			var rest []int64
+			for _, x := range pc.inSection(from.ID) {
+				rest = append(rest, x.ID)
+			}
+			if len(rest) > 0 {
+				if err := c.orderSteps(pc, from.ID, rest[0], 1); err != nil {
+					return err
+				}
+			}
+			// Force a write of the new section even if the position number
+			// happens to be the same.
+			for i := range pc.steps {
+				if pc.steps[i].ID == st.ID {
+					pc.steps[i].Position = 0
+				}
+			}
+		}
+		if err := c.orderSteps(pc, to.ID, st.ID, m.Position); err != nil {
+			return err
+		}
+		moved := pc.stepByID(st.ID)
+		if to.ID == from.ID && moved.Position == before {
+			return nil
+		}
+		c.recordTask(pc.taskCtx, st.ID, "step.moved", m.Reason, map[string]any{
+			"step": pc.itemPath(st.Slug), "step_title": st.Title,
+			"section": pc.itemPath(to.Slug), "section_before": pc.itemPath(from.Slug),
+			"position": moved.Position, "position_before": before,
+		})
+		return c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
+	})
+	return err
+}
+
+func sectionByID(secs []store.Section, id int64) store.Section {
+	for _, s := range secs {
+		if s.ID == id {
+			return s
+		}
+	}
+	return store.Section{}
+}

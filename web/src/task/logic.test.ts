@@ -1,0 +1,208 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  actions,
+  canPause,
+  completeMention,
+  fileView,
+  laterSteps,
+  matchMembers,
+  ownerText,
+  status,
+  mentionQuery,
+  mentions,
+  progress,
+  showSectionHeaders,
+  startsCollapsed,
+} from './logic.ts';
+
+test('a single default section hides its header', () => {
+  const steps = [{ state: 'open' as const }];
+  assert.equal(
+    showSectionHeaders([{ slug: 'steps', title: 'Steps', steps }]),
+    false
+  );
+  assert.equal(
+    showSectionHeaders([{ slug: 'steps', title: 'Prep work', steps }]),
+    true
+  );
+  assert.equal(
+    showSectionHeaders([
+      { slug: 'steps', title: 'Steps', steps },
+      { slug: 'b', title: 'B', steps },
+    ]),
+    true
+  );
+});
+
+test('progress leaves dropped steps out', () => {
+  assert.deepEqual(
+    progress([{ state: 'done' }, { state: 'dropped' }, { state: 'open' }]),
+    { done: 1, total: 2 }
+  );
+});
+
+test('finished sections start collapsed, empty ones do not', () => {
+  const s = (states: ('done' | 'dropped' | 'open')[]) => ({
+    slug: 'x',
+    title: 'X',
+    steps: states.map((state) => ({ state })),
+  });
+  assert.equal(startsCollapsed(s(['done', 'dropped'])), true);
+  assert.equal(startsCollapsed(s(['done', 'open'])), false);
+  assert.equal(startsCollapsed(s([])), false);
+});
+
+test('mentions follow the server rule', () => {
+  assert.deepEqual(mentions('@victor and @PM, mail victor@example.com'), [
+    'victor',
+    'pm',
+  ]);
+  assert.deepEqual(mentions('(@ana-b) @ana-b'), ['ana-b']);
+  assert.deepEqual(mentions('foo.@bar'), []);
+});
+
+test('the mention being typed is found at the caret', () => {
+  assert.deepEqual(mentionQuery('hi @vi', 6), { start: 3, query: 'vi' });
+  assert.deepEqual(mentionQuery('@', 1), { start: 0, query: '' });
+  assert.equal(mentionQuery('a@vi', 4), undefined);
+  assert.equal(mentionQuery('@vi there', 9), undefined);
+});
+
+test('completing a mention replaces the typed part', () => {
+  assert.deepEqual(completeMention('hi @vi', 3, 6, 'victor'), {
+    text: 'hi @victor ',
+    caret: 11,
+  });
+  assert.deepEqual(completeMention('hi @vi there', 3, 5, 'victor'), {
+    text: 'hi @victor there',
+    caret: 11,
+  });
+});
+
+test('members match by handle prefix, then by name', () => {
+  const ms = [
+    { handle: 'pm', display_name: 'Project manager' },
+    { handle: 'victor', display_name: 'Victor Boivie' },
+    { handle: 'ana', display_name: 'Ana Victoria' },
+  ];
+  assert.deepEqual(
+    matchMembers(ms, 'vic').map((m) => m.handle),
+    ['victor', 'ana']
+  );
+  assert.equal(matchMembers(ms, '').length, 3);
+});
+
+test('actions follow the step state', () => {
+  assert.deepEqual(
+    actions({ state: 'waiting', wait: { flavor: 'ask' } })[0],
+    'answer'
+  );
+  assert.ok(
+    !actions({ state: 'waiting', wait: { flavor: 'wait' } }).includes('answer')
+  );
+  assert.deepEqual(actions({ state: 'done' }), ['reopen']);
+  assert.ok(actions({ state: 'running' }).includes('release'));
+});
+
+test('a comment may pause an open or running step on a member it mentions', () => {
+  assert.equal(canPause('open', 'hey @victor', ['victor']), true);
+  assert.equal(canPause('open', 'hey @nobody', ['victor']), false);
+  assert.equal(canPause('waiting', 'hey @victor', ['victor']), false);
+  assert.equal(canPause(undefined, 'hey @victor', ['victor']), false);
+});
+
+test('owners read as a person says them', () => {
+  assert.equal(ownerText('victor', 'victor'), 'you');
+  assert.equal(ownerText('human', 'victor'), 'any human');
+  assert.equal(ownerText(undefined, 'victor'), 'unassigned');
+  assert.equal(ownerText('pm', 'victor'), 'pm');
+});
+
+test('status names whose turn a step is, loud only when it is yours', () => {
+  const now = new Date('2027-03-01T10:00:00Z');
+  const tz = 'UTC';
+  const base = { ready: false, owner: 'pm' };
+  assert.deepEqual(
+    status(
+      { ...base, state: 'open', ready: true, owner: 'victor' },
+      'victor',
+      now,
+      tz
+    ),
+    {
+      text: 'Ready · you',
+      tone: 'primary',
+    }
+  );
+  assert.equal(
+    status({ ...base, state: 'open' }, 'victor', now, tz).text,
+    'Not ready · pm'
+  );
+  assert.deepEqual(
+    status(
+      { ...base, state: 'waiting', wait: { flavor: 'ask', to: ['human'] } },
+      'victor',
+      now,
+      tz
+    ),
+    { text: 'Asked any human', tone: 'primary' }
+  );
+  assert.equal(
+    status(
+      {
+        ...base,
+        state: 'waiting',
+        wait: {
+          flavor: 'wait',
+          waiting_on: 'painters',
+          until: '2027-03-01T15:00:00Z',
+        },
+      },
+      'victor',
+      now,
+      tz
+    ).text,
+    'Waiting on painters · until 15:00'
+  );
+  assert.equal(
+    status(
+      {
+        ...base,
+        state: 'running',
+        claimed_by: 'pm',
+        claimed_at: '2027-03-01T09:00:00Z',
+      },
+      'victor',
+      now,
+      tz
+    ).text,
+    'pm is on it · since 09:00'
+  );
+});
+
+test('laterSteps follows after links forward, through other steps', () => {
+  const steps = [
+    { path: 'b/t/a', after: [] },
+    { path: 'b/t/b', after: ['b/t/a'] },
+    { path: 'b/t/c', after: ['b/t/b'] },
+    { path: 'b/t/d', after: [] },
+    { path: 'b/t/e', after: ['b/t/d', 'b/t/c'] },
+  ];
+  assert.deepEqual([...laterSteps(steps, 'b/t/a')].sort(), [
+    'b/t/b',
+    'b/t/c',
+    'b/t/e',
+  ]);
+  assert.deepEqual([...laterSteps(steps, 'b/t/d')], ['b/t/e']);
+  assert.deepEqual([...laterSteps(steps, 'b/t/e')], []);
+});
+
+test('fileView shows raster images and PDFs, and downloads SVG', () => {
+  assert.equal(fileView('image/jpeg'), 'image');
+  assert.equal(fileView('IMAGE/HEIC'), 'image');
+  assert.equal(fileView('application/pdf; charset=binary'), 'pdf');
+  assert.equal(fileView('image/svg+xml'), 'download');
+  assert.equal(fileView('text/html'), 'download');
+  assert.equal(fileView(undefined), 'download');
+});

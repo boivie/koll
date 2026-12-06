@@ -1,0 +1,141 @@
+@import 'tailwindcss';
+
+/*
+ * Koll's design tokens: a warm paper canvas, white cards, three inks, one
+ * accent (iris) for what is yours, and red only for what is overdue. Colours
+ * are OKLCH so a ramp is one hue at stepped lightness.
+ */
+@theme {
+  --font-sans:
+    'Geist Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji';
+
+  --color-canvas: oklch(0.972 0.004 80);
+  --color-surface: oklch(1 0 0);
+  --color-sunken: oklch(0.952 0.005 80);
+  --color-hairline: oklch(0.915 0.006 80);
+
+  /* ink-3 is the quietest ink that may carry text (4.5:1 on the canvas). */
+  --color-ink: oklch(0.2 0.008 75);
+  --color-ink-2: oklch(0.4 0.01 75);
+  --color-ink-3: oklch(0.52 0.012 75);
+
+  --color-primary: oklch(0.44 0.13 280);
+  --color-primary-soft: oklch(0.95 0.03 280);
+  --color-on-primary-soft: oklch(0.38 0.13 280);
+
+  --color-err: oklch(0.53 0.19 27);
+  --color-err-soft: oklch(0.955 0.03 27);
+  --color-on-err-soft: oklch(0.45 0.16 27);
+
+  --color-warn-soft: oklch(0.96 0.05 85);
+  --color-on-warn-soft: oklch(0.45 0.09 70);
+
+  --color-ok: oklch(0.55 0.12 155);
+  --color-ok-soft: oklch(0.955 0.035 155);
+  --color-on-ok-soft: oklch(0.4 0.09 155);
+
+  --shadow-card:
+    0 1px 2px oklch(0.2 0.01 75 / 0.06), 0 0 0 1px oklch(0.2 0.01 75 / 0.05);
+}
+
+html {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  min-height: 100dvh;
+}
+
+/*
+ * Rendered markdown (descriptions, comments, prompts, notes): quiet,
+ * compact, and readable on a phone.
+ */
+@layer components {
+  .md {
+    overflow-wrap: anywhere;
+    line-height: 1.55;
+  }
+  .md > * + * {
+    margin-top: 0.6em;
+  }
+  .md h1,
+  .md h2,
+  .md h3,
+  .md h4 {
+    font-weight: 600;
+    line-height: 1.3;
+    margin-top: 1em;
+  }
+  .md h1 {
+    font-size: 1.15em;
+  }
+  .md h2 {
+    font-size: 1.08em;
+  }
+  .md h3,
+  .md h4 {
+    font-size: 1em;
+  }
+  .md ul {
+    list-style: disc;
+    padding-left: 1.25em;
+  }
+  .md ol {
+    list-style: decimal;
+    padding-left: 1.4em;
+  }
+  .md li + li {
+    margin-top: 0.2em;
+  }
+  .md a {
+    color: var(--color-primary);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  .md code {
+    border-radius: 0.3em;
+    background: var(--color-sunken);
+    padding: 0.1em 0.3em;
+    font-size: 0.88em;
+  }
+  .md pre {
+    overflow-x: auto;
+    border-radius: 0.6em;
+    background: var(--color-sunken);
+    padding: 0.7em 0.9em;
+    font-size: 0.88em;
+  }
+  .md pre code {
+    background: none;
+    padding: 0;
+  }
+  .md blockquote {
+    border-left: 2px solid var(--color-hairline);
+    padding-left: 0.8em;
+    color: var(--color-ink-2);
+  }
+  .md table {
+    display: block;
+    overflow-x: auto;
+    border-collapse: collapse;
+    font-size: 0.92em;
+  }
+  .md th,
+  .md td {
+    border: 1px solid var(--color-hairline);
+    padding: 0.25em 0.6em;
+    text-align: left;
+  }
+  .md hr {
+    border-color: var(--color-hairline);
+  }
+  .md input[type='checkbox'] {
+    margin-right: 0.4em;
+  }
+}
