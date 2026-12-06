@@ -35,7 +35,7 @@ Usage:
   koll claim <step> [flags]
 
 Global Flags:
-      --json   print the API's JSON response instead of text
+      --json[=true|false]   print the API's JSON response instead of text
 
 pm$ koll help install
 # Installing the CLI
@@ -84,7 +84,7 @@ Usage:
   koll claim <step> [flags]
 
 Global Flags:
-      --json   print the API's JSON response instead of text
+      --json[=true|false]   print the API's JSON response instead of text
 
 pm$ koll help step add
 Add a step to a task's plan
@@ -106,7 +106,7 @@ Flags:
       --wait-until string    create it waiting until a time, such as 2027-03-01
 
 Global Flags:
-      --json   print the API's JSON response instead of text
+      --json[=true|false]   print the API's JSON response instead of text
 
 pm$ koll claim --help
 Claim a step: it moves to running, held by you, so nobody else starts it.
@@ -117,10 +117,10 @@ Usage:
   koll claim <step> [flags]
 
 Flags:
-  -h, --help   help for claim
+  -h, --help[=true|false]   help for claim
 
 Global Flags:
-      --json   print the API's JSON response instead of text
+      --json[=true|false]   print the API's JSON response instead of text
 
 pm$ koll help install
 # Installing the CLI

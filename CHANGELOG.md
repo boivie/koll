@@ -9,6 +9,11 @@ releases without an upgrade path.
 
 ## [Unreleased]
 
+### Changed
+
+- Built with Go 1.27.4.
+- Help shows a flag that takes no value as `--json[=true|false]`.
+
 ## [0.1.0] - 2026-12-06
 
 The first release.

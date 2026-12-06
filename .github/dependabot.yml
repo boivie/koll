@@ -13,6 +13,13 @@ updates:
     schedule: { interval: weekly }
     groups:
       npm: { patterns: ["*"] }
+    ignore:
+      # typescript-eslint supports TypeScript only below 6.1.
+      - dependency-name: typescript
+        update-types: [version-update:semver-major]
+      # The types follow the Node the web app is built with (22), not the newest.
+      - dependency-name: "@types/node"
+        update-types: [version-update:semver-major]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
