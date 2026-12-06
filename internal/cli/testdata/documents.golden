@@ -1,0 +1,163 @@
+pm$ koll task create -f $CONFIG/plan.yaml
+created house/paint-the-house (active, driver pm, version 2)
+section house/paint-the-house/quotes · Get quotes
+  house/paint-the-house/list-painters · Find three local painters · open, ready · owner pm
+    to fill: painters
+  house/paint-the-house/call-painters · Phone the painters · open · owner human · after house/paint-the-house/list-painters
+    to fill: call_notes
+  house/paint-the-house/quotes-in · Collect written quotes · waiting · after house/paint-the-house/call-painters · waiting on 3 painters for quotes until 2027-04-12T09:00:00Z
+
+pm$ koll show house/paint-the-house
+house/paint-the-house · Paint the house
+state active · driver pm · version 2
+summary: Scoping; need painter quotes.
+decisions:
+  budget_sek: 45000
+description:
+  Exterior, summer 2027. PM may contact painters by email drafts only;
+  a human sends them.
+section house/paint-the-house/quotes · Get quotes
+  house/paint-the-house/list-painters · Find three local painters · open, ready · owner pm
+    to fill: painters
+  house/paint-the-house/call-painters · Phone the painters · open · owner human · after house/paint-the-house/list-painters
+    to fill: call_notes
+  house/paint-the-house/quotes-in · Collect written quotes · waiting · after house/paint-the-house/call-painters · waiting on 3 painters for quotes until 2027-04-12T09:00:00Z
+
+pm$ koll show house/paint-the-house/quotes-in
+house/paint-the-house/quotes-in · Collect written quotes
+task house/paint-the-house · Paint the house (active)
+state waiting · section quotes · owner none · version 1
+waiting on 3 painters for quotes until 2027-04-12T09:00:00Z (since 2027-03-01T09:00:00Z, by pm)
+after:
+  house/paint-the-house/call-painters · Phone the painters · open · owner human · after house/paint-the-house/list-painters
+    to fill: call_notes
+description: none
+
+victor$ koll task create --board house --driver pm "I want my house painted next year"
+created house/i-want-my-house-painted-next-year (active, driver pm, version 1)
+steps:
+  house/i-want-my-house-painted-next-year/scope-this-task · Scope this task and propose a plan · open, ready · owner agent
+
+pm$ koll show house/i-want-my-house-painted-next-year/scope-this-task
+house/i-want-my-house-painted-next-year/scope-this-task · Scope this task and propose a plan
+task house/i-want-my-house-painted-next-year · I want my house painted next year (active)
+state open, ready · section steps · owner agent · version 1
+description:
+  This task was started from one sentence, its description. Scope it with
+  victor and propose a plan.
+  
+  1. Read the task:
+  
+         koll show house/i-want-my-house-painted-next-year
+  
+  2. Ask about anything you need and cannot find out yourself (the goal,
+     budget, deadline, constraints), all in one go. This step waits until
+     they answer; or discuss it elsewhere, if that is how you work together.
+  
+         koll ask house/i-want-my-house-painted-next-year/scope-this-task --to victor --prompt "…"
+  
+  3. Record what you learn as Decisions:
+  
+         koll decision set house/i-want-my-house-painted-next-year <key> <value> --reason "…"
+  
+  4. Draft the plan as a plan document (sections and steps, with owners,
+     `after` links and fields) and add it:
+  
+         koll plan apply house/i-want-my-house-painted-next-year -f plan.yaml --reason "…"
+  
+  5. Keep the plan from starting before it is approved: make a human-owned
+     "Approve plan" step that the other steps come after, or put the task on
+     hold and ask victor to make it active again once the plan is right:
+  
+         koll task hold house/i-want-my-house-painted-next-year
+  
+  6. Set the summary, then complete this step:
+  
+         koll summary set house/i-want-my-house-painted-next-year "…" --version <n>
+         koll complete house/i-want-my-house-painted-next-year/scope-this-task
+  
+  Done when: the task has a plan that cannot start before it is approved, and
+  its summary says where things stand.
+
+victor$ koll task create -f -
+stderr| error (invalid): cannot create the task, 9 errors:
+stderr|   driver: driver "human": a driver is one specific member, not the human pool
+stderr|   due: cannot read "someday" as a time; use one of: 2027-03-01, 2027-03-01 09:00, 2027-03-01T09:00:00Z, +2h, +3d, +1w, today 17:00, tomorrow, fri, fri 09:00
+stderr|   decisions.Budget: decision key "Budget": use lowercase letters, digits and underscores, starting with a letter, at most 64 characters (such as budget_sek)
+stderr|   sections[0].steps[0].slug: slug "Bad Slug": use lowercase letters, digits and single hyphens, at most 48 characters
+stderr|   sections[0].steps[3].slug: slug "two" is already used by sections[0].steps[1]
+stderr|   sections[0].steps[1].owner: owner "bob": no such member
+stderr|   sections[0].steps[1].after[1]: no step "nowhere" in the document
+stderr|   sections[0].steps[3].wait: say what the step waits on (waiting_on), until when (until), or both
+stderr|   sections[0].steps[1].after: after makes a cycle: two after three after two
+[exit 2]
+
+victor$ koll task create --board house -f -
+stderr| error (invalid): cannot read the plan document, 4 errors:
+stderr|   additional properties 'colour' not allowed
+stderr|   decisions.budget: got number, want string
+stderr|   sections[0].steps[0]: missing property 'title'
+stderr|   title: got number, want string
+[exit 2]
+
+victor$ koll task create -f -
+stderr| error: the plan document is not valid YAML or JSON (yaml: line 1: did not find expected ',' or ']'); fix it, or give --board for the server to say more
+[exit 2]
+
+victor$ koll task create --board house -f -
+stderr| error (invalid): cannot create the task, 1 error:
+stderr|   board: the document is for board "work" but was sent to board house
+[exit 2]
+
+victor$ koll show fix-the-roof
+stderr| error (not_found): no task or step "fix-the-roof" on your boards
+[exit 2]
+
+pm$ koll plan apply paint-the-house -f -
+stderr| error (reason_required): agents must give a reason when they change the plan (--reason)
+[exit 3]
+
+pm$ koll plan apply paint-the-house -f - --reason "the plan victor approved"
+applied the plan to house/paint-the-house
+section house/paint-the-house/quotes · Get quotes
+  house/paint-the-house/list-painters · Find three local painters · open, ready · owner pm
+    to fill: painters
+  house/paint-the-house/call-painters · Phone the painters · open · owner human · after house/paint-the-house/list-painters
+    to fill: call_notes
+  house/paint-the-house/quotes-in · Collect written quotes · waiting · after house/paint-the-house/call-painters · waiting on 3 painters for quotes until 2027-04-12T09:00:00Z
+  house/paint-the-house/sign · Sign the contract · open · owner victor · after house/paint-the-house/pick
+  house/paint-the-house/pick · Pick a painter · open · owner human · after house/paint-the-house/quotes-in
+section house/paint-the-house/painting · Painting
+  house/paint-the-house/paint · Paint · open · after house/paint-the-house/sign
+
+victor$ koll plan apply house/paint-the-house -f -
+stderr| error (invalid): cannot apply the plan, 3 errors:
+stderr|   title: plan apply adds sections and steps; change the task itself with koll task edit, summary set or decision set
+stderr|   sections[0].title: task house/paint-the-house has no section "nope": give it a title to add it
+stderr|   sections[0].steps[0].slug: slug "sign" is taken by a step of house/paint-the-house
+[exit 2]
+
+victor$ koll plan apply house/paint-the-house
+stderr| error: give the plan document with -f (- reads stdin)
+[exit 2]
+
+victor$ koll task create --board house
+stderr| error: give one of: a title (--title), a sentence, or a plan document (-f)
+[exit 2]
+
+victor$ koll task create --board house --title A "A sentence"
+stderr| error: give one of: a title (--title), a sentence, or a plan document (-f)
+[exit 2]
+
+victor$ koll task create -f $CONFIG/plan.yaml --due +1d
+stderr| error: --due cannot be used with -f: put it in the document
+[exit 2]
+
+victor$ koll task create --board house --description x "A sentence"
+stderr| error: --description cannot be used with a sentence: the sentence is the description
+[exit 2]
+
+victor$ koll task create --title "No board"
+stderr| error: say which board: --board, or board: in the document
+[exit 2]
+

@@ -1,0 +1,161 @@
+victor$ koll task create --board house --title "Paint the house" --driver pm
+created house/paint-the-house (active, driver pm, version 1)
+
+pm$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active, unattended (the driver's turn) · driver pm · version 1
+summary: none
+attention:
+  pm · unattended · no steps yet
+steps: none
+
+victor$ koll step add paint-the-house "Phone the painters" --slug call --owner human --field call_notes --field quotes?
+added step house/paint-the-house/call (open, ready)
+
+victor$ koll step add paint-the-house "Pick a painter" --slug pick --after call --owner victor
+added step house/paint-the-house/pick (open)
+
+pm$ koll claim paint-the-house/call
+house/paint-the-house/call is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll claim house/paint-the-house/call
+house/paint-the-house/call is running, claimed by pm since 2027-03-01T09:00:00Z
+
+victor$ koll claim paint-the-house/call
+stderr| error (claimed): step house/paint-the-house/call is claimed by pm; pick another step, or ask pm or a human to release it
+stderr| claimed by: pm
+[exit 3]
+
+pm$ koll release paint-the-house/pick
+stderr| error (conflict): step house/paint-the-house/pick is open, not running: there is no claim to release
+[exit 3]
+
+pm$ koll complete paint-the-house/call
+stderr| error (missing_fields): step house/paint-the-house/call is not done: fill its required fields first (--field key=value): call_notes
+stderr| missing fields: call_notes
+[exit 3]
+
+pm$ koll complete paint-the-house/call --field call_notes
+stderr| error: --field "call_notes": write key=value
+[exit 2]
+
+pm$ koll complete paint-the-house/call --field nope=x
+stderr| error (invalid): step house/paint-the-house/call has no field "nope"; its fields are call_notes, quotes
+[exit 2]
+
+pm$ koll complete paint-the-house/call --field "call_notes=All three called; two quotes coming."
+completed house/paint-the-house/call
+
+pm$ koll field set paint-the-house/call call_notes Fixed
+stderr| error (forbidden_for_agents): step house/paint-the-house/call is done and agents cannot change a done step; comment on the task and @mention a human instead
+[exit 3]
+
+victor$ koll field set paint-the-house/call call_notes Fixed
+stderr| error (invalid): give the version of step house/paint-the-house/call you last read (--version; koll show prints it)
+[exit 2]
+
+victor$ koll field set paint-the-house/call call_notes "All three called." --version 2
+field call_notes set on house/paint-the-house/call (version 3)
+
+victor$ koll show paint-the-house/call
+house/paint-the-house/call · Phone the painters
+task house/paint-the-house · Paint the house (active)
+state done · section steps · owner human · version 3
+fields:
+  call_notes (filled by victor at 2027-03-01T09:00:00Z):
+    All three called.
+  quotes: empty, optional
+description: none
+
+pm$ koll reopen paint-the-house/call
+stderr| error (forbidden_for_agents): step house/paint-the-house/call is done and only a human can reopen it; comment on the task and @mention a human instead
+[exit 3]
+
+victor$ koll reopen paint-the-house/call
+reopened house/paint-the-house/call (open, ready)
+
+pm$ koll drop paint-the-house/pick
+stderr| error: required flag(s) "reason" not set
+[exit 2]
+
+pm$ koll drop paint-the-house/pick --reason "victor already picked one"
+dropped house/paint-the-house/pick
+
+pm$ koll claim paint-the-house/call --json
+{
+  "path": "house/paint-the-house/call",
+  "slug": "call",
+  "title": "Phone the painters",
+  "task": "house/paint-the-house",
+  "task_title": "Paint the house",
+  "task_state": "active",
+  "section": "steps",
+  "state": "running",
+  "ready": false,
+  "owner": "human",
+  "claimed_by": "pm",
+  "claimed_at": "2027-03-01T09:00:00Z",
+  "description": "",
+  "after": [],
+  "fields": [
+    {
+      "key": "call_notes",
+      "required": true,
+      "value": "All three called.",
+      "filled_by": "victor",
+      "filled_at": "2027-03-01T09:00:00Z"
+    },
+    {
+      "key": "quotes",
+      "required": false
+    }
+  ],
+  "past_waits": [],
+  "artifacts": [],
+  "version": 3,
+  "created_by": "victor",
+  "created_at": "2027-03-01T09:00:00Z",
+  "updated_at": "2027-03-01T09:00:00Z"
+}
+
+victor$ koll release paint-the-house/call
+released house/paint-the-house/call (open, ready)
+
+victor$ koll complete paint-the-house/call
+completed house/paint-the-house/call
+
+pm$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active, unattended (the driver's turn) · driver pm · version 1
+summary: none
+attention:
+  pm · unattended · all steps done: mark the task done or plan the next phase
+steps:
+  house/paint-the-house/call · Phone the painters · done · owner human
+    call_notes: All three called.
+  house/paint-the-house/pick · Pick a painter · dropped · owner victor · after house/paint-the-house/call
+
+pm$ koll ack paint-the-house
+acknowledged: your Attention items on house/paint-the-house are cleared
+
+pm$ koll driver set paint-the-house victor
+stderr| error (reason_required): agents must give a reason when they change the driver (--reason)
+[exit 3]
+
+pm$ koll driver set paint-the-house victor --reason "a human decides what comes next"
+house/paint-the-house is driven by victor
+
+victor$ koll show paint-the-house
+house/paint-the-house · Paint the house
+state active, unattended (the driver's turn) · driver victor · version 1
+summary: none
+attention:
+  victor · driver · you are now the task's driver
+steps:
+  house/paint-the-house/call · Phone the painters · done · owner human
+    call_notes: All three called.
+  house/paint-the-house/pick · Pick a painter · dropped · owner victor · after house/paint-the-house/call
+
+victor$ koll ack house/paint-the-house
+acknowledged: your Attention items on house/paint-the-house are cleared
+

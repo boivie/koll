@@ -1,0 +1,285 @@
+pm$ koll next
+house/paint-the-house/colour · Pick a colour · running, claimed by you since 2027-03-01T09:01:00Z: resume it · due 2027-03-20T00:00:00Z
+house/paint-the-house/brushes · Buy brushes · ready, unassigned · due 2027-03-20T00:00:00Z
+house/paint-the-house/email · Draft the painter email · ready, for any agent · due 2027-03-20T00:00:00Z
+
+dev$ koll next
+house/paint-the-house/ladder · Borrow a ladder · running, claimed by you since 2027-03-01T09:02:00Z: resume it · due 2027-03-20T00:00:00Z
+work/quarterly-report · Quarterly report · attention (mention): victor mentioned you in a comment · due 2027-03-02T00:00:00Z, overdue
+house/paint-the-house/brushes · Buy brushes · ready, unassigned · due 2027-03-20T00:00:00Z
+house/paint-the-house/email · Draft the painter email · ready, for any agent · due 2027-03-20T00:00:00Z
+house/paint-the-house/scaffold · Find a scaffold · asked by victor: Can you find a scaffold to rent? · due 2027-03-20T00:00:00Z
+house/paint-the-house · Paint the house · attention (steering): victor commented on the task · due 2027-03-20T00:00:00Z
+
+victor$ koll needs
+work/quarterly-report/write · Write it · ready, yours · due 2027-03-02T00:00:00Z, overdue
+house/paint-the-house/quotes · Get quotes · ready, for any human · due 2027-03-05T00:00:00Z, overdue
+house/paint-the-house/budget · Set a budget · asked by pm: What is the budget?… · due 2027-03-20T00:00:00Z
+house/paint-the-house/permit · Check the permit · asked by pm: Does anyone know if we need a permit? · due 2027-03-20T00:00:00Z
+house/paint-the-house/call · Call the painters · attention (manual): the painters want a call back · due 2027-03-20T00:00:00Z
+house/fix-the-roof · Fix the roof · attention (unattended): no steps yet
+
+anna$ koll next
+house/paint-the-house/quotes · Get quotes · ready, for any human · due 2027-03-05T00:00:00Z, overdue
+house/paint-the-house/permit · Check the permit · asked by pm: Does anyone know if we need a permit? · due 2027-03-20T00:00:00Z
+house/paint-the-house · Paint the house · attention (mention): victor mentioned you in a comment · due 2027-03-20T00:00:00Z
+garden/plant-tomatoes/sow · Sow the seeds · ready, yours
+
+eva$ koll next
+nothing needs you now
+
+dev$ koll next --json
+{
+  "items": [
+    {
+      "kind": "running",
+      "path": "house/paint-the-house/ladder",
+      "task": "house/paint-the-house",
+      "task_title": "Paint the house",
+      "title": "Borrow a ladder",
+      "reason": "running, claimed by you: resume it",
+      "due": "2027-03-20T00:00:00Z",
+      "since": "2027-03-01T09:02:00Z"
+    },
+    {
+      "kind": "attention",
+      "path": "work/quarterly-report",
+      "task": "work/quarterly-report",
+      "task_title": "Quarterly report",
+      "title": "Quarterly report",
+      "reason": "attention (mention): victor mentioned you in a comment",
+      "due": "2027-03-02T00:00:00Z",
+      "overdue": true,
+      "since": "2027-03-01T09:09:00Z",
+      "attention_id": 9,
+      "attention_reason": "mention",
+      "attention_text": "victor mentioned you in a comment"
+    },
+    {
+      "kind": "ready",
+      "path": "house/paint-the-house/brushes",
+      "task": "house/paint-the-house",
+      "task_title": "Paint the house",
+      "title": "Buy brushes",
+      "reason": "ready, unassigned",
+      "due": "2027-03-20T00:00:00Z",
+      "since": "2027-03-01T09:00:00Z"
+    },
+    {
+      "kind": "ready",
+      "path": "house/paint-the-house/email",
+      "task": "house/paint-the-house",
+      "task_title": "Paint the house",
+      "title": "Draft the painter email",
+      "reason": "ready, for any agent",
+      "due": "2027-03-20T00:00:00Z",
+      "since": "2027-03-01T09:00:00Z",
+      "owner": "agent"
+    },
+    {
+      "kind": "ask",
+      "path": "house/paint-the-house/scaffold",
+      "task": "house/paint-the-house",
+      "task_title": "Paint the house",
+      "title": "Find a scaffold",
+      "reason": "asked by victor",
+      "due": "2027-03-20T00:00:00Z",
+      "since": "2027-03-01T09:05:00Z",
+      "asked_by": "victor",
+      "prompt": "Can you find a scaffold to rent?",
+      "wait_id": 5
+    },
+    {
+      "kind": "attention",
+      "path": "house/paint-the-house",
+      "task": "house/paint-the-house",
+      "task_title": "Paint the house",
+      "title": "Paint the house",
+      "reason": "attention (steering): victor commented on the task",
+      "due": "2027-03-20T00:00:00Z",
+      "since": "2027-03-01T09:07:00Z",
+      "attention_id": 4,
+      "attention_reason": "steering",
+      "attention_text": "victor commented on the task"
+    }
+  ]
+}
+
+victor$ koll waiting
+house/paint-the-house/availability · Painters' availability · waiting on painters until 2027-03-12T12:00:00Z · due 2027-03-20T00:00:00Z
+house/paint-the-house/spring · Wait for spring · waiting on spring · due 2027-03-20T00:00:00Z
+house/paint-the-house/scaffold · Find a scaffold · asked dev by victor since 2027-03-01T09:05:00Z · due 2027-03-20T00:00:00Z
+house/paint-the-house/colour · Pick a colour · running, claimed by pm since 2027-03-01T09:01:00Z · due 2027-03-20T00:00:00Z
+house/paint-the-house/ladder · Borrow a ladder · running, claimed by dev since 2027-03-01T09:02:00Z · due 2027-03-20T00:00:00Z
+
+pm$ koll waiting
+house/paint-the-house/availability · Painters' availability · waiting on painters until 2027-03-12T12:00:00Z · due 2027-03-20T00:00:00Z
+house/paint-the-house/spring · Wait for spring · waiting on spring · due 2027-03-20T00:00:00Z
+house/paint-the-house/budget · Set a budget · asked victor by pm since 2027-03-01T09:03:00Z · due 2027-03-20T00:00:00Z
+house/paint-the-house/permit · Check the permit · asked human by pm since 2027-03-01T09:04:00Z · due 2027-03-20T00:00:00Z
+house/paint-the-house/scaffold · Find a scaffold · asked dev by victor since 2027-03-01T09:05:00Z · due 2027-03-20T00:00:00Z
+house/paint-the-house/ladder · Borrow a ladder · running, claimed by dev since 2027-03-01T09:02:00Z · due 2027-03-20T00:00:00Z
+
+eva$ koll waiting
+nothing in flight outside your hands
+
+victor$ koll board house
+house · House
+active:
+  house/paint-the-house · Paint the house · driver pm · due 2027-03-20T00:00:00Z
+    needs agent (1), anna (1), dev (2), human (2), unassigned (1), victor (2)
+    running house/paint-the-house/colour · pm since 2027-03-01T09:01:00Z
+    running house/paint-the-house/ladder · dev since 2027-03-01T09:02:00Z
+    waiting house/paint-the-house/availability · on painters until 2027-03-12T12:00:00Z
+    waiting house/paint-the-house/spring · on spring
+  house/fix-the-roof · Fix the roof · driver victor
+    unattended: the driver's turn (no steps yet)
+on hold:
+  house/internet-is-down · Internet is down · driver pm
+finished:
+  house/clean-the-gutters · Clean the gutters · done · driver anna
+
+victor$ koll board work
+work · Work
+active:
+  work/quarterly-report · Quarterly report · driver victor · due 2027-03-02T00:00:00Z, overdue
+    needs dev (1), victor (1)
+
+pm$ koll board garden
+garden · Garden
+active:
+  garden/plant-tomatoes · Plant tomatoes · driver pm
+    needs anna (1)
+
+victor$ koll board garden
+stderr| error (not_found): no board "garden" among your boards
+[exit 2]
+
+pm$ koll board house --json
+{
+  "board": "house",
+  "name": "House",
+  "tasks": [
+    {
+      "path": "house/paint-the-house",
+      "title": "Paint the house",
+      "state": "active",
+      "driver": "pm",
+      "due": "2027-03-20T00:00:00Z",
+      "updated_at": "2027-03-01T09:07:00Z",
+      "turn": {
+        "needs": [
+          {
+            "who": "agent",
+            "count": 1
+          },
+          {
+            "who": "anna",
+            "count": 1
+          },
+          {
+            "who": "dev",
+            "count": 2
+          },
+          {
+            "who": "human",
+            "count": 2
+          },
+          {
+            "who": "unassigned",
+            "count": 1
+          },
+          {
+            "who": "victor",
+            "count": 2
+          }
+        ],
+        "running": [
+          {
+            "step": "house/paint-the-house/colour",
+            "member": "pm",
+            "since": "2027-03-01T09:01:00Z"
+          },
+          {
+            "step": "house/paint-the-house/ladder",
+            "member": "dev",
+            "since": "2027-03-01T09:02:00Z"
+          }
+        ],
+        "waiting": [
+          {
+            "step": "house/paint-the-house/availability",
+            "waiting_on": "painters",
+            "until": "2027-03-12T12:00:00Z"
+          },
+          {
+            "step": "house/paint-the-house/spring",
+            "waiting_on": "spring"
+          }
+        ],
+        "unattended": false
+      }
+    },
+    {
+      "path": "house/fix-the-roof",
+      "title": "Fix the roof",
+      "state": "active",
+      "driver": "victor",
+      "updated_at": "2027-03-01T09:08:00Z",
+      "turn": {
+        "needs": [],
+        "running": [],
+        "waiting": [],
+        "unattended": true,
+        "why": "no steps yet"
+      }
+    },
+    {
+      "path": "house/internet-is-down",
+      "title": "Internet is down",
+      "state": "on_hold",
+      "driver": "pm",
+      "updated_at": "2027-03-01T09:08:00Z"
+    },
+    {
+      "path": "house/clean-the-gutters",
+      "title": "Clean the gutters",
+      "state": "done",
+      "driver": "anna",
+      "updated_at": "2027-03-01T09:09:00Z"
+    }
+  ]
+}
+
+victor$ koll log paint-the-house --limit 8
+house/paint-the-house · Paint the house
+#34 2027-03-01T09:06:00Z victor: completed house/paint-the-house/measure
+#35 2027-03-01T09:06:00Z victor: dropped house/paint-the-house/wash
+  reason: The walls are clean.
+#36 2027-03-01T09:07:00Z victor: commented: Let's go with red. @anna, any objections?
+#37 2027-03-01T09:07:00Z victor: asked anna to look (mention: victor mentioned you in a comment)
+#38 2027-03-01T09:07:00Z victor: asked pm to look (steering: victor commented on the task)
+#39 2027-03-01T09:07:00Z victor: asked dev to look (steering: victor commented on the task)
+#40 2027-03-01T09:08:00Z pm: asked victor to look about house/paint-the-house/call (manual: the painters want a call back)
+#41 2027-03-01T09:08:00Z pm: cleared pm's Attention item (steering)
+older entries: koll log house/paint-the-house --before 34
+
+victor$ koll log house/paint-the-house --limit 3 --before 20
+house/paint-the-house · Paint the house
+#17 2027-03-01T09:00:00Z victor: added step house/paint-the-house/availability (owner pm)
+  reason: planning
+#18 2027-03-01T09:00:00Z victor: paused house/paint-the-house/availability: waiting on painters until 2027-03-12T12:00:00Z
+  reason: planning
+#19 2027-03-01T09:00:00Z victor: added step house/paint-the-house/measure (owner victor)
+  reason: planning
+older entries: koll log house/paint-the-house --before 17
+
+victor$ koll log house/fix-the-roof
+house/fix-the-roof · Fix the roof
+#43 2027-03-01T09:08:00Z victor: created the task (active, driver victor)
+#44 2027-03-01T09:08:00Z victor: the task is unattended (no steps yet): the driver victor's turn
+
+victor$ koll log garden/plant-tomatoes
+stderr| error (not_found): no board "garden" among your boards
+[exit 2]
+

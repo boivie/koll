@@ -1,0 +1,233 @@
+victor$ koll task create --board house --driver pm "I want my house painted next year"
+created house/i-want-my-house-painted-next-year (active, driver pm, version 1)
+steps:
+  house/i-want-my-house-painted-next-year/scope-this-task · Scope this task and propose a plan · open, ready · owner agent
+
+webhook| step.ready house/i-want-my-house-painted-next-year/scope-this-task for agent by victor: ready, for any agent
+
+pm$ koll next
+house/i-want-my-house-painted-next-year/scope-this-task · Scope this task and propose a plan · ready, for any agent
+
+pm$ koll claim house/i-want-my-house-painted-next-year/scope-this-task
+house/i-want-my-house-painted-next-year/scope-this-task is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll ask house/i-want-my-house-painted-next-year/scope-this-task --to victor --prompt "Which colour, and what is the budget?"
+house/i-want-my-house-painted-next-year/scope-this-task is waiting for an answer from victor
+
+webhook| step.asked house/i-want-my-house-painted-next-year/scope-this-task for victor by pm: pm asked victor
+ntfy| push to victor: step.asked house/i-want-my-house-painted-next-year/scope-this-task
+
+victor$ koll answer house/i-want-my-house-painted-next-year/scope-this-task "Falu red. At most 45000 SEK."
+answered house/i-want-my-house-painted-next-year/scope-this-task (open, ready)
+
+webhook| step.answered house/i-want-my-house-painted-next-year/scope-this-task for pm by victor: victor answered pm's ask
+webhook| step.ready house/i-want-my-house-painted-next-year/scope-this-task for agent by victor: ready, for any agent
+
+pm$ koll claim house/i-want-my-house-painted-next-year/scope-this-task
+house/i-want-my-house-painted-next-year/scope-this-task is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll decision set house/i-want-my-house-painted-next-year colour "Falu red" --reason "victor's answer"
+decision colour set on house/i-want-my-house-painted-next-year
+
+pm$ koll decision set house/i-want-my-house-painted-next-year budget_sek 45000 --reason "victor's answer"
+decision budget_sek set on house/i-want-my-house-painted-next-year
+
+# The PM drafts a plan in sections, gated on victor's approval, with the painting itself waiting for next spring.
+
+pm$ koll plan apply house/i-want-my-house-painted-next-year -f - --reason "plan from victor's answers"
+applied the plan to house/i-want-my-house-painted-next-year
+section house/i-want-my-house-painted-next-year/steps · Steps
+  house/i-want-my-house-painted-next-year/scope-this-task · Scope this task and propose a plan · running · owner agent · claimed by pm
+section house/i-want-my-house-painted-next-year/approval · Approval
+  house/i-want-my-house-painted-next-year/approve-plan · Approve plan · open, ready · owner victor
+section house/i-want-my-house-painted-next-year/quotes · Get quotes
+  house/i-want-my-house-painted-next-year/list-painters · Find three local painters · open · owner pm · after house/i-want-my-house-painted-next-year/approve-plan
+    to fill: painters
+  house/i-want-my-house-painted-next-year/call-painters · Phone the painters · open · owner human · after house/i-want-my-house-painted-next-year/list-painters
+    to fill: call_notes
+section house/i-want-my-house-painted-next-year/painting · Painting
+  house/i-want-my-house-painted-next-year/paint · Paint the house · waiting · owner human · after house/i-want-my-house-painted-next-year/call-painters · waiting on spring until 2028-04-15T00:00:00Z
+
+webhook| step.human_owned_changed house/i-want-my-house-painted-next-year/approve-plan for victor by pm: pm added a step owned by victor
+webhook| step.human_owned_changed house/i-want-my-house-painted-next-year/call-painters for human by pm: pm added a step owned by human
+webhook| step.human_owned_changed house/i-want-my-house-painted-next-year/paint for human by pm: pm added a step owned by human
+webhook| step.ready house/i-want-my-house-painted-next-year/approve-plan for victor by pm: ready, for victor
+ntfy| push to victor: step.ready house/i-want-my-house-painted-next-year/approve-plan
+
+pm$ koll summary set house/i-want-my-house-painted-next-year "Plan drafted; waiting for victor's approval." --version 1
+summary set on house/i-want-my-house-painted-next-year (version 2)
+
+pm$ koll complete house/i-want-my-house-painted-next-year/scope-this-task
+completed house/i-want-my-house-painted-next-year/scope-this-task
+
+victor$ koll show house/i-want-my-house-painted-next-year
+house/i-want-my-house-painted-next-year · I want my house painted next year
+state active · driver pm · version 2
+summary: Plan drafted; waiting for victor's approval.
+decisions:
+  budget_sek: 45000
+  colour: Falu red
+description:
+  I want my house painted next year
+section house/i-want-my-house-painted-next-year/steps · Steps
+  house/i-want-my-house-painted-next-year/scope-this-task · Scope this task and propose a plan · done · owner agent
+section house/i-want-my-house-painted-next-year/approval · Approval
+  house/i-want-my-house-painted-next-year/approve-plan · Approve plan · open, ready · owner victor
+section house/i-want-my-house-painted-next-year/quotes · Get quotes
+  house/i-want-my-house-painted-next-year/list-painters · Find three local painters · open · owner pm · after house/i-want-my-house-painted-next-year/approve-plan
+    to fill: painters
+  house/i-want-my-house-painted-next-year/call-painters · Phone the painters · open · owner human · after house/i-want-my-house-painted-next-year/list-painters
+    to fill: call_notes
+section house/i-want-my-house-painted-next-year/painting · Painting
+  house/i-want-my-house-painted-next-year/paint · Paint the house · waiting · owner human · after house/i-want-my-house-painted-next-year/call-painters · waiting on spring until 2028-04-15T00:00:00Z
+
+victor$ koll complete house/i-want-my-house-painted-next-year/approve-plan
+completed house/i-want-my-house-painted-next-year/approve-plan
+
+webhook| step.ready house/i-want-my-house-painted-next-year/list-painters for pm by victor: ready, for pm
+
+pm$ koll claim house/i-want-my-house-painted-next-year/list-painters
+house/i-want-my-house-painted-next-year/list-painters is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll complete house/i-want-my-house-painted-next-year/list-painters --field "painters=Måleri AB 08-123; Färg & Fasad 08-456; Pensel 08-789"
+completed house/i-want-my-house-painted-next-year/list-painters
+
+webhook| step.ready house/i-want-my-house-painted-next-year/call-painters for human by pm: ready, for any human
+ntfy| push to victor: step.ready house/i-want-my-house-painted-next-year/call-painters
+
+# Victor steers: the north wall is out, and he wants an extra quote.
+
+victor$ koll comment house/i-want-my-house-painted-next-year "Skip the north wall, we replace that siding in 2029. Also ask Måleri AB about a discount for April."
+commented on house/i-want-my-house-painted-next-year (comment 1)
+steering: pm
+
+webhook| attention.added house/i-want-my-house-painted-next-year for pm by victor: attention (steering): victor commented on the task
+
+pm$ koll next
+house/i-want-my-house-painted-next-year · I want my house painted next year · attention (steering): victor commented on the task
+
+pm$ koll show house/i-want-my-house-painted-next-year
+house/i-want-my-house-painted-next-year · I want my house painted next year
+state active · driver pm · version 2
+summary: Plan drafted; waiting for victor's approval.
+decisions:
+  budget_sek: 45000
+  colour: Falu red
+attention:
+  pm · steering · victor commented on the task
+description:
+  I want my house painted next year
+comments:
+  #1 victor at 2027-03-01T09:00:00Z:
+    Skip the north wall, we replace that siding in 2029. Also ask Måleri AB about a discount for April.
+section house/i-want-my-house-painted-next-year/steps · Steps
+  house/i-want-my-house-painted-next-year/scope-this-task · Scope this task and propose a plan · done · owner agent
+section house/i-want-my-house-painted-next-year/approval · Approval
+  house/i-want-my-house-painted-next-year/approve-plan · Approve plan · done · owner victor
+section house/i-want-my-house-painted-next-year/quotes · Get quotes
+  house/i-want-my-house-painted-next-year/list-painters · Find three local painters · done · owner pm · after house/i-want-my-house-painted-next-year/approve-plan
+    painters: Måleri AB 08-123; Färg & Fasad 08-456; Pensel 08-789
+  house/i-want-my-house-painted-next-year/call-painters · Phone the painters · open, ready · owner human · after house/i-want-my-house-painted-next-year/list-painters
+    to fill: call_notes
+section house/i-want-my-house-painted-next-year/painting · Painting
+  house/i-want-my-house-painted-next-year/paint · Paint the house · waiting · owner human · after house/i-want-my-house-painted-next-year/call-painters · waiting on spring until 2028-04-15T00:00:00Z
+
+# The PM changes a human's step, the summary and the Decisions; each change carries its reason.
+
+pm$ koll step edit house/i-want-my-house-painted-next-year/call-painters --description "Ask for a quote for three walls (not the north wall), and for an April discount."
+stderr| error (reason_required): agents must give a reason when they change the plan (--reason)
+[exit 3]
+
+pm$ koll step edit house/i-want-my-house-painted-next-year/call-painters --description "Ask for a quote for three walls (not the north wall), and for an April discount.\nDone when: all three have answered." --version 1 --reason "victor: skip the north wall, ask about April"
+edited step house/i-want-my-house-painted-next-year/call-painters (version 2)
+
+webhook| step.human_owned_changed house/i-want-my-house-painted-next-year/call-painters for human by pm: pm changed a step owned by human
+
+pm$ koll decision set house/i-want-my-house-painted-next-year walls "east, south, west" --reason "north wall gets new siding in 2029"
+decision walls set on house/i-want-my-house-painted-next-year
+
+pm$ koll summary set house/i-want-my-house-painted-next-year "Painters listed; calls next. Three walls only." --version 2
+summary set on house/i-want-my-house-painted-next-year (version 3)
+
+pm$ koll next
+nothing needs you now
+
+# Victor's "since you last looked" flags the agent's change to a human's step.
+
+victor> GET /api/v1/me/since
+200 · cursor 0 · last_id 32 · more false
+house/i-want-my-house-painted-next-year · I want my house painted next year
+  #4 step.claimed pm: claimed house/i-want-my-house-painted-next-year/scope-this-task
+  #5 step.asked pm: asked victor on house/i-want-my-house-painted-next-year/scope-this-task: Which colour, and what is the budget?
+  #8 step.claimed pm: claimed house/i-want-my-house-painted-next-year/scope-this-task
+  #9 decision.set pm: set decision colour: Falu red (reason: victor's answer)
+  #10 decision.set pm: set decision budget_sek: 45000 (reason: victor's answer)
+  #11 section.added pm: added section house/i-want-my-house-painted-next-year/approval (reason: plan from victor's answers)
+  #12 section.added pm: added section house/i-want-my-house-painted-next-year/quotes (reason: plan from victor's answers)
+  #13 section.added pm: added section house/i-want-my-house-painted-next-year/painting (reason: plan from victor's answers)
+  #14 step.added pm: added step house/i-want-my-house-painted-next-year/approve-plan (owner victor) (reason: plan from victor's answers) [agent changed a human's step]
+  #15 step.added pm: added step house/i-want-my-house-painted-next-year/list-painters (owner pm) (reason: plan from victor's answers)
+  #16 step.added pm: added step house/i-want-my-house-painted-next-year/call-painters (owner human) (reason: plan from victor's answers) [agent changed a human's step]
+  #17 step.added pm: added step house/i-want-my-house-painted-next-year/paint (owner human) (reason: plan from victor's answers) [agent changed a human's step]
+  #18 step.wait_started pm: paused house/i-want-my-house-painted-next-year/paint: waiting on spring until 2028-04-15T00:00:00Z (reason: plan from victor's answers)
+  #20 task.summary_set pm: set the summary: Plan drafted; waiting for victor's approval.
+  #21 step.completed pm: completed house/i-want-my-house-painted-next-year/scope-this-task
+  #24 step.claimed pm: claimed house/i-want-my-house-painted-next-year/list-painters
+  #25 step.completed pm: completed house/i-want-my-house-painted-next-year/list-painters
+  #29 step.edited pm: edited step house/i-want-my-house-painted-next-year/call-painters: description (reason: victor: skip the north wall, ask about April) [agent changed a human's step]
+  #31 decision.set pm: set decision walls: east, south, west (reason: north wall gets new siding in 2029)
+  #32 task.summary_set pm: set the summary: Painters listed; calls next. Three walls only.
+
+victor$ koll complete house/i-want-my-house-painted-next-year/call-painters --field "call_notes=Måleri AB 38k with April discount; others 44k and 52k."
+completed house/i-want-my-house-painted-next-year/call-painters
+
+pm$ koll decision set house/i-want-my-house-painted-next-year painter "Måleri AB" --reason "cheapest, and can do April"
+decision painter set on house/i-want-my-house-painted-next-year
+
+pm$ koll board house
+house · House
+active:
+  house/i-want-my-house-painted-next-year · I want my house painted next year · driver pm
+    waiting house/i-want-my-house-painted-next-year/paint · on spring until 2028-04-15T00:00:00Z
+
+# 412 days later (spring 2028), now 2028-04-16T09:00:00Z: the scheduler ended 1 wait(s)
+
+webhook| step.ready house/i-want-my-house-painted-next-year/paint for human by the clock: ready, for any human
+ntfy| push to victor: step.ready house/i-want-my-house-painted-next-year/paint
+
+victor$ koll needs
+house/i-want-my-house-painted-next-year/paint · Paint the house · ready, for any human
+
+victor$ koll complete house/i-want-my-house-painted-next-year/paint
+completed house/i-want-my-house-painted-next-year/paint
+
+webhook| attention.added house/i-want-my-house-painted-next-year for pm by victor: attention (unattended): all steps done: mark the task done or plan the next phase
+
+pm$ koll next
+house/i-want-my-house-painted-next-year · I want my house painted next year · attention (unattended): all steps done: mark the task done or plan the next phase
+
+pm$ koll task done house/i-want-my-house-painted-next-year
+house/i-want-my-house-painted-next-year is done
+
+webhook| task.state_changed house/i-want-my-house-painted-next-year for pm by pm: changed from active to done
+
+victor$ koll log house/i-want-my-house-painted-next-year --limit 12
+house/i-want-my-house-painted-next-year · I want my house painted next year
+#29 2027-03-01T09:00:00Z pm: edited step house/i-want-my-house-painted-next-year/call-painters: description
+  reason: victor: skip the north wall, ask about April
+  an agent changed a step a human owns
+#30 2027-03-01T09:00:00Z pm: cleared pm's Attention item (steering)
+#31 2027-03-01T09:00:00Z pm: set decision walls: east, south, west
+  reason: north wall gets new siding in 2029
+#32 2027-03-01T09:00:00Z pm: set the summary: Painters listed; calls next. Three walls only.
+#33 2027-03-01T09:00:00Z victor: completed house/i-want-my-house-painted-next-year/call-painters
+#34 2027-03-01T09:00:00Z pm: set decision painter: Måleri AB
+  reason: cheapest, and can do April
+#35 2028-04-16T09:00:00Z clock: the wait on house/i-want-my-house-painted-next-year/paint ended: its time came
+#36 2028-04-16T09:00:00Z clock: house/i-want-my-house-painted-next-year/paint became ready (owner human)
+#37 2028-04-16T09:00:00Z victor: completed house/i-want-my-house-painted-next-year/paint
+#38 2028-04-16T09:00:00Z victor: the task is unattended (all steps done: mark the task done or plan the next phase): the driver pm's turn
+#39 2028-04-16T09:00:00Z pm: changed the task from active to done
+#40 2028-04-16T09:00:00Z pm: cleared pm's Attention item (unattended)
+older entries: koll log house/i-want-my-house-painted-next-year --before 29
+

@@ -1,0 +1,7 @@
+.git
+.jj
+.github
+data
+dist
+**/node_modules
+web/dist

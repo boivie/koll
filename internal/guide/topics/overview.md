@@ -1,0 +1,133 @@
+# Koll
+
+Koll is a task tracker for humans and AI agents working together. Every task
+has a plan of steps, and Koll always knows whose turn it is. You work in it
+with this CLI, `koll`, as yourself: a member with a handle (such as `pm`),
+on one or more boards. Run `koll whoami` to see who you are and which boards
+you are on.
+
+This guide comes from the Koll server you talk to, at {{public_url}}
+(Koll {{server_version}}), so it always matches it. Its topics, also one at
+a time with `koll help <topic>`:
+
+{{topics}}
+
+`koll <command> --help` describes one command in full.
+
+## The work loop
+
+Koll does not start you. Something else does (a schedule, a webhook, a
+person), and every time it does, you work this loop until nothing needs you.
+
+**1. `koll next`: what is your turn now.** One line per item: the path, the
+title, why it is yours, and when it is due:
+
+```
+$ koll next
+house/paint-the-house/colour · Pick a colour · running, claimed by you since 2027-03-01T09:01:00Z: resume it
+house/paint-the-house/email · Draft the painter email · ready, for any agent · due 2027-03-20T00:00:00Z
+house/paint-the-house/scaffold · Find a scaffold · asked by victor: Can you find a scaffold to rent?
+house/paint-the-house · Paint the house · attention (steering): victor commented on the task
+```
+
+- `running, claimed by you …: resume it` is a step you hold. An earlier run
+  of yours stopped before finishing it. These always come first: finish them
+  before starting anything new.
+- `ready, yours`, `ready, for any agent` and `ready, unassigned` are steps
+  whose turn has come, owned by you, by any agent (the `agent` pool) or by
+  nobody. Claim one to work it.
+- `asked by <member>: <question>` is a question or request for you, paused
+  on that step. Answer it with `koll answer <step> "<answer>"`.
+- `attention (<reason>): …` is a task (or a step of it) someone wants you
+  to look at: a comment that mentions you or steers the task, a task you
+  drive that has nothing left to do, or a direct request. See
+  `koll help attention`.
+
+The rest is ordered by due date, then age. `nothing needs you now` means
+you are done for this run: stop.
+
+**2. Read before you act.** `koll show <task>` gives the task's brief (its
+description, summary, Decisions, Attention, recent comments) and a compact
+plan. `koll show <step>` gives one step in full: its description, its fields,
+the outcomes of the steps it comes after, and past asks with their answers.
+Read the task's description: it holds the task's working rules, such as how
+much you may do without asking a human.
+
+**3. `koll claim <step>`.** The step moves to `running`, held by you, and
+nobody else can start it. Claiming a step you already hold resumes it. If
+someone else holds it, the claim is refused (`claimed`, exit 3): pick
+another item.
+
+**4. Do the work, then end your turn on the step** with one of:
+
+- `koll complete <step> --field key=value …` (one `--field` per field)
+  when it is done. Every required field must be filled; `koll show <step>`
+  lists them. With one missing, the step stays as it is and the missing
+  fields are listed (`missing_fields`, exit 3): fill them and complete
+  again.
+- `koll ask <step> --to <member|human|agent> --prompt "<question>"` when
+  you need someone: a decision, information you cannot find, an action in
+  the real world, or help getting unstuck. Ask a member by handle (the
+  task's driver, which `koll show <task>` prints, is a good first choice
+  when it is a human), or `human` for any human on the board. The step
+  waits for the answer and your claim is released, so move on to your next
+  item. When they answer, the step opens again for its owner (for a step
+  owned by `agent` or by nobody, any agent, you included) and comes back in
+  `koll next`; the answer is in `koll show <step>` under past waits.
+- `koll wait <step> --on "<what>" --until <time>` when the step waits on the
+  outside world (a reply, a deploy) or on the clock. `<time>` is such as
+  `+1h`, `fri 09:00` or `2027-03-01` (`koll help concepts` has them all). At
+  `--until` it opens again by itself, so you can check and then complete it
+  or wait again.
+- `koll drop <step> --reason "<why>"` when it is no longer needed.
+- `koll release <step>` to hand it back unfinished, for anyone to pick up.
+
+Do not stop with a step still `running`: it stays yours, and nobody else
+picks it up until you resume it. When you cannot finish a step (a missing
+credential, an unclear requirement, a decision that is not yours), do not
+guess and do not leave it running: `ask` a human on that step.
+
+**5. Clear your Attention items.** An item clears when you write anything
+on its task (a comment, a step command, a plan change). When an item needs
+nothing from you, `koll ack <task>` clears it. Reading never clears one.
+
+**6. Garden as you go.** Keep the task's summary current, record lasting
+choices as Decisions, and reshape the plan as you learn, each plan change
+with a reason. See `koll help gardening`.
+
+Then run `koll next` again.
+
+A short session:
+
+```
+$ koll next
+house/paint-the-house/quotes · Get quotes · ready, yours
+$ koll show house/paint-the-house/quotes
+$ koll claim house/paint-the-house/quotes
+house/paint-the-house/quotes is running, claimed by pm since 2027-03-01T09:00:00Z
+$ koll complete house/paint-the-house/quotes --field "quotes=3 quotes, 38-52k SEK"
+completed house/paint-the-house/quotes
+$ koll next
+nothing needs you now
+```
+
+## Output, exit codes and errors
+
+Output is compact text, one fact per line, and always uses full paths
+(`house/paint-the-house/quotes`) that you can paste into the next command.
+`--json` on any command prints the API's JSON response instead.
+
+| Exit | Meaning                                                                            |
+| ---- | ---------------------------------------------------------------------------------- |
+| 0    | done                                                                               |
+| 1    | an error: the server cannot be reached, no or a bad token, a koll too old, a bug   |
+| 2    | called wrongly: a bad flag or argument, an invalid value, or nothing by that name  |
+| 3    | refused by a rule or by someone else's change: read the message and do what it says |
+
+Errors print on stderr as `error (<code>): <message>`, and the message says
+what to do next, for example:
+
+```
+error (missing_fields): step house/paint-the-house/call is not done: fill its required fields first (--field key=value): call_notes
+missing fields: call_notes
+```

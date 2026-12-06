@@ -1,0 +1,145 @@
+anna> GET /api/v1/me/since?limit=25
+200 · cursor 0 · last_id 25 · more true
+house/paint-the-house · Paint the house
+  #1 task.created victor: created the task (active, driver pm)
+  #2 attention.added victor: the task is unattended (no steps yet): the driver pm's turn
+  #3 step.added victor: added step house/paint-the-house/colour (owner pm) (reason: planning)
+  #6 step.added victor: added step house/paint-the-house/quotes (owner human) (reason: planning)
+  #8 step.added victor: added step house/paint-the-house/call (owner victor) (reason: planning)
+  #9 step.added victor: added step house/paint-the-house/budget (owner pm) (reason: planning)
+  #11 step.added victor: added step house/paint-the-house/permit (owner pm) (reason: planning)
+  #13 step.added victor: added step house/paint-the-house/ladder (owner dev) (reason: planning)
+  #15 step.added victor: added step house/paint-the-house/spring (owner nobody) (reason: planning)
+  #16 step.wait_started victor: paused house/paint-the-house/spring: waiting on spring (reason: planning)
+  #17 step.added victor: added step house/paint-the-house/availability (owner pm) (reason: planning)
+  #18 step.wait_started victor: paused house/paint-the-house/availability: waiting on painters until 2027-03-12T12:00:00Z (reason: planning)
+  #19 step.added victor: added step house/paint-the-house/measure (owner victor) (reason: planning)
+  #21 step.added victor: added step house/paint-the-house/wash (owner nobody) (reason: planning)
+  #23 step.added victor: added step house/paint-the-house/brushes (owner nobody) (reason: planning)
+  #25 step.added victor: added step house/paint-the-house/email (owner agent) (reason: planning)
+
+anna> POST /api/v1/me/since/seen
+200
+{
+  "cursor": 25
+}
+
+anna> GET /api/v1/me/since
+200 · cursor 25 · last_id 60 · more false
+house/paint-the-house · Paint the house
+  #27 step.added victor: added step house/paint-the-house/scaffold (owner victor) (reason: planning)
+  #29 step.claimed pm: claimed house/paint-the-house/colour
+  #30 step.claimed dev: claimed house/paint-the-house/ladder
+  #31 step.asked pm: asked victor on house/paint-the-house/budget: What is the budget?…
+  #32 step.asked pm: asked human on house/paint-the-house/permit: Does anyone know if we need a permit?
+  #33 step.asked victor: asked dev on house/paint-the-house/scaffold: Can you find a scaffold to rent?
+  #34 step.completed victor: completed house/paint-the-house/measure
+  #35 step.dropped victor: dropped house/paint-the-house/wash (reason: The walls are clean.)
+  #36 comment.added victor: commented: Let's go with red. @anna, any objections?
+  #37 attention.added victor: asked anna to look (mention: victor mentioned you in a comment)
+  #38 attention.added victor: asked pm to look (steering: victor commented on the task)
+  #39 attention.added victor: asked dev to look (steering: victor commented on the task)
+  #40 attention.added pm: asked victor to look about house/paint-the-house/call (manual: the painters want a call back)
+house/internet-is-down · Internet is down
+  #42 task.created victor: created the task (on hold, driver pm)
+house/fix-the-roof · Fix the roof
+  #43 task.created victor: created the task (active, driver victor)
+  #44 attention.added victor: the task is unattended (no steps yet): the driver victor's turn
+
+anna> POST /api/v1/me/since/seen
+200
+{
+  "cursor": 60
+}
+
+anna$ koll comment paint-the-house "Red is fine."
+commented on house/paint-the-house (comment 3)
+steering: pm, dev
+
+pm$ koll complete house/paint-the-house/colour
+completed house/paint-the-house/colour
+
+pm$ koll step edit house/paint-the-house/quotes --title "Get three quotes" --reason "victor wants three"
+edited step house/paint-the-house/quotes (version 2)
+
+anna> GET /api/v1/me/since
+200
+{
+  "cursor": 60,
+  "last_id": 66,
+  "more": false,
+  "tasks": [
+    {
+      "task": "house/paint-the-house",
+      "title": "Paint the house",
+      "entries": [
+        {
+          "id": 64,
+          "at": "2027-03-06T09:09:00Z",
+          "kind": "step.completed",
+          "actor": "pm",
+          "actor_kind": "agent",
+          "step": "house/paint-the-house/colour",
+          "text": "completed house/paint-the-house/colour",
+          "data": {
+            "actor": "pm",
+            "actor_kind": "agent",
+            "board": "house",
+            "fields": {},
+            "human_owned_by_agent": false,
+            "owner": "pm",
+            "state_before": "running",
+            "step": "house/paint-the-house/colour",
+            "step_title": "Pick a colour",
+            "task": "house/paint-the-house",
+            "task_title": "Paint the house"
+          }
+        },
+        {
+          "id": 66,
+          "at": "2027-03-06T09:09:00Z",
+          "kind": "step.edited",
+          "actor": "pm",
+          "actor_kind": "agent",
+          "step": "house/paint-the-house/quotes",
+          "text": "edited step house/paint-the-house/quotes: title",
+          "reason": "victor wants three",
+          "human_owned_by_agent": true,
+          "data": {
+            "actor": "pm",
+            "actor_kind": "agent",
+            "board": "house",
+            "changed": [
+              "title"
+            ],
+            "human_owned_by_agent": true,
+            "human_owners": [
+              "human"
+            ],
+            "owner": "human",
+            "owner_before": "human",
+            "step": "house/paint-the-house/quotes",
+            "step_title": "Get three quotes",
+            "task": "house/paint-the-house",
+            "task_title": "Paint the house",
+            "title_before": "Get quotes"
+          }
+        }
+      ]
+    }
+  ]
+}
+
+anna> POST /api/v1/me/since/seen
+200
+{
+  "cursor": 60
+}
+
+anna> POST /api/v1/me/since/seen
+400
+{
+  "code": "invalid",
+  "message": "no history entry 100000: mark as seen the last_id you were shown"
+}
+

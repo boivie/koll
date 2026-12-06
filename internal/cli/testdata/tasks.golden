@@ -1,0 +1,145 @@
+pm$ koll whoami
+pm (agent) · time zone UTC
+boards: house
+
+pm$ koll boards
+house · House
+
+victor$ koll boards --json
+{
+  "boards": [
+    {
+      "slug": "house",
+      "name": "House",
+      "created_at": "2027-03-01T09:00:00Z"
+    },
+    {
+      "slug": "work",
+      "name": "Work",
+      "created_at": "2027-03-01T09:00:00Z"
+    }
+  ]
+}
+
+pm$ koll task create --board house --title "Paint the house" --due 2027-06-01 --description "Exterior, summer 2027.\nPM may draft emails; a human sends them."
+created house/paint-the-house (active, driver pm, version 1)
+
+victor$ koll task create --board house --title "Internet is down" --driver pm --hold
+created house/internet-is-down (on hold, driver pm, version 1)
+
+pm$ koll show house/paint-the-house
+house/paint-the-house · Paint the house
+state active, unattended (the driver's turn) · driver pm · due 2027-06-01T00:00:00Z · version 1
+summary: none
+attention:
+  pm · unattended · no steps yet
+description:
+  Exterior, summer 2027.
+  PM may draft emails; a human sends them.
+steps: none
+
+pm$ koll show paint-the-house --json
+{
+  "path": "house/paint-the-house",
+  "board": "house",
+  "slug": "paint-the-house",
+  "title": "Paint the house",
+  "description": "Exterior, summer 2027.\nPM may draft emails; a human sends them.",
+  "summary": "",
+  "state": "active",
+  "driver": "pm",
+  "due": "2027-06-01T00:00:00Z",
+  "version": 1,
+  "created_by": "pm",
+  "created_at": "2027-03-01T09:00:00Z",
+  "updated_at": "2027-03-01T09:00:00Z",
+  "decisions": [],
+  "sections": [
+    {
+      "path": "house/paint-the-house/steps",
+      "slug": "steps",
+      "title": "Steps",
+      "steps": []
+    }
+  ],
+  "unattended": true,
+  "attention": [
+    {
+      "id": 1,
+      "member": "pm",
+      "reason": "unattended",
+      "reason_text": "no steps yet",
+      "created_at": "2027-03-01T09:00:00Z"
+    }
+  ],
+  "comments": [],
+  "artifacts": []
+}
+
+pm$ koll task edit paint-the-house --version 1 --title "Paint the house red"
+edited house/paint-the-house (version 2)
+
+victor$ koll task edit house/paint-the-house --version 1 --due ""
+stderr| error (conflict): task house/paint-the-house changed since you read it (you sent version 1; it is at version 2): show it again, then retry
+[exit 3]
+
+victor$ koll task edit house/paint-the-house --title x
+stderr| error: required flag(s) "version" not set
+[exit 2]
+
+pm$ koll summary set paint-the-house "Scoping; need painter quotes." --version 2
+summary set on house/paint-the-house (version 3)
+
+pm$ koll decision set paint-the-house budget_sek 45000
+stderr| error (reason_required): agents must give a reason when they set a Decision (--reason)
+[exit 3]
+
+pm$ koll decision set paint-the-house budget_sek 45000 --reason "victor's limit"
+decision budget_sek set on house/paint-the-house
+
+victor$ koll decision set paint-the-house colour "Falu red"
+decision colour set on house/paint-the-house
+
+victor$ koll decision set paint-the-house Colour! red
+stderr| error (invalid): decision key "Colour!": use lowercase letters, digits and underscores, starting with a letter, at most 64 characters (such as budget_sek)
+[exit 2]
+
+victor$ koll decision unset paint-the-house colour
+decision colour removed from house/paint-the-house
+
+victor$ koll decision unset paint-the-house colour
+stderr| error (not_found): task house/paint-the-house has no Decision "colour"
+[exit 2]
+
+pm$ koll task hold paint-the-house
+house/paint-the-house is on hold
+
+pm$ koll task activate paint-the-house
+house/paint-the-house is active
+
+victor$ koll task done internet-is-down
+house/internet-is-down is done
+
+victor$ koll task abandon internet-is-down --reason "it came back by itself"
+house/internet-is-down is abandoned
+
+victor$ koll show internet-is-down
+house/internet-is-down · Internet is down
+state abandoned · driver pm · version 1
+reason: it came back by itself
+summary: none
+steps: none
+
+pm$ koll show paint-the-house
+house/paint-the-house · Paint the house red
+state active, unattended (the driver's turn) · driver pm · due 2027-06-01T00:00:00Z · version 3
+summary: Scoping; need painter quotes.
+decisions:
+  budget_sek: 45000
+attention:
+  pm · unattended · no steps yet
+description:
+  Exterior, summer 2027.
+  PM may draft emails; a human sends them.
+steps: none
+

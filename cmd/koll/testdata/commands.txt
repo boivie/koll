@@ -1,0 +1,63 @@
+min_client_version 0.0.8
+koll [--json bool]
+koll ack <task>
+koll answer <step> <answer>
+koll artifact
+koll artifact add-link <task-or-step> <url> [--note string, --title string]
+koll artifact add-note <task-or-step> [--file string, --title string]
+koll artifact edit-note <id> [--file string, --title string, --version int]
+koll artifact get <id> [--output string, --version int]
+koll artifact list <task-or-step>
+koll artifact rm <id> [--reason string]
+koll artifact upload <task-or-step> <file> [--title string, --type string]
+koll ask <step> [--prompt string, --to stringSlice]
+koll attention
+koll attention add <task> <handle> [--reason string, --step string]
+koll board <board>
+koll boards
+koll claim <step>
+koll comment <task> <body> [--pause-as-ask bool, --step string]
+koll complete <step> [--field stringArray]
+koll decision
+koll decision set <task> <key> <value> [--reason string]
+koll decision unset <task> <key> [--reason string]
+koll driver
+koll driver set <task> <handle> [--reason string]
+koll drop <step> [--reason string]
+koll field
+koll field set <step> <key> <value> [--version int]
+koll log <task> [--before int64, --limit int]
+koll login <url> [--token string]
+koll needs
+koll next
+koll plan
+koll plan apply <task> [--file string, --reason string]
+koll release <step>
+koll reopen <step> [--reason string]
+koll resume <step>
+koll section
+koll section add <task> <title> [--position int, --reason string, --slug string]
+koll section delete <section> [--move-steps-to string, --reason string]
+koll section move <section> [--position int, --reason string]
+koll section rename <section> <title> [--reason string]
+koll serve [--bootstrap-admin string, --data-dir string, --listen string, --max-upload string, --metrics-listen string, --public-url string]
+koll serve backup [--data-dir string, --output string]
+koll serve sign-in-link <handle> [--data-dir string]
+koll show <task-or-step>
+koll step
+koll step add <task> <title> [--after stringSlice, --description string, --due string, --field stringArray, --owner string, --position int, --reason string, --section string, --slug string, --wait-on string, --wait-until string]
+koll step edit <step> [--after stringSlice, --description string, --due string, --field stringArray, --no-fields bool, --owner string, --reason string, --title string, --version int, --wait-on string, --wait-until string]
+koll step move <step> [--position int, --reason string, --section string]
+koll summary
+koll summary set <task> <summary> [--version int]
+koll task
+koll task abandon <task> [--reason string]
+koll task activate <task>
+koll task create [sentence] [--board string, --description string, --driver string, --due string, --file string, --hold bool, --slug string, --title string]
+koll task done <task>
+koll task edit <task> [--description string, --due string, --title string, --version int]
+koll task hold <task>
+koll version
+koll wait <step> [--note string, --on string, --until string]
+koll waiting
+koll whoami

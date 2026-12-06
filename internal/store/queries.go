@@ -1,0 +1,246 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// QueueRow is one thing a cross-board query found: a step, or a task as a
+// whole (an Attention item with no step), with what the query's kind needs.
+type QueueRow struct {
+	Kind      string // running, ready, ask, attention, wait
+	BoardSlug string
+	TaskSlug  string
+	TaskTitle string
+	TaskDue   *time.Time
+	StepSlug  string // "" for an item about the task as a whole
+	StepTitle string
+	StepDue   *time.Time
+	Since     time.Time // when the item began: claimed, created, asked, added
+
+	OwnerKind     string // ready
+	OwnerMemberID int64  // ready
+	ClaimedBy     int64  // running
+	Wait          Wait   // ask and wait
+	Attention     Attention
+}
+
+// queueFrom joins a step (s) to its task (t) and board (b), and keeps only
+// active tasks on boards the member (?1) is on.
+const queueFrom = `
+	JOIN tasks t ON t.id = s.task_id
+	JOIN boards b ON b.id = t.board_id
+	JOIN board_members bm ON bm.board_id = t.board_id AND bm.member_id = ?1`
+
+const queueCols = `b.slug, t.slug, t.title, t.due, COALESCE(s.slug, ''), COALESCE(s.title, ''), s.due`
+
+func scanQueue(kind string, sc scanner, extra ...any) (QueueRow, error) {
+	r := QueueRow{Kind: kind}
+	var taskDue, stepDue NullTime
+	dest := append([]any{&r.BoardSlug, &r.TaskSlug, &r.TaskTitle, &taskDue, &r.StepSlug, &r.StepTitle, &stepDue}, extra...)
+	err := sc.Scan(dest...)
+	r.TaskDue, r.StepDue = ptr(taskDue), ptr(stepDue)
+	return r, err
+}
+
+// Queue lists what is a member's turn on the active tasks of their boards:
+// the steps they hold, the ready steps owned by them or their pool (pool is
+// their kind) or, with unassigned, by nobody, the current asks for them or
+// their pool, and their open Attention items. Each lookup is a plain indexed
+// one; the caller orders the union.
+func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassigned bool) ([]QueueRow, error) {
+	var out []QueueRow
+
+	running, err := list(ctx, r.q, "running steps", func(sc scanner) (QueueRow, error) {
+		var at Time
+		row, err := scanQueue("running", sc, &at)
+		row.Since, row.ClaimedBy = at.Time, memberID
+		return row, err
+	}, `
+		SELECT `+queueCols+`, s.claimed_at FROM steps s`+queueFrom+`
+		WHERE s.claimed_by = ?1 AND s.state = 'running' AND t.state = 'active'`, memberID)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, running...)
+
+	// ready is set on open steps of active tasks only.
+	ready, err := list(ctx, r.q, "ready steps", func(sc scanner) (QueueRow, error) {
+		var at Time
+		var kind string
+		var owner int64
+		row, err := scanQueue("ready", sc, &kind, &owner, &at)
+		row.OwnerKind, row.OwnerMemberID, row.Since = kind, owner, at.Time
+		return row, err
+	}, `
+		SELECT `+queueCols+`, COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.created_at
+		FROM steps s`+queueFrom+`
+		WHERE s.ready = 1
+		  AND (s.owner_member_id = ?1 OR s.owner_kind = ?2 OR (?3 AND s.owner_kind IS NULL))`,
+		memberID, pool, unassigned)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, ready...)
+
+	asks, err := list(ctx, r.q, "asks", func(sc scanner) (QueueRow, error) {
+		var w Wait
+		var created Time
+		row, err := scanQueue("ask", sc, &w.ID, &w.StepID, &w.Prompt, &w.CreatedBy, &created)
+		w.Flavor, w.CreatedAt = "ask", created.Time
+		row.Wait, row.Since = w, created.Time
+		return row, err
+	}, `
+		SELECT `+queueCols+`, w.id, w.step_id, w.prompt, w.created_by, w.created_at
+		FROM waits w JOIN steps s ON s.id = w.step_id`+queueFrom+`
+		WHERE w.resolved_at IS NULL AND w.flavor = 'ask' AND t.state = 'active'
+		  AND EXISTS (SELECT 1 FROM wait_targets wt WHERE wt.wait_id = w.id AND (wt.member_id = ?1 OR wt.pool = ?2))`,
+		memberID, pool)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, asks...)
+
+	att, err := list(ctx, r.q, "attention", func(sc scanner) (QueueRow, error) {
+		var a Attention
+		var created Time
+		row, err := scanQueue("attention", sc, &a.ID, &a.StepID, &a.ReasonKind, &a.ReasonText, &created)
+		a.MemberID, a.CreatedAt = memberID, created.Time
+		row.Attention, row.Since = a, created.Time
+		return row, err
+	}, `
+		SELECT b.slug, t.slug, t.title, t.due, COALESCE(s.slug, ''), COALESCE(s.title, ''), s.due,
+			a.id, COALESCE(a.step_id, 0), a.reason_kind, a.reason_text, a.created_at
+		FROM attention a
+		JOIN tasks t ON t.id = a.task_id
+		JOIN boards b ON b.id = t.board_id
+		JOIN board_members bm ON bm.board_id = t.board_id AND bm.member_id = ?1
+		LEFT JOIN steps s ON s.id = a.step_id
+		WHERE a.member_id = ?1 AND a.cleared_at IS NULL AND t.state = 'active'`, memberID)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, att...), nil
+}
+
+// Waiting lists what is in flight outside a member's hands on the active
+// tasks of their boards: the current waits, the current asks for neither
+// them nor their pool, and the steps others hold.
+func (r Reader) Waiting(ctx context.Context, memberID int64, pool string) ([]QueueRow, error) {
+	var out []QueueRow
+	scanWaitRow := func(kind string) func(sc scanner) (QueueRow, error) {
+		return func(sc scanner) (QueueRow, error) {
+			var w Wait
+			var until NullTime
+			var created Time
+			row, err := scanQueue(kind, sc, &w.ID, &w.StepID, &w.Flavor, &w.WaitingOn, &until, &w.Prompt, &w.CreatedBy, &created)
+			w.Until, w.CreatedAt = ptr(until), created.Time
+			row.Wait, row.Since = w, created.Time
+			return row, err
+		}
+	}
+	const waitSelect = `SELECT ` + queueCols + `, w.id, w.step_id, w.flavor, w.waiting_on, w.until, w.prompt, w.created_by, w.created_at
+		FROM waits w JOIN steps s ON s.id = w.step_id` + queueFrom + `
+		WHERE w.resolved_at IS NULL AND t.state = 'active'`
+
+	waits, err := list(ctx, r.q, "waits", scanWaitRow("wait"), waitSelect+` AND w.flavor = 'wait'`, memberID)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, waits...)
+
+	asks, err := list(ctx, r.q, "asks", scanWaitRow("ask"), waitSelect+` AND w.flavor = 'ask'
+		AND NOT EXISTS (SELECT 1 FROM wait_targets wt WHERE wt.wait_id = w.id AND (wt.member_id = ?1 OR wt.pool = ?2))`,
+		memberID, pool)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, asks...)
+
+	running, err := list(ctx, r.q, "running steps", func(sc scanner) (QueueRow, error) {
+		var at Time
+		var by int64
+		row, err := scanQueue("running", sc, &by, &at)
+		row.ClaimedBy, row.Since = by, at.Time
+		return row, err
+	}, `
+		SELECT `+queueCols+`, s.claimed_by, s.claimed_at FROM steps s`+queueFrom+`
+		WHERE s.state = 'running' AND s.claimed_by <> ?1 AND t.state = 'active'`, memberID)
+	if err != nil {
+		return nil, err
+	}
+	return append(out, running...), nil
+}
+
+// BoardTasks lists every task on a board, whatever its state, by id.
+func (r Reader) BoardTasks(ctx context.Context, boardID int64) ([]Task, error) {
+	return list(ctx, r.q, "tasks", scanTask, `SELECT `+taskCols+` FROM tasks t WHERE t.board_id = ? ORDER BY t.id`, boardID)
+}
+
+// History pages
+
+func scanHistory(sc scanner) (HistoryRow, error) {
+	var h HistoryRow
+	var at Time
+	var data string
+	err := sc.Scan(&h.ID, &h.BoardID, &h.TaskID, &h.StepID, &h.ActorID, &at, &h.Kind, &h.Reason, &data)
+	h.At, h.Data = at.Time, []byte(data)
+	return h, err
+}
+
+const historyCols = `h.id, h.board_id, h.task_id, h.step_id, h.actor_id, h.at, h.kind, h.reason, h.data`
+
+// HistorySince lists up to limit history entries after id `after` on the
+// boards the member is on, oldest first.
+func (r Reader) HistorySince(ctx context.Context, memberID, after int64, limit int) ([]HistoryRow, error) {
+	return list(ctx, r.q, "history", scanHistory, `
+		SELECT `+historyCols+` FROM history h
+		WHERE h.board_id IN (SELECT board_id FROM board_members WHERE member_id = ?) AND h.id > ?
+		ORDER BY h.id LIMIT ?`, memberID, after, limit)
+}
+
+// TaskHistory lists up to limit of a task's newest history entries before id
+// `before` (0 for the newest), newest first.
+func (r Reader) TaskHistory(ctx context.Context, taskID, before int64, limit int) ([]HistoryRow, error) {
+	if before <= 0 {
+		before = 1<<63 - 1
+	}
+	return list(ctx, r.q, "history", scanHistory, `
+		SELECT `+historyCols+` FROM history h WHERE h.task_id = ? AND h.id < ?
+		ORDER BY h.id DESC LIMIT ?`, taskID, before, limit)
+}
+
+// LastHistoryID is the newest history entry's id, or 0 when there is none.
+func (r Reader) LastHistoryID(ctx context.Context) (int64, error) {
+	var id sql.Null[int64]
+	if err := r.q.QueryRowContext(ctx, `SELECT MAX(id) FROM history`).Scan(&id); err != nil {
+		return 0, fmt.Errorf("read last history id: %w", err)
+	}
+	return id.V, nil
+}
+
+// Cursor is how far a member has marked "since you last looked" as seen: a
+// history id, 0 when they never have.
+func (r Reader) Cursor(ctx context.Context, memberID int64) (int64, error) {
+	var id int64
+	err := r.q.QueryRowContext(ctx, `SELECT last_seen_history_id FROM member_cursors WHERE member_id = ?`, memberID).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, fmt.Errorf("read cursor: %w", err)
+	}
+	return id, nil
+}
+
+// SetCursor records how far a member has seen. It never moves the cursor
+// back.
+func (tx *Tx) SetCursor(ctx context.Context, memberID, historyID int64) error {
+	return tx.exec(ctx, "set cursor", `
+		INSERT INTO member_cursors (member_id, last_seen_history_id) VALUES (?, ?)
+		ON CONFLICT (member_id) DO UPDATE SET last_seen_history_id = MAX(last_seen_history_id, excluded.last_seen_history_id)`,
+		memberID, historyID)
+}

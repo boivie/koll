@@ -1,0 +1,13 @@
+-$ koll login $URL
+stderr| Paste your API token and press Enter:
+stderr| error (unauthenticated): unknown API token; ask an admin for one
+[exit 1]
+
+-$ koll login $URL
+logged in to $URL as pm (agent); saved to $CONFIG/koll/config
+stderr| Paste your API token and press Enter:
+
+-$ koll whoami
+pm (agent) · time zone UTC
+boards: house
+

@@ -1,0 +1,263 @@
+package api
+
+import (
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/boivie/koll/internal/api/types"
+	"github.com/boivie/koll/internal/version"
+)
+
+// taskFixture puts victor (a human) and pm (an agent) on the board house,
+// and leaves eva on no board.
+func taskFixture(t *testing.T) (f *fixture, victor, pm, eva string) {
+	t.Helper()
+	f = newFixture(t)
+	victor, pm, eva = f.member("victor", "human"), f.member("pm", "agent"), f.member("eva", "human")
+	f.admin("POST", "/api/v1/admin/boards", types.CreateBoard{Name: "House"}, http.StatusCreated)
+	f.admin("PUT", "/api/v1/admin/boards/house/members/victor", nil, http.StatusNoContent)
+	f.admin("PUT", "/api/v1/admin/boards/house/members/pm", nil, http.StatusNoContent)
+	return f, victor, pm, eva
+}
+
+func decode[T any](t *testing.T, r resp) T {
+	t.Helper()
+	var v T
+	if err := json.Unmarshal(r.body, &v); err != nil {
+		t.Fatalf("decode %s: %v", r.body, err)
+	}
+	return v
+}
+
+func TestTasks_EndToEnd(t *testing.T) {
+	f, victor, pm, eva := taskFixture(t)
+	r := f.do("POST", "/api/v1/boards/house/tasks", req{token: pm, body: types.CreateTask{Title: "Paint the house"}})
+	if r.status != http.StatusCreated {
+		t.Fatalf("create: %d %s", r.status, r.body)
+	}
+	task := decode[types.Task](t, r)
+	if task.Path != "house/paint-the-house" || task.Driver != "pm" || len(task.Sections) != 1 {
+		t.Fatalf("task %+v", task)
+	}
+
+	r = f.do("POST", "/api/v1/boards/house/tasks/paint-the-house/steps", req{token: pm, body: types.CreateStep{Title: "Call"}})
+	if r.status != http.StatusUnprocessableEntity || r.errCode() != "reason_required" {
+		t.Fatalf("agent step without reason: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", "/api/v1/boards/house/tasks/paint-the-house/steps", req{token: victor, body: types.CreateStep{
+		Title: "Call", Owner: "human", Fields: []types.FieldDef{{Key: "notes"}},
+	}})
+	if r.status != http.StatusCreated {
+		t.Fatalf("add step: %d %s", r.status, r.body)
+	}
+	step := decode[types.Step](t, r)
+	if step.Path != "house/paint-the-house/call" || !step.Ready || step.Owner != "human" || len(step.Fields) != 1 {
+		t.Fatalf("step %+v", step)
+	}
+
+	title := "Paint it red"
+	f.do("PATCH", "/api/v1/boards/house/tasks/paint-the-house", req{token: victor, body: types.UpdateTask{Version: 1, Title: &title}})
+	other := "Paint it blue"
+	r = f.do("PATCH", "/api/v1/boards/house/tasks/paint-the-house", req{token: pm, body: types.UpdateTask{Version: 1, Title: &other}})
+	e := decode[types.Error](t, r)
+	if r.status != http.StatusConflict || e.Code != "conflict" || e.Details == nil || e.Details.CurrentVersion != 2 {
+		t.Fatalf("stale edit: %d %s", r.status, r.body)
+	}
+
+	r = f.do("PUT", "/api/v1/boards/house/tasks/paint-the-house/decisions/colour", req{token: victor, body: types.SetDecision{Value: "red"}})
+	if r.status != http.StatusOK || len(decode[types.Task](t, r).Decisions) != 1 {
+		t.Fatalf("decision: %d %s", r.status, r.body)
+	}
+	r = f.do("DELETE", "/api/v1/boards/house/tasks/paint-the-house/decisions/colour?reason=wrong", req{token: pm})
+	if r.status != http.StatusOK || len(decode[types.Task](t, r).Decisions) != 0 {
+		t.Fatalf("unset decision: %d %s", r.status, r.body)
+	}
+
+	r = f.do("POST", "/api/v1/boards/house/tasks/paint-the-house/sections", req{token: victor, body: types.CreateSection{Title: "Later"}})
+	if r.status != http.StatusCreated || decode[types.Section](t, r).Path != "house/paint-the-house/later" {
+		t.Fatalf("add section: %d %s", r.status, r.body)
+	}
+	r = f.do("DELETE", "/api/v1/boards/house/tasks/paint-the-house/sections/steps?move_steps_to=later", req{token: victor})
+	if r.status != http.StatusOK || len(decode[types.Task](t, r).Sections) != 1 {
+		t.Fatalf("delete section: %d %s", r.status, r.body)
+	}
+
+	r = f.do("POST", "/api/v1/boards/house/tasks/paint-the-house/state", req{token: pm, body: types.SetTaskState{State: "on_hold"}})
+	if r.status != http.StatusOK || decode[types.Task](t, r).State != "on_hold" {
+		t.Fatalf("hold: %d %s", r.status, r.body)
+	}
+	r = f.do("GET", "/api/v1/boards/house/tasks/paint-the-house/steps/call", req{token: pm})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Ready || s.Section != "later" {
+		t.Fatalf("step on a held task: %d %s", r.status, r.body)
+	}
+
+	r = f.do("GET", "/api/v1/resolve?ref=paint-the-house/call&kind=step", req{token: pm})
+	if res := decode[types.Resolved](t, r); r.status != http.StatusOK || res.Path != "house/paint-the-house/call" {
+		t.Fatalf("resolve: %d %s", r.status, r.body)
+	}
+
+	// Someone not on the board learns nothing, even that the task exists.
+	for _, p := range []string{"/api/v1/boards/house/tasks/paint-the-house", "/api/v1/boards/house/tasks/paint-the-house/steps/call"} {
+		if r := f.do("GET", p, req{token: eva}); r.status != http.StatusNotFound {
+			t.Errorf("GET %s as a non-member: %d %s", p, r.status, r.body)
+		}
+	}
+	if r := f.do("POST", "/api/v1/boards/house/tasks", req{token: eva, body: types.CreateTask{Title: "x"}}); r.status != http.StatusNotFound {
+		t.Errorf("create as a non-member: %d", r.status)
+	}
+}
+
+func TestStepLifecycle_EndToEnd(t *testing.T) {
+	f, victor, pm, _ := taskFixture(t)
+	base := "/api/v1/boards/house/tasks/paint"
+	r := f.do("POST", "/api/v1/boards/house/tasks", req{token: victor, body: types.CreateTask{Title: "Paint", Driver: "pm"}})
+	if task := decode[types.Task](t, r); !task.Unattended || len(task.Attention) != 1 || task.Attention[0].Member != "pm" ||
+		task.Attention[0].Reason != "unattended" {
+		t.Fatalf("new task: %d %s", r.status, r.body)
+	}
+	f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Call", Fields: []types.FieldDef{{Key: "notes"}}}})
+
+	r = f.do("POST", base+"/steps/call/claim", req{token: pm})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "running" || s.ClaimedBy != "pm" {
+		t.Fatalf("claim: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/claim", req{token: victor})
+	if e := decode[types.Error](t, r); r.status != http.StatusConflict || e.Code != "claimed" || e.Details == nil || e.Details.Claimant != "pm" {
+		t.Fatalf("second claim: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/complete", req{token: pm, body: types.CompleteStep{}})
+	if e := decode[types.Error](t, r); r.status != http.StatusUnprocessableEntity || e.Code != "missing_fields" ||
+		e.Details == nil || len(e.Details.MissingFields) != 1 || e.Details.MissingFields[0] != "notes" {
+		t.Fatalf("complete without fields: %d %s", r.status, r.body)
+	}
+	r = f.do("PUT", base+"/steps/call/fields/notes", req{token: pm, body: types.SetField{Value: "called"}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Version != 2 || *s.Fields[0].Value != "called" {
+		t.Fatalf("set field: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/complete", req{token: pm, body: types.CompleteStep{}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "done" {
+		t.Fatalf("complete: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/reopen", req{token: pm, body: types.ReopenStep{}})
+	if r.status != http.StatusForbidden || r.errCode() != "forbidden_for_agents" {
+		t.Fatalf("agent reopen: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/reopen", req{token: victor, body: types.ReopenStep{}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "open" {
+		t.Fatalf("reopen: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/drop", req{token: victor, body: types.DropStep{}})
+	if r.status != http.StatusUnprocessableEntity || r.errCode() != "reason_required" {
+		t.Fatalf("drop without reason: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/drop", req{token: victor, body: types.DropStep{Reason: "done by email"}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "dropped" || s.DropReason != "done by email" {
+		t.Fatalf("drop: %d %s", r.status, r.body)
+	}
+	r = f.do("PUT", base+"/driver", req{token: pm, body: types.SetDriver{Driver: "victor", Reason: "a human decides"}})
+	if task := decode[types.Task](t, r); r.status != http.StatusOK || task.Driver != "victor" || len(task.Attention) != 2 {
+		t.Fatalf("driver: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/ack", req{token: victor})
+	if task := decode[types.Task](t, r); r.status != http.StatusOK || len(task.Attention) != 0 || !task.Unattended {
+		t.Fatalf("ack: %d %s", r.status, r.body)
+	}
+}
+
+func TestClientVersion(t *testing.T) {
+	f := newFixture(t)
+	get := func(path, client string) resp {
+		t.Helper()
+		r, err := http.NewRequest("GET", f.srv.URL+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Authorization", "Bearer "+f.adminToken)
+		if client != "" {
+			r.Header.Set(types.ClientVersionHeader, client)
+		}
+		res, err := http.DefaultClient.Do(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close() //nolint:errcheck
+		var e types.Error
+		_ = json.NewDecoder(res.Body).Decode(&e)
+		return resp{status: res.StatusCode, body: []byte(e.Code)}
+	}
+	if r := get("/api/v1/me", "0.0.0"); r.status != http.StatusBadRequest || string(r.body) != "client_too_old" {
+		t.Fatalf("old client: %d %s", r.status, r.body)
+	}
+	for _, ok := range []string{"", "dev", version.MinClientVersion, "v" + version.MinClientVersion, "99.0.0"} {
+		if r := get("/api/v1/me", ok); r.status != http.StatusOK {
+			t.Errorf("client %q: %d %s", ok, r.status, r.body)
+		}
+	}
+	// An old client can still read what version the server wants.
+	if r := get("/api/v1/version", "0.0.0"); r.status != http.StatusOK {
+		t.Fatalf("version for an old client: %d", r.status)
+	}
+}
+
+func TestSemver(t *testing.T) {
+	if _, ok := parseSemver(version.MinClientVersion); !ok {
+		t.Fatalf("MinClientVersion %q is not a version", version.MinClientVersion)
+	}
+	for _, c := range []struct {
+		a, b string
+		less bool
+	}{
+		{"0.0.1", "0.0.2", true}, {"v1.2.3", "1.2.3", false}, {"1.9.0", "1.10.0", true},
+		{"2.0.0", "1.99.99", false}, {"1.2.3-rc1", "1.2.3", false},
+	} {
+		a, okA := parseSemver(c.a)
+		b, okB := parseSemver(c.b)
+		if !okA || !okB || a.less(b) != c.less {
+			t.Errorf("%s < %s: got %v, want %v", c.a, c.b, a.less(b), c.less)
+		}
+	}
+	for _, bad := range []string{"dev", "", "1.2", "1.x.3"} {
+		if _, ok := parseSemver(bad); ok {
+			t.Errorf("%q parsed", bad)
+		}
+	}
+}
+
+func TestWaitsAndComments(t *testing.T) {
+	f, victor, pm, eva := taskFixture(t)
+	f.do("POST", "/api/v1/boards/house/tasks", req{token: pm, body: types.CreateTask{Title: "Paint"}})
+	base := "/api/v1/boards/house/tasks/paint"
+	r := f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Call", Wait: &types.WaitStep{Until: "+1d"}}})
+	if r.status != http.StatusCreated || decode[types.Step](t, r).Wait == nil {
+		t.Fatalf("waiting step: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/resume", req{token: pm})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "open" || len(s.PastWaits) != 1 {
+		t.Fatalf("resume: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/ask", req{token: pm, body: types.AskStep{To: []string{"victor"}, Prompt: "Number?"}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Wait == nil || s.Wait.Prompt != "Number?" {
+		t.Fatalf("ask: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/answer", req{token: eva, body: types.AnswerStep{Answer: "x"}})
+	if r.status != http.StatusNotFound {
+		t.Fatalf("answer by a non-member: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/answer", req{token: victor, body: types.AnswerStep{Answer: "555"}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "open" || *s.PastWaits[1].Answer != "555" {
+		t.Fatalf("answer: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/wait", req{token: pm, body: types.WaitStep{WaitingOn: "callback"}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Wait == nil || s.Wait.WaitingOn != "callback" {
+		t.Fatalf("wait: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/comments", req{token: victor, body: types.CreateComment{Body: "@pm call now", Step: "call"}})
+	if c := decode[types.Comment](t, r); r.status != http.StatusCreated || c.Step != "house/paint/call" || len(c.Mentioned) != 1 {
+		t.Fatalf("comment: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/attention", req{token: pm, body: types.AddAttention{Member: "victor"}})
+	if tk := decode[types.Task](t, r); r.status != http.StatusOK || len(tk.Comments) != 1 || len(tk.Attention) != 1 || tk.Attention[0].Member != "victor" {
+		t.Fatalf("attention: %d %s", r.status, r.body)
+	}
+}

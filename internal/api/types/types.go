@@ -1,0 +1,805 @@
+// Package types holds the HTTP API's request and response bodies. The Huma
+// handlers and the CLI's HTTP client both use them, so the two cannot drift;
+// it imports nothing from the rest of Koll, so the CLI stays a thin client.
+package types
+
+import "time"
+
+// Version is GET /api/v1/version.
+type Version struct {
+	ServerVersion    string `json:"server_version" doc:"The server binary's version."`
+	MinClientVersion string `json:"min_client_version" doc:"The oldest koll CLI this server accepts."`
+	SchemaVersion    int    `json:"schema_version" doc:"The database schema version."`
+}
+
+// Error is the body of every error response.
+type Error struct {
+	Code    string        `json:"code" doc:"A stable code: not_found, invalid, conflict, claimed, missing_fields, reason_required, forbidden, forbidden_for_agents, client_too_old, unauthenticated, internal."`
+	Message string        `json:"message" doc:"What went wrong and what to do about it."`
+	Details *ErrorDetails `json:"details,omitempty"`
+}
+
+// ErrorDetails says more about some errors.
+type ErrorDetails struct {
+	MissingFields []string     `json:"missing_fields,omitempty" doc:"Fields that must be filled before the step can be completed."`
+	Claimant      string       `json:"claimant,omitempty" doc:"Who holds the claim."`
+	Errors        []FieldError `json:"errors,omitempty" doc:"Every validation error, so all can be fixed at once."`
+	// CurrentVersion is set on a version conflict.
+	CurrentVersion int `json:"current_version,omitempty" doc:"On a version conflict: the version the task or step is at now."`
+	// Candidates is set when a short reference is ambiguous.
+	Candidates []string `json:"candidates,omitempty" doc:"On an ambiguous reference: every full path it could mean."`
+}
+
+// FieldError is one validation error.
+type FieldError struct {
+	Location string `json:"location,omitempty" doc:"Where the error is, such as body.title, or sections[0].steps[1].after in a plan document."`
+	Message  string `json:"message"`
+}
+
+// Member is a human or an agent.
+type Member struct {
+	Handle      string     `json:"handle" doc:"Unique; used for @mentions, owners and ask targets."`
+	DisplayName string     `json:"display_name"`
+	Kind        string     `json:"kind" enum:"human,agent"`
+	IsAdmin     bool       `json:"is_admin"`
+	TimeZone    string     `json:"time_zone,omitempty" doc:"The member's own IANA time zone; empty means the instance default."`
+	CreatedAt   time.Time  `json:"created_at"`
+	DisabledAt  *time.Time `json:"disabled_at,omitempty" doc:"Set when the member is disabled and can no longer sign in or use a token."`
+}
+
+// MemberRef names a member where the rest of them is not needed.
+type MemberRef struct {
+	Handle      string `json:"handle"`
+	DisplayName string `json:"display_name"`
+	Kind        string `json:"kind" enum:"human,agent"`
+}
+
+// Members is a list of members.
+type Members struct {
+	Members []Member `json:"members"`
+}
+
+// Me is the calling member, GET /me.
+type Me struct {
+	Member            Member  `json:"member"`
+	EffectiveTimeZone string  `json:"effective_time_zone" doc:"The zone times are read in: the member's own, else the instance default."`
+	Boards            []Board `json:"boards" doc:"The boards the member is on."`
+}
+
+// UpdateMe is PATCH /me.
+type UpdateMe struct {
+	TimeZone *string `json:"time_zone,omitempty" doc:"An IANA time zone such as Europe/Stockholm; empty goes back to the instance default."`
+}
+
+// Board is a board. Members is filled where the request asks for a board's
+// detail.
+type Board struct {
+	Slug       string      `json:"slug"`
+	Name       string      `json:"name"`
+	CreatedAt  time.Time   `json:"created_at"`
+	ArchivedAt *time.Time  `json:"archived_at,omitempty"`
+	Members    []MemberRef `json:"members,omitempty"`
+}
+
+// Boards is a list of boards.
+type Boards struct {
+	Boards []Board `json:"boards"`
+}
+
+// CreateMember is POST /admin/members.
+type CreateMember struct {
+	Handle      string `json:"handle" doc:"Lowercase letters, digits and single hyphens, starting with a letter. human and agent are reserved."`
+	DisplayName string `json:"display_name,omitempty" doc:"Defaults to the handle."`
+	Kind        string `json:"kind" enum:"human,agent"`
+	IsAdmin     bool   `json:"is_admin,omitempty" doc:"Only humans can be admins."`
+}
+
+// UpdateMember is PATCH /admin/members/{handle}.
+type UpdateMember struct {
+	IsAdmin  *bool `json:"is_admin,omitempty"`
+	Disabled *bool `json:"disabled,omitempty" doc:"A disabled member's sessions and tokens stop working until they are enabled again."`
+}
+
+// CreateBoard is POST /admin/boards.
+type CreateBoard struct {
+	Name string `json:"name"`
+	Slug string `json:"slug,omitempty" doc:"Generated from the name when left out."`
+}
+
+// UpdateBoard is PATCH /admin/boards/{board}.
+type UpdateBoard struct {
+	Archived bool `json:"archived" doc:"Archive the board, or bring it back."`
+}
+
+// SignInLink is a one-time link a human signs in with.
+type SignInLink struct {
+	ID        int64      `json:"id"`
+	Member    string     `json:"member"`
+	CreatedAt time.Time  `json:"created_at"`
+	ExpiresAt time.Time  `json:"expires_at"`
+	UsedAt    *time.Time `json:"used_at,omitempty"`
+	URL       string     `json:"url,omitempty" doc:"Only when the link is created: it is not stored and cannot be shown again."`
+}
+
+// SignInLinks is a list of sign-in links.
+type SignInLinks struct {
+	Links []SignInLink `json:"links"`
+}
+
+// APIToken is a member's API token, without its secret.
+type APIToken struct {
+	ID         int64      `json:"id"`
+	Member     string     `json:"member"`
+	Label      string     `json:"label,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
+	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+}
+
+// CreatedAPIToken is a new API token with its secret, shown this once.
+type CreatedAPIToken struct {
+	APIToken APIToken `json:"api_token"`
+	Token    string   `json:"token" doc:"The secret, sent as Authorization: Bearer. It is not stored and cannot be shown again."`
+}
+
+// APITokens is a list of API tokens.
+type APITokens struct {
+	Tokens []APIToken `json:"tokens"`
+}
+
+// CreateAPIToken is POST /admin/members/{handle}/tokens.
+type CreateAPIToken struct {
+	Label string `json:"label,omitempty" doc:"What the token is for, such as the machine it runs on."`
+}
+
+// Session is a browser session.
+type Session struct {
+	ID         int64      `json:"id"`
+	Member     string     `json:"member"`
+	CreatedAt  time.Time  `json:"created_at"`
+	LastSeenAt time.Time  `json:"last_seen_at"`
+	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+}
+
+// Sessions is a list of sessions.
+type Sessions struct {
+	Sessions []Session `json:"sessions"`
+}
+
+// Settings are the instance settings.
+type Settings struct {
+	DefaultTimeZone string `json:"default_time_zone" doc:"The IANA time zone for members who have not set their own."`
+}
+
+// UpdateSettings is PATCH /admin/settings.
+type UpdateSettings struct {
+	DefaultTimeZone *string `json:"default_time_zone,omitempty"`
+}
+
+// ClientVersionHeader carries the CLI's version on every request, so the
+// server can refuse a CLI older than the help it serves describes.
+const ClientVersionHeader = "Koll-Client-Version"
+
+// Task is task-level inspect, GET /boards/{board}/tasks/{task}: the Task
+// Brief, the sections and a compact list of steps, without step
+// descriptions.
+type Task struct {
+	Path        string      `json:"path" doc:"board/task: how to refer to the task."`
+	Board       string      `json:"board"`
+	Slug        string      `json:"slug"`
+	Title       string      `json:"title"`
+	Description string      `json:"description"`
+	Summary     string      `json:"summary" doc:"Where things stand right now, in 1-3 sentences."`
+	State       string      `json:"state" enum:"active,on_hold,done,abandoned"`
+	StateReason string      `json:"state_reason,omitempty" doc:"Why the task got its state, such as why it was abandoned."`
+	Driver      string      `json:"driver" doc:"The member who answers for the task as a whole."`
+	Due         *time.Time  `json:"due,omitempty"`
+	Version     int         `json:"version" doc:"Send this back to overwrite the title, description, due or summary."`
+	CreatedBy   string      `json:"created_by"`
+	CreatedAt   time.Time   `json:"created_at"`
+	UpdatedAt   time.Time   `json:"updated_at"`
+	Decisions   []Decision  `json:"decisions" doc:"Lasting facts and choices, by key."`
+	Sections    []Section   `json:"sections" doc:"The plan: sections in order, each with its steps in order."`
+	Unattended  bool        `json:"unattended" doc:"Active, and no step is running, waiting or ready: it is the driver's turn."`
+	Attention   []Attention `json:"attention" doc:"Open Attention items: who is asked to look at the task, and why."`
+	Comments    []Comment   `json:"comments" doc:"The most recent comments (up to 20), oldest first."`
+	Artifacts   []Artifact  `json:"artifacts" doc:"The case file: artifacts on the task and on its steps, oldest first, without a note's text."`
+}
+
+// Comment is a comment on a task, maybe about one of its steps.
+type Comment struct {
+	ID        int64     `json:"id"`
+	Task      string    `json:"task" doc:"The task's path."`
+	Step      string    `json:"step,omitempty" doc:"The path of the step it is about, if any."`
+	Author    string    `json:"author"`
+	Body      string    `json:"body"`
+	CreatedAt time.Time `json:"created_at"`
+	// Set only in the answer to posting it.
+	Mentioned []string `json:"mentioned,omitempty" doc:"Only when posted: the board members it @mentions, now in the task's Attention."`
+	Ignored   []string `json:"ignored,omitempty" doc:"Only when posted: @handles that name no member of the board, so nobody was told."`
+	Steered   []string `json:"steered,omitempty" doc:"Only when posted: who a human's comment on an active task added to Attention (the driver, and agents working its steps)."`
+	Asked     bool     `json:"asked,omitempty" doc:"Only when posted: the step was paused as an ask to the members mentioned."`
+}
+
+// Wait is why a waiting step is paused, now or before.
+type Wait struct {
+	ID         int64      `json:"id"`
+	Flavor     string     `json:"flavor" enum:"ask,wait" doc:"ask: waiting on members to answer; wait: on something outside Koll, or on the clock."`
+	To         []string   `json:"to,omitempty" doc:"Whom an ask is for: members' handles, human or agent."`
+	WaitingOn  string     `json:"waiting_on,omitempty" doc:"What a wait waits on."`
+	Until      *time.Time `json:"until,omitempty" doc:"When a wait ends by itself and the step opens again."`
+	Prompt     string     `json:"prompt,omitempty" doc:"An ask's question; left out of a task's compact step list."`
+	Note       string     `json:"note,omitempty" doc:"A wait's note; left out of a task's compact step list."`
+	Answer     *string    `json:"answer,omitempty" doc:"An ask's answer, verbatim."`
+	CreatedBy  string     `json:"created_by"`
+	CreatedAt  time.Time  `json:"created_at"`
+	ResolvedAt *time.Time `json:"resolved_at,omitempty" doc:"When the wait ended; absent while it is current."`
+	ResolvedBy string     `json:"resolved_by,omitempty" doc:"Who ended it; absent when its until passed."`
+}
+
+// Attention is an open Attention item on a task.
+type Attention struct {
+	ID         int64     `json:"id"`
+	Member     string    `json:"member"`
+	Step       string    `json:"step,omitempty" doc:"The path of the step it is about, if any."`
+	Reason     string    `json:"reason" enum:"mention,steering,unattended,driver,manual"`
+	ReasonText string    `json:"reason_text,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+}
+
+// Decision is one of a task's Decisions.
+type Decision struct {
+	Key       string    `json:"key"`
+	Value     string    `json:"value"`
+	UpdatedBy string    `json:"updated_by"`
+	UpdatedAt time.Time `json:"updated_at"`
+}
+
+// Section is a section of a task's plan, with its steps in order.
+type Section struct {
+	Path  string        `json:"path" doc:"board/task/section."`
+	Slug  string        `json:"slug"`
+	Title string        `json:"title"`
+	Steps []StepSummary `json:"steps"`
+}
+
+// StepSummary is a step as task-level inspect lists it: no description.
+type StepSummary struct {
+	Path      string     `json:"path" doc:"board/task/step: how to refer to the step."`
+	Slug      string     `json:"slug"`
+	Title     string     `json:"title"`
+	Section   string     `json:"section" doc:"The slug of the step's section."`
+	State     string     `json:"state" enum:"open,running,waiting,done,dropped"`
+	Ready     bool       `json:"ready" doc:"Open, on an active task, and every step it comes after is done or dropped."`
+	Owner     string     `json:"owner,omitempty" doc:"A member's handle, human or agent (any of them), or empty for nobody."`
+	Due       *time.Time `json:"due,omitempty"`
+	ClaimedBy string     `json:"claimed_by,omitempty"`
+	ClaimedAt *time.Time `json:"claimed_at,omitempty"`
+	After     []string   `json:"after" doc:"Paths of the steps this one comes after."`
+	Fields    []Field    `json:"fields"`
+	Version   int        `json:"version" doc:"Send this back to change the description."`
+	Wait      *Wait      `json:"wait,omitempty" doc:"While the step is waiting: what on, without the prompt or note."`
+}
+
+// Step is step-level inspect, GET /boards/{board}/tasks/{task}/steps/{step}:
+// the step in full and the outcomes of the steps it comes after.
+type Step struct {
+	Path        string        `json:"path" doc:"board/task/step."`
+	Slug        string        `json:"slug"`
+	Title       string        `json:"title"`
+	Task        string        `json:"task" doc:"The task's path, board/task."`
+	TaskTitle   string        `json:"task_title"`
+	TaskState   string        `json:"task_state" enum:"active,on_hold,done,abandoned"`
+	Section     string        `json:"section"`
+	State       string        `json:"state" enum:"open,running,waiting,done,dropped"`
+	Ready       bool          `json:"ready"`
+	Owner       string        `json:"owner,omitempty"`
+	Due         *time.Time    `json:"due,omitempty"`
+	ClaimedBy   string        `json:"claimed_by,omitempty"`
+	ClaimedAt   *time.Time    `json:"claimed_at,omitempty"`
+	DropReason  string        `json:"drop_reason,omitempty"`
+	Description string        `json:"description"`
+	After       []StepSummary `json:"after" doc:"The steps this one comes after, with their state and fields."`
+	Fields      []Field       `json:"fields"`
+	Wait        *Wait         `json:"wait,omitempty" doc:"While the step is waiting: what on."`
+	PastWaits   []Wait        `json:"past_waits" doc:"The waits the step had before, oldest first, with any answers."`
+	Artifacts   []Artifact    `json:"artifacts" doc:"The artifacts on the step, oldest first, without a note's text."`
+	Version     int           `json:"version" doc:"Send this back to change the description."`
+	CreatedBy   string        `json:"created_by"`
+	CreatedAt   time.Time     `json:"created_at"`
+	UpdatedAt   time.Time     `json:"updated_at"`
+}
+
+// Field is one of a step's fields: a structured output.
+type Field struct {
+	Key      string     `json:"key"`
+	Label    string     `json:"label,omitempty"`
+	Required bool       `json:"required" doc:"The step cannot be completed until it is filled."`
+	Value    *string    `json:"value,omitempty" doc:"Absent until the field is filled."`
+	FilledBy string     `json:"filled_by,omitempty"`
+	FilledAt *time.Time `json:"filled_at,omitempty"`
+}
+
+// FieldDef defines a field on a step.
+type FieldDef struct {
+	Key      string `json:"key" doc:"snake_case, such as call_notes."`
+	Label    string `json:"label,omitempty"`
+	Optional bool   `json:"optional,omitempty" doc:"Fields are required unless optional."`
+}
+
+// CreateTask is POST /boards/{board}/tasks without a plan: the task-level
+// keys of a plan document, which that endpoint takes in full (YAML or
+// JSON; the schema is at /api/v1/schema/plan.json).
+type CreateTask struct {
+	Title       string `json:"title,omitempty" doc:"Required unless sentence is given."`
+	Sentence    string `json:"sentence,omitempty" doc:"Start the task from one sentence with the starter template: it becomes the description, its start the title, and the plan one step for an agent to scope the task."`
+	Slug        string `json:"slug,omitempty" doc:"Generated from the title when left out."`
+	Description string `json:"description,omitempty"`
+	Driver      string `json:"driver,omitempty" doc:"A board member's handle; defaults to you."`
+	Due         string `json:"due,omitempty" doc:"Such as 2027-03-01, 2027-03-01 09:00, +3d or fri 09:00, read in your time zone."`
+	OnHold      bool   `json:"on_hold,omitempty" doc:"Create the task on hold instead of active."`
+}
+
+// UpdateTask is PATCH /boards/{board}/tasks/{task}.
+type UpdateTask struct {
+	Version     int     `json:"version" doc:"The task's version you last read."`
+	Title       *string `json:"title,omitempty"`
+	Description *string `json:"description,omitempty"`
+	Due         *string `json:"due,omitempty" doc:"Empty clears it."`
+}
+
+// SetSummary is PUT /boards/{board}/tasks/{task}/summary.
+type SetSummary struct {
+	Version int    `json:"version" doc:"The task's version you last read."`
+	Summary string `json:"summary"`
+}
+
+// SetTaskState is POST /boards/{board}/tasks/{task}/state.
+type SetTaskState struct {
+	State  string `json:"state" enum:"active,on_hold,done,abandoned"`
+	Reason string `json:"reason,omitempty" doc:"Why, such as why the task is abandoned."`
+}
+
+// SetDecision is PUT /boards/{board}/tasks/{task}/decisions/{key}.
+type SetDecision struct {
+	Value  string `json:"value"`
+	Reason string `json:"reason,omitempty" doc:"Required from agents."`
+}
+
+// CreateSection is POST /boards/{board}/tasks/{task}/sections.
+type CreateSection struct {
+	Title    string `json:"title"`
+	Slug     string `json:"slug,omitempty" doc:"Generated from the title when left out."`
+	Position int    `json:"position,omitempty" doc:"1 is first; left out, the section goes last."`
+	Reason   string `json:"reason,omitempty" doc:"Required from agents."`
+}
+
+// UpdateSection is PATCH /boards/{board}/tasks/{task}/sections/{section}.
+type UpdateSection struct {
+	Title  string `json:"title"`
+	Reason string `json:"reason,omitempty" doc:"Required from agents."`
+}
+
+// MoveSection is POST /boards/{board}/tasks/{task}/sections/{section}/move.
+type MoveSection struct {
+	Position int    `json:"position" doc:"1 is first."`
+	Reason   string `json:"reason,omitempty" doc:"Required from agents."`
+}
+
+// CreateStep is POST /boards/{board}/tasks/{task}/steps.
+type CreateStep struct {
+	Title       string     `json:"title"`
+	Slug        string     `json:"slug,omitempty" doc:"Generated from the title when left out."`
+	Section     string     `json:"section,omitempty" doc:"A section's slug; the first section when left out."`
+	Position    int        `json:"position,omitempty" doc:"1 is first in the section; left out, the step goes last."`
+	After       []string   `json:"after,omitempty" doc:"Slugs of the steps of this task it comes after."`
+	Owner       string     `json:"owner,omitempty" doc:"A board member's handle, human or agent; left out, nobody."`
+	Due         string     `json:"due,omitempty"`
+	Description string     `json:"description,omitempty"`
+	Fields      []FieldDef `json:"fields,omitempty"`
+	Wait        *WaitStep  `json:"wait,omitempty" doc:"Create the step waiting, such as until a date it should not start before."`
+	Reason      string     `json:"reason,omitempty" doc:"Required from agents."`
+}
+
+// UpdateStep is PATCH /boards/{board}/tasks/{task}/steps/{step}. A field
+// left out stays as it is.
+type UpdateStep struct {
+	Version     int         `json:"version,omitempty" doc:"The step's version you last read: required to change the description, checked whenever given."`
+	Title       *string     `json:"title,omitempty"`
+	Description *string     `json:"description,omitempty"`
+	Owner       *string     `json:"owner,omitempty" doc:"Empty unassigns the step."`
+	Due         *string     `json:"due,omitempty" doc:"Empty clears it."`
+	After       *[]string   `json:"after,omitempty" doc:"Replaces the list; empty clears it."`
+	Fields      *[]FieldDef `json:"fields,omitempty" doc:"Replaces the definitions; a field whose key stays keeps its value."`
+	Wait        *WaitStep   `json:"wait,omitempty" doc:"Put an open or running step into waiting, as POST …/wait does."`
+	Reason      string      `json:"reason,omitempty" doc:"Required from agents."`
+}
+
+// MoveStep is POST /boards/{board}/tasks/{task}/steps/{step}/move.
+type MoveStep struct {
+	Section  string `json:"section,omitempty" doc:"The section to move it to; its own when left out."`
+	Position int    `json:"position,omitempty" doc:"1 is first; left out, the step goes last."`
+	Reason   string `json:"reason,omitempty" doc:"Required from agents."`
+}
+
+// CompleteStep is POST /boards/{board}/tasks/{task}/steps/{step}/complete.
+type CompleteStep struct {
+	Fields map[string]string `json:"fields,omitempty" doc:"Field values to fill first, by key. A field already filled keeps its value."`
+}
+
+// SetField is PUT /boards/{board}/tasks/{task}/steps/{step}/fields/{key}.
+type SetField struct {
+	Value   string `json:"value"`
+	Version int    `json:"version,omitempty" doc:"The step's version you last read: required to change a filled field, checked whenever given."`
+}
+
+// DropStep is POST /boards/{board}/tasks/{task}/steps/{step}/drop.
+type DropStep struct {
+	Reason string `json:"reason" doc:"Why the step is no longer needed; required."`
+}
+
+// ReopenStep is POST /boards/{board}/tasks/{task}/steps/{step}/reopen.
+type ReopenStep struct {
+	Reason string `json:"reason,omitempty" doc:"Required from agents reopening a dropped step."`
+}
+
+// AskStep is POST /boards/{board}/tasks/{task}/steps/{step}/ask.
+type AskStep struct {
+	To     []string `json:"to" doc:"Whom to ask: board members' handles, human (any human) or agent (any agent)."`
+	Prompt string   `json:"prompt" doc:"The question or request, from one line to a phone script."`
+}
+
+// AnswerStep is POST /boards/{board}/tasks/{task}/steps/{step}/answer.
+type AnswerStep struct {
+	Answer string `json:"answer" doc:"Free text, kept verbatim."`
+}
+
+// WaitStep is POST /boards/{board}/tasks/{task}/steps/{step}/wait. At least
+// one of waiting_on and until is needed.
+type WaitStep struct {
+	WaitingOn string `json:"waiting_on,omitempty" doc:"What the step waits on, outside Koll, such as 3 painters for quotes."`
+	Until     string `json:"until,omitempty" doc:"When the step opens again by itself, such as +1h, fri 09:00 or 2027-03-01, read in your time zone."`
+	Note      string `json:"note,omitempty"`
+}
+
+// CreateComment is POST /boards/{board}/tasks/{task}/comments.
+type CreateComment struct {
+	Body       string `json:"body" doc:"Markdown. @handle mentions a board member, adding them to the task's Attention."`
+	Step       string `json:"step,omitempty" doc:"The slug of the step it is about."`
+	PauseAsAsk bool   `json:"pause_as_ask,omitempty" doc:"Also pause the step as an ask to the members mentioned, with the comment as the prompt."`
+}
+
+// AddAttention is POST /boards/{board}/tasks/{task}/attention.
+type AddAttention struct {
+	Member string `json:"member" doc:"A board member's handle; yourself, to keep something open for later."`
+	Step   string `json:"step,omitempty" doc:"The slug of the step it is about."`
+	Reason string `json:"reason,omitempty" doc:"What to look at."`
+}
+
+// SetDriver is PUT /boards/{board}/tasks/{task}/driver.
+type SetDriver struct {
+	Driver string `json:"driver" doc:"A board member's handle."`
+	Reason string `json:"reason,omitempty" doc:"Required from agents."`
+}
+
+// Resolved is GET /resolve: a reference turned into its full path.
+type Resolved struct {
+	Kind  string `json:"kind" enum:"task,step,section"`
+	Path  string `json:"path"`
+	Board string `json:"board"`
+	Task  string `json:"task"`
+	Name  string `json:"name,omitempty" doc:"The step's or section's slug."`
+}
+
+// QueueItem is one thing that is your turn: a step you hold, a ready step
+// for you, an ask for you, or an Attention item.
+type QueueItem struct {
+	Kind          string     `json:"kind" enum:"running,ready,ask,attention" doc:"running: you hold the step; ready: a ready step for you; ask: a question for you; attention: you are asked to look at the task."`
+	Path          string     `json:"path" doc:"The step's path, or the task's for an Attention item about the task as a whole."`
+	Task          string     `json:"task" doc:"The task's path."`
+	TaskTitle     string     `json:"task_title"`
+	Title         string     `json:"title" doc:"The step's title, or the task's."`
+	Reason        string     `json:"reason" doc:"Why it is yours, in a few words."`
+	Due           *time.Time `json:"due,omitempty" doc:"The step's due, else the task's."`
+	Overdue       bool       `json:"overdue,omitempty"`
+	Since         time.Time  `json:"since" doc:"When it became yours: claimed, created, asked or added."`
+	Owner         string     `json:"owner,omitempty" doc:"ready: the step's owner (you, human, agent), or empty for nobody."`
+	AskedBy       string     `json:"asked_by,omitempty" doc:"ask: who asked."`
+	Prompt        string     `json:"prompt,omitempty" doc:"ask: the question."`
+	WaitID        int64      `json:"wait_id,omitempty"`
+	AttentionID   int64      `json:"attention_id,omitempty"`
+	AttentionKind string     `json:"attention_reason,omitempty" enum:"mention,steering,unattended,driver,manual"`
+	AttentionText string     `json:"attention_text,omitempty"`
+}
+
+// Queue is GET /me/next (and /me/needs): what is your turn now, across your
+// boards, by due date then age.
+type Queue struct {
+	Items []QueueItem `json:"items"`
+}
+
+// WaitingItem is something in flight outside your hands.
+type WaitingItem struct {
+	Kind      string     `json:"kind" enum:"wait,ask,running" doc:"wait: waiting on something outside Koll or on the clock; ask: a question for someone else; running: someone else holds the step."`
+	Path      string     `json:"path" doc:"The step's path."`
+	Task      string     `json:"task" doc:"The task's path."`
+	TaskTitle string     `json:"task_title"`
+	Title     string     `json:"title"`
+	Due       *time.Time `json:"due,omitempty" doc:"The step's due, else the task's."`
+	Overdue   bool       `json:"overdue,omitempty"`
+	Since     time.Time  `json:"since" doc:"When the wait or the claim began."`
+	WaitID    int64      `json:"wait_id,omitempty"`
+	WaitingOn string     `json:"waiting_on,omitempty"`
+	Until     *time.Time `json:"until,omitempty"`
+	To        []string   `json:"to,omitempty" doc:"ask: whom it is for."`
+	AskedBy   string     `json:"asked_by,omitempty" doc:"Who asked, or who started the wait."`
+	ClaimedBy string     `json:"claimed_by,omitempty"`
+}
+
+// Waiting is GET /me/waiting: waits by until (undated last), then asks for
+// others, then steps others hold.
+type Waiting struct {
+	Items []WaitingItem `json:"items"`
+}
+
+// HistoryEntry is one change, as the activity log and "since you last
+// looked" show it.
+type HistoryEntry struct {
+	ID                int64          `json:"id"`
+	At                time.Time      `json:"at"`
+	Kind              string         `json:"kind" doc:"What kind of change, such as step.completed."`
+	Actor             string         `json:"actor,omitempty" doc:"Who made it; absent when the clock did."`
+	ActorKind         string         `json:"actor_kind,omitempty" enum:"human,agent"`
+	Step              string         `json:"step,omitempty" doc:"The step's path, when it is about one."`
+	Text              string         `json:"text" doc:"What happened, in one line."`
+	Reason            string         `json:"reason,omitempty"`
+	HumanOwnedByAgent bool           `json:"human_owned_by_agent,omitempty" doc:"An agent changed a step a human owns."`
+	Data              map[string]any `json:"data" doc:"Everything the entry records, by kind."`
+}
+
+// TaskEntries is one task's entries in "since you last looked".
+type TaskEntries struct {
+	Task    string         `json:"task" doc:"The task's path."`
+	Title   string         `json:"title"`
+	Entries []HistoryEntry `json:"entries"`
+}
+
+// Since is GET /me/since: what changed on your boards since you last marked
+// it seen, grouped by task, without your own changes.
+type Since struct {
+	Cursor int64         `json:"cursor" doc:"The history id you last marked as seen."`
+	LastID int64         `json:"last_id" doc:"Mark this as seen (POST /me/since/seen) once you have shown the page."`
+	More   bool          `json:"more" doc:"More entries follow last_id: mark this page seen, then read again."`
+	Tasks  []TaskEntries `json:"tasks"`
+}
+
+// MarkSeen is the body of POST /me/since/seen.
+type MarkSeen struct {
+	UpTo int64 `json:"up_to" doc:"The last_id you were shown." minimum:"0"`
+}
+
+// SinceCursor answers POST /me/since/seen.
+type SinceCursor struct {
+	Cursor int64 `json:"cursor"`
+}
+
+// TaskHistory is GET /boards/{board}/tasks/{task}/history: a page of the
+// task's activity log, oldest first.
+type TaskHistory struct {
+	Task    string         `json:"task" doc:"The task's path."`
+	Title   string         `json:"title"`
+	Entries []HistoryEntry `json:"entries"`
+	Before  int64          `json:"before,omitempty" doc:"Pass as before for the next older page; absent when there is none."`
+}
+
+// Turn is whose turn an active task is.
+type Turn struct {
+	Needs      []TurnNeed    `json:"needs" doc:"Who the task needs and how many things of each: ready steps they own, asks for them, their Attention items."`
+	Running    []TurnRunning `json:"running" doc:"Steps someone holds."`
+	Waiting    []TurnWaiting `json:"waiting" doc:"Steps waiting on something outside Koll or on the clock."`
+	Unattended bool          `json:"unattended" doc:"Nothing is running, waiting or ready: it is the driver's turn."`
+	Why        string        `json:"why,omitempty" doc:"Why the task is unattended."`
+}
+
+// TurnNeed is someone a task needs.
+type TurnNeed struct {
+	Who   string `json:"who" doc:"A handle, human, agent, or unassigned (a ready step nobody owns)."`
+	Count int    `json:"count"`
+}
+
+// TurnRunning is a step someone holds.
+type TurnRunning struct {
+	Step   string    `json:"step" doc:"The step's path."`
+	Member string    `json:"member"`
+	Since  time.Time `json:"since"`
+}
+
+// TurnWaiting is a step waiting on something outside Koll or on the clock.
+type TurnWaiting struct {
+	Step      string     `json:"step" doc:"The step's path."`
+	WaitingOn string     `json:"waiting_on,omitempty"`
+	Until     *time.Time `json:"until,omitempty"`
+}
+
+// BoardTask is a task in a board's task list.
+type BoardTask struct {
+	Path      string     `json:"path"`
+	Title     string     `json:"title"`
+	State     string     `json:"state" enum:"active,on_hold,done,abandoned"`
+	Driver    string     `json:"driver"`
+	Due       *time.Time `json:"due,omitempty"`
+	Overdue   bool       `json:"overdue,omitempty"`
+	Summary   string     `json:"summary,omitempty"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	Turn      *Turn      `json:"turn,omitempty" doc:"Active tasks only."`
+}
+
+// BoardTasks is GET /boards/{board}/tasks: active tasks, then on-hold ones
+// (each by due date, then age), then finished ones (most recent first).
+type BoardTasks struct {
+	Board string      `json:"board"`
+	Name  string      `json:"name"`
+	Tasks []BoardTask `json:"tasks"`
+}
+
+// Artifact is a note, link or file in a task's case file, on the task or on
+// one of its steps. Artifacts are referred to by id.
+type Artifact struct {
+	ID        int64      `json:"id"`
+	Task      string     `json:"task" doc:"The task's path."`
+	Step      string     `json:"step,omitempty" doc:"The path of the step it is on, if any."`
+	Kind      string     `json:"kind" enum:"note,link,file"`
+	Title     string     `json:"title"`
+	URL       string     `json:"url,omitempty" doc:"A link's URL."`
+	Note      string     `json:"note,omitempty" doc:"A link's note."`
+	FileName  string     `json:"file_name,omitempty" doc:"A file's name, as uploaded."`
+	MediaType string     `json:"media_type,omitempty" doc:"A file's media type, which it is served with."`
+	Size      int64      `json:"size,omitempty" doc:"A file's size in bytes."`
+	SHA256    string     `json:"sha256,omitempty" doc:"A file's SHA-256, in hex."`
+	Version   int        `json:"version" doc:"A note's current version: send it back to edit the note. 1 for links and files."`
+	Body      *string    `json:"body,omitempty" doc:"A note's markdown text, where one artifact is read; absent in lists."`
+	CreatedBy string     `json:"created_by"`
+	CreatedAt time.Time  `json:"created_at"`
+	UpdatedAt time.Time  `json:"updated_at"`
+	DeletedAt *time.Time `json:"deleted_at,omitempty" doc:"Only in the answer to deleting it."`
+}
+
+// Artifacts is a list of artifacts.
+type Artifacts struct {
+	Artifacts []Artifact `json:"artifacts"`
+}
+
+// NoteVersion is one saved version of a note.
+type NoteVersion struct {
+	Artifact  int64     `json:"artifact" doc:"The note's id."`
+	Version   int       `json:"version"`
+	Current   bool      `json:"current" doc:"Whether this is the note's current version."`
+	Title     string    `json:"title" doc:"The note's current title."`
+	Body      string    `json:"body"`
+	CreatedBy string    `json:"created_by" doc:"Who saved this version."`
+	CreatedAt time.Time `json:"created_at"`
+}
+
+// CreateNote is POST /boards/{board}/tasks/{task}/artifacts/notes.
+type CreateNote struct {
+	Title string `json:"title"`
+	Body  string `json:"body" doc:"Markdown."`
+	Step  string `json:"step,omitempty" doc:"The slug of the step it is on; left out, it is on the task."`
+}
+
+// UpdateNote is PATCH /artifacts/{id}: a new version of a note. A part left
+// out stays as it is.
+type UpdateNote struct {
+	Version int     `json:"version" doc:"The note's version you last read; needed when something changes."`
+	Title   *string `json:"title,omitempty"`
+	Body    *string `json:"body,omitempty" doc:"Markdown: the whole new text."`
+}
+
+// CreateLink is POST /boards/{board}/tasks/{task}/artifacts/links.
+type CreateLink struct {
+	URL   string `json:"url" doc:"An absolute http or https URL."`
+	Title string `json:"title,omitempty" doc:"The URL when left out."`
+	Note  string `json:"note,omitempty"`
+	Step  string `json:"step,omitempty" doc:"The slug of the step it is on; left out, it is on the task."`
+}
+
+// Webhook is a webhook subscription, without its secret.
+type Webhook struct {
+	ID         int64      `json:"id"`
+	URL        string     `json:"url"`
+	Boards     []string   `json:"boards" doc:"The boards it reports on; empty means every board, including boards made later."`
+	EventTypes []string   `json:"event_types" doc:"The event types it receives; empty means every type."`
+	CreatedAt  time.Time  `json:"created_at"`
+	DisabledAt *time.Time `json:"disabled_at,omitempty"`
+}
+
+// Webhooks is a list of webhook subscriptions.
+type Webhooks struct {
+	Webhooks []Webhook `json:"webhooks"`
+}
+
+// CreateWebhook is POST /admin/webhooks.
+type CreateWebhook struct {
+	URL        string   `json:"url" doc:"Where deliveries are POSTed: an absolute http or https URL."`
+	Boards     []string `json:"boards,omitempty" doc:"Board slugs to limit it to; leave out for every board."`
+	EventTypes []string `json:"event_types,omitempty" doc:"Event types to limit it to (step.ready, step.asked, step.answered, attention.added, task.state_changed, step.human_owned_changed); leave out for every type."`
+}
+
+// CreatedWebhook is a new subscription with its secret, which is shown only
+// in this response.
+type CreatedWebhook struct {
+	Webhook
+	Secret string `json:"secret" doc:"Signs every delivery (X-Koll-Signature). Shown only now."`
+}
+
+// UpdateWebhook is PATCH /admin/webhooks/{id}. A field left out stays as it
+// is.
+type UpdateWebhook struct {
+	URL        *string   `json:"url,omitempty"`
+	Boards     *[]string `json:"boards,omitempty" doc:"Board slugs; an empty list means every board."`
+	EventTypes *[]string `json:"event_types,omitempty" doc:"Event types; an empty list means every type."`
+	Disabled   *bool     `json:"disabled,omitempty" doc:"Disabling gives up on its pending deliveries."`
+}
+
+// WebhookFailure is a delivery whose last attempt failed.
+type WebhookFailure struct {
+	DeliveryID    int64      `json:"delivery_id"`
+	Webhook       int64      `json:"webhook"`
+	URL           string     `json:"url"`
+	EventTypes    []string   `json:"event_types" doc:"The types of the events it carries."`
+	Attempts      int        `json:"attempts"`
+	LastError     string     `json:"last_error"`
+	CreatedAt     time.Time  `json:"created_at"`
+	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty" doc:"Set while it is still being retried."`
+	FailedAt      *time.Time `json:"failed_at,omitempty" doc:"Set once it was given up on."`
+}
+
+// WebhookFailures lists recent failed deliveries, newest first.
+type WebhookFailures struct {
+	Failures []WebhookFailure `json:"failures"`
+}
+
+// PushFailure is an ntfy push whose last attempt failed.
+type PushFailure struct {
+	DeliveryID    int64      `json:"delivery_id"`
+	Member        string     `json:"member" doc:"Whose push it is."`
+	EventTypes    []string   `json:"event_types" doc:"The types of the events it carries."`
+	Attempts      int        `json:"attempts"`
+	LastError     string     `json:"last_error"`
+	CreatedAt     time.Time  `json:"created_at"`
+	NextAttemptAt *time.Time `json:"next_attempt_at,omitempty" doc:"Set while it is still being retried."`
+	FailedAt      *time.Time `json:"failed_at,omitempty" doc:"Set once it was given up on."`
+}
+
+// PushFailures lists recent failed pushes, newest first.
+type PushFailures struct {
+	Failures []PushFailure `json:"failures"`
+}
+
+// WebhookTestResult says how a test delivery went.
+type WebhookTestResult struct {
+	Delivered bool   `json:"delivered"`
+	Error     string `json:"error,omitempty" doc:"Why it was not delivered."`
+}
+
+// NtfyTarget is where a human's push notifications go. The access token is
+// never shown.
+type NtfyTarget struct {
+	Member    string     `json:"member"`
+	URL       string     `json:"url" doc:"The ntfy topic URL; empty when none is set, and then no pushes are sent."`
+	HasToken  bool       `json:"has_token" doc:"Whether an access token is set."`
+	CreatedAt *time.Time `json:"created_at,omitempty" doc:"When it was set."`
+}
+
+// SetNtfyTarget is PUT /me/ntfy and PUT /admin/members/{handle}/ntfy. It
+// replaces the target, token included.
+type SetNtfyTarget struct {
+	URL   string `json:"url" doc:"An ntfy topic URL, such as https://ntfy.sh/a-long-random-topic or a self-hosted server's. On ntfy.sh anyone who knows the topic can read it, so make it long and random."`
+	Token string `json:"token,omitempty" doc:"An access token for a protected topic, sent as a bearer token."`
+}
+
+// NtfyTestResult says how a test push went.
+type NtfyTestResult struct {
+	Delivered bool   `json:"delivered"`
+	Error     string `json:"error,omitempty" doc:"Why it was not delivered."`
+}

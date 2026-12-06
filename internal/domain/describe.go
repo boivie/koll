@@ -1,0 +1,166 @@
+package domain
+
+import (
+	"fmt"
+	"strings"
+	"time"
+)
+
+// describe says what a history entry records, in one short line without
+// the actor, the time or the reason, which a reader shows beside it. The
+// same words serve the activity log and "since you last looked", so both
+// read alike. It never fails: an entry of a kind it does not know is shown
+// by its kind.
+func describe(kind string, d map[string]any) string {
+	str := func(k string) string {
+		s, _ := d[k].(string)
+		return s
+	}
+	list := func(k string) string {
+		xs, _ := d[k].([]any)
+		out := make([]string, 0, len(xs))
+		for _, x := range xs {
+			if s, ok := x.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return strings.Join(out, ", ")
+	}
+	owner := func(k string) string {
+		if o := str(k); o != "" {
+			return o
+		}
+		return "nobody"
+	}
+	step := str("step")
+	switch kind {
+	case "task.created":
+		return fmt.Sprintf("created the task (%s, driver %s)", stateWord(str("state")), str("driver"))
+	case "task.edited":
+		return "edited the task: " + list("changed")
+	case "task.summary_set":
+		return "set the summary: " + oneLine(str("summary"))
+	case "task.state_changed":
+		return fmt.Sprintf("changed the task from %s to %s", stateWord(str("from")), stateWord(str("to")))
+	case "task.driver_changed":
+		return fmt.Sprintf("handed the task to %s (was %s)", str("driver"), str("driver_before"))
+	case "decision.set":
+		return fmt.Sprintf("set decision %s: %s", str("key"), oneLine(str("value")))
+	case "decision.unset":
+		return "removed decision " + str("key")
+	case "section.added":
+		return "added section " + str("section")
+	case "section.renamed":
+		return fmt.Sprintf("renamed section %s to %q", str("section"), str("title"))
+	case "section.moved":
+		return fmt.Sprintf("moved section %s to position %v", str("section"), d["position"])
+	case "section.deleted":
+		if to := str("moved_steps_to"); to != "" {
+			return fmt.Sprintf("deleted section %s, moving its steps to %s", str("section"), to)
+		}
+		return "deleted section " + str("section")
+	case "step.added":
+		return fmt.Sprintf("added step %s (owner %s)", step, owner("owner"))
+	case "step.edited":
+		out := fmt.Sprintf("edited step %s: %s", step, list("changed"))
+		if str("owner") != str("owner_before") {
+			out += fmt.Sprintf(" (owner %s, was %s)", owner("owner"), owner("owner_before"))
+		}
+		return out
+	case "step.moved":
+		return fmt.Sprintf("moved step %s to %s, position %v", step, str("section"), d["position"])
+	case "step.ready":
+		return fmt.Sprintf("%s became ready (owner %s)", step, owner("owner"))
+	case "step.claimed":
+		return "claimed " + step
+	case "step.released":
+		return fmt.Sprintf("released %s (claimed by %s)", step, str("claimed_by"))
+	case "step.field_set":
+		return fmt.Sprintf("set field %s of %s: %s", str("key"), step, oneLine(str("value")))
+	case "step.completed":
+		return "completed " + step
+	case "step.completion_failed":
+		return fmt.Sprintf("could not complete %s: missing %s", step, list("missing"))
+	case "step.dropped":
+		return "dropped " + step
+	case "step.reopened":
+		return "reopened " + step
+	case "step.asked":
+		return fmt.Sprintf("asked %s on %s: %s", list("to"), step, oneLine(str("prompt")))
+	case "step.answered":
+		return fmt.Sprintf("answered %s on %s: %s", str("asked_by"), step, oneLine(str("answer")))
+	case "step.wait_started":
+		out := "paused " + step + ": waiting"
+		if on := str("waiting_on"); on != "" {
+			out += " on " + on
+		}
+		if until := str("until"); until != "" {
+			out += " until " + shortTime(until)
+		}
+		return out
+	case "step.resumed":
+		return "ended the wait on " + step
+	case "step.wait_expired":
+		return "the wait on " + step + " ended: its time came"
+	case "comment.added":
+		about := ""
+		if step != "" {
+			about = " on " + step
+		}
+		return fmt.Sprintf("commented%s: %s", about, oneLine(str("body")))
+	case "artifact.added", "artifact.edited", "artifact.deleted":
+		verb := map[string]string{"artifact.added": "added", "artifact.edited": "edited", "artifact.deleted": "deleted"}[kind]
+		out := fmt.Sprintf("%s %s #%v %q", verb, str("artifact_kind"), d["artifact_id"], str("title"))
+		if step != "" {
+			if kind == "artifact.added" {
+				out += " to " + step
+			} else {
+				out += " on " + step
+			}
+		}
+		if kind == "artifact.edited" {
+			out += fmt.Sprintf(" (%s; version %v)", list("changed"), d["version"])
+		}
+		return out
+	case "attention.added":
+		if str("reason_kind") == AttentionUnattended {
+			return fmt.Sprintf("the task is unattended (%s): the driver %s's turn", str("reason_text"), str("member"))
+		}
+		about := ""
+		if step != "" {
+			about = " about " + step
+		}
+		return fmt.Sprintf("asked %s to look%s (%s: %s)", str("member"), about, str("reason_kind"), str("reason_text"))
+	case "attention.cleared":
+		return fmt.Sprintf("cleared %s's Attention item (%s)", str("member"), str("reason_kind"))
+	case "attention.moved":
+		return fmt.Sprintf("moved the %s item from %s to %s", str("reason_kind"), str("member_before"), str("member"))
+	}
+	return kind
+}
+
+// shortTime writes a stored instant the way the CLI writes times: RFC 3339
+// in UTC, to the second.
+func shortTime(s string) string {
+	t, err := time.Parse(time.RFC3339Nano, s)
+	if err != nil {
+		return s
+	}
+	return t.UTC().Format(time.RFC3339)
+}
+
+// stateWord is a task state as words.
+func stateWord(s string) string { return strings.ReplaceAll(s, "_", " ") }
+
+// oneLine cuts text to its first line, at most 80 characters, marking a
+// cut with "…", so a list stays one line per item.
+func oneLine(s string) string {
+	line, _, more := strings.Cut(strings.TrimSpace(s), "\n")
+	if r := []rune(line); len(r) > 80 {
+		line, more = string(r[:79]), true
+	}
+	if more {
+		line += "…"
+	}
+	return line
+}
