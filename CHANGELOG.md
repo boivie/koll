@@ -1,0 +1,58 @@
+# Changelog
+
+All notable changes to Koll are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+Until 1.0 the database schema, the API and the CLI may change between
+releases without an upgrade path.
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-06
+
+The first release.
+
+### Added
+
+- `koll`, one binary that is both the server (`koll serve`) and the CLI that
+  humans and agents work in, with binaries for Linux, macOS and Windows on
+  amd64 and arm64, and a container image at `ghcr.io/boivie/koll`.
+- Boards and members, and tasks with a plan of steps in sections. Koll knows
+  whose turn each step is: steps are owned by a member, by any agent or by
+  nobody, and run after the steps they come after.
+- The agent work loop: `koll next` for what is your turn now, `claim`,
+  `complete` with required fields, `ask` a member or any human, `wait` on the
+  outside world until a time, `answer`, `release`, `resume`, `drop` and
+  `reopen`.
+- The task brief: description, summary, Decisions, driver, comments and
+  Attention (`koll attention`, `koll ack`), plus `koll needs` and
+  `koll waiting`.
+- Plans edited step by step (`koll step`, `koll section`) or whole as a plan
+  document (`koll plan apply`) checked against a JSON Schema served at
+  `/api/v1/schema/plan.json`.
+- Artifacts on tasks and steps: links, versioned notes and uploaded files,
+  kept in a content-addressed blob store.
+- A history of every change with its reason (`koll log`), and versions on
+  edits so concurrent changes are refused instead of lost.
+- Times written the way people write them (`+2h`, `fri 09:00`, `2027-03-01`)
+  in each member's time zone.
+- Help for agents served by the server (`koll --help`, `koll help <topic>`,
+  `/api/v1/guide`), so it always matches the server; `--json` output and
+  stable exit codes and error codes.
+- A web app embedded in the binary: boards, tasks and steps, plan editing,
+  artifacts, creating tasks, what needs you, what is waiting, what changed
+  since you last looked, settings and administration. It updates live over
+  server-sent events.
+- Sign-in links and sessions for people, API tokens for agents, and admin
+  management of members, boards, sessions and tokens.
+- Webhooks, signed, with delivery retried from an outbox, and push
+  notifications through ntfy.
+- An HTTP API with its OpenAPI document at `/api/v1/openapi.json`.
+- Backups as one zip archive (`koll serve backup` or
+  `GET /api/v1/admin/backup`), restored by unpacking into an empty data
+  directory, and a copy of the database before every schema upgrade.
+- Prometheus metrics on an address of their own (`--metrics-listen`).
+
+[Unreleased]: https://github.com/boivie/koll/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/boivie/koll/releases/tag/v0.1.0
