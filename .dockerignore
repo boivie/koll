@@ -5,3 +5,5 @@ data
 dist
 **/node_modules
 web/dist
+docs/dist
+docs/.astro

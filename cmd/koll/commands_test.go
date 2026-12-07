@@ -16,7 +16,7 @@ import (
 	"github.com/boivie/koll/internal/version"
 )
 
-var update = flag.Bool("update", false, "rewrite testdata/commands.txt")
+var update = flag.Bool("update", false, "rewrite the golden files: testdata/commands.txt and the docs' reference pages")
 
 const snapshotPath = "testdata/commands.txt"
 

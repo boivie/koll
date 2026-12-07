@@ -30,9 +30,11 @@ go run ./cmd/koll serve sign-in-link admin --data-dir ./data
 # The CLI, with an API token an admin issued (POST /api/v1/admin/members/{handle}/tokens)
 KOLL_URL=http://127.0.0.1:8080 KOLL_TOKEN=koll_... go run ./cmd/koll whoami
 
-# Golden files: CLI output (internal/cli/testdata) and the command tree
-# (cmd/koll/testdata/commands.txt). Regenerate, then read the diff: CLI output
-# is the agent contract.
+# Golden files: CLI output (internal/cli/testdata), the command tree
+# (cmd/koll/testdata/commands.txt) and the docs' reference pages
+# (docs/src/content/docs/reference/{cli,errors,plan-document}.md and
+# docs/public/plan.schema.json, rendered from the guide and the command tree).
+# Regenerate, then read the diff: CLI output is the agent contract.
 go test ./internal/cli ./cmd/koll -update
 ```
 
@@ -75,13 +77,14 @@ go run ./cmd/koll serve --data-dir ./data --public-url http://localhost:8080 --m
 ```
 
 The binary embeds `web/dist` (`webembed.go`) and serves it for every path
-outside `/api/` and `/auth/`. `web/dist` is the web app's build and is not
-committed: on a fresh clone run `scripts/ci.sh embed` once (it needs Node 22
-or newer) before `go build ./...` or `go test ./...` works.
+outside `/api/`, `/auth/` and `/docs/`, and embeds `docs/dist`
+(`docsembed.go`) and serves it at `/docs/`. Neither is committed: on a fresh
+clone run `scripts/ci.sh embed` once (it needs Node 22 or newer) before
+`go build ./...` or `go test ./...` works.
 
 ```bash
 cd web && npm run build && npm run lint && npm test   # what `scripts/ci.sh web` runs
-# Develop the web app against a local server: Vite proxies /api and /auth
+# Develop the web app against a local server: Vite proxies /api, /auth and /docs
 # to :8080, and the server must think it is reached at Vite's origin.
 go run ./cmd/koll serve --data-dir ./data --listen 127.0.0.1:8080 --public-url http://localhost:5173
 cd web && npm run dev
@@ -94,6 +97,23 @@ The web app (`web/`) is React with TanStack Router (file routes in
 committed) and TanStack Query through `openapi-react-query`. It keeps one
 server-sent events stream open (`GET /api/v1/live`, `internal/live`) and
 refetches what a change touches.
+
+The user documentation (`docs/`) is an Astro Starlight site, for the
+people who run Koll and work beside its agents; the agent guide stays the
+reference for agents. A page is a Markdown file under
+`docs/src/content/docs/`, listed in the sidebar in `docs/astro.config.mjs`.
+`docs/README.md` has the house style.
+
+```bash
+cd docs && npm run dev            # http://localhost:4321/
+scripts/ci.sh docs                # sidebar and link checks, then the embedded build
+```
+
+The binary's copy is `npm run build:embed` (based at `/docs`, every file
+gzipped); a plain `npm run build` in `docs/` leaves `docs/dist` in a state
+the server cannot serve, and `TestDocsIsTheEmbedBuild` fails until the
+embedded build is run again. `.github/workflows/docs.yml` publishes the docs
+to GitHub Pages when they change on `main`.
 
 The OpenAPI document is served at `/api/v1/openapi.json`, and the plan
 document's JSON Schema (`internal/domain/docs/plan.schema.json`) at
@@ -118,6 +138,7 @@ internal/api/       Huma handlers
 internal/cli/       command implementations and output formatting
 internal/guide/     the help text (markdown), served and embedded
 web/                the web app
+docs/               the user documentation site
 ```
 
 `internal/archtest` holds the import rules and fails `go test` when they

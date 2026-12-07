@@ -227,7 +227,7 @@ func runServe(ctx context.Context, cfg serveConfig, log *zap.Logger, clock clock
 	}()
 
 	srv := &http.Server{
-		Handler:           api.New(svc, log, pub, newRootCmd(cli.DefaultEnv()), koll.Web(), broker),
+		Handler:           api.New(svc, log, pub, newRootCmd(cli.DefaultEnv()), koll.Web(), koll.Docs(), broker),
 		ReadHeaderTimeout: 10 * time.Second,
 		ErrorLog:          zap.NewStdLog(log),
 	}

@@ -56,7 +56,7 @@ func newFixture(t *testing.T) *fixture {
 	srv.Start()
 	t.Cleanup(srv.Close)
 	pub, _ := url.Parse(srv.URL)
-	srv.Config.Handler = New(svc, log, pub, nil, nil, NewBroker(svc, log))
+	srv.Config.Handler = New(svc, log, pub, nil, nil, nil, NewBroker(svc, log))
 
 	ctx := context.Background()
 	if err := svc.RecordPublicURL(ctx, srv.URL); err != nil {

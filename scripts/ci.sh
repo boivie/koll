@@ -7,10 +7,13 @@
 #                              needs this once before `go build ./...` works
 #
 # Steps:
-#   embed     install and build the web app into web/dist, without checks
+#   embed     build the web app into web/dist and the docs into docs/dist,
+#             without checks
 #   web       lint, test and build the web app (leaves web/dist)
-#   go-lint   gofmt, go vet and go mod tidy (needs web/dist)
-#   go-test   go test ./... (needs web/dist)
+#   docs      sidebar and link checks, then the docs' embedded build (leaves
+#             docs/dist)
+#   go-lint   gofmt, go vet and go mod tidy (needs web/dist and docs/dist)
+#   go-test   go test ./... (needs web/dist and docs/dist)
 #   archtest  the architecture rules alone (internal/archtest): which package
 #             may import which, no SQL and no wall clock in the domain
 #
@@ -108,11 +111,17 @@ require_embeds() {
     error "web/dist is missing: the Go binary embeds it. Run scripts/ci.sh embed (or the web step) first."
     exit 1
   fi
+  if [[ ! -f docs/dist/index.html.gz ]]; then
+    error "docs/dist is missing: the Go binary embeds it. Run scripts/ci.sh embed (or the docs step) first."
+    exit 1
+  fi
 }
 
 step_embed() {
   quiet "web install" npm_install web
   quiet "web build" in_dir web npm run build
+  quiet "docs install" npm_install docs
+  quiet "docs embedded build" in_dir docs npm run build:embed
 }
 
 step_web() {
@@ -120,6 +129,16 @@ step_web() {
   check "web lint" in_dir web npm run lint
   check "web test" in_dir web npm test
   check "web build" in_dir web npm run build
+}
+
+# The link check reads the plain build (at /, uncompressed); the embedded
+# build then replaces it with what the binary embeds (at /docs, gzipped).
+step_docs() {
+  quiet "docs install" npm_install docs
+  check "docs sidebar check" in_dir docs node scripts/check-sidebar.mjs
+  quiet "docs build" in_dir docs npm run build
+  check "docs link check" in_dir docs node scripts/check-links.mjs
+  quiet "docs embedded build" in_dir docs npm run build:embed
 }
 
 # gofmt over the module's own files; a local data directory or jj/git
@@ -165,12 +184,13 @@ usage() {
 
 steps=("$@")
 if [[ ${#steps[@]} -eq 0 ]]; then
-  steps=(web go-lint go-test archtest)
+  steps=(web docs go-lint go-test archtest)
 fi
 for step in "${steps[@]}"; do
   case "$step" in
   embed) step_embed ;;
   web) step_web ;;
+  docs) step_docs ;;
   go-lint) step_go_lint ;;
   go-test) step_go_test ;;
   archtest) step_archtest ;;

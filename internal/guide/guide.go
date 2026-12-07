@@ -205,7 +205,7 @@ koll <command> --help describes one command in full.
 		return b.String()
 	}
 	for _, c := range Commands(root)[1:] {
-		fmt.Fprintf(&b, "\n  %s\n      %s\n", usage(c), c.Short)
+		fmt.Fprintf(&b, "\n  %s\n      %s\n", Usage(c), c.Short)
 		if flags := flagLines(c); flags != "" {
 			b.WriteString(flags)
 		}
@@ -231,8 +231,8 @@ func Commands(root *cobra.Command) []*cobra.Command {
 	return out
 }
 
-// usage is the command's path with its arguments, as its Use spells them.
-func usage(c *cobra.Command) string {
+// Usage is the command's path with its arguments, as its Use spells them.
+func Usage(c *cobra.Command) string {
 	line := c.CommandPath()
 	if _, args, ok := strings.Cut(c.Use, " "); ok {
 		line += " " + args
@@ -240,8 +240,21 @@ func usage(c *cobra.Command) string {
 	return line
 }
 
-// flagLines lists a command's own flags, one per line, sorted by name.
-func flagLines(c *cobra.Command) string {
+// Flag is one of a command's own flags, as the reference describes it.
+type Flag struct {
+	// Name is how it is written, with its shorthand first: "-f, --file".
+	Name string
+	// Value names what it takes, such as "string" or "list"; empty for a
+	// switch.
+	Value string
+	// Usage is what it does, and Default its default when that is worth
+	// saying (not false, 0 or empty).
+	Usage, Default string
+}
+
+// Flags lists a command's own flags, sorted by name, leaving out --help and
+// --json, which every command takes.
+func Flags(c *cobra.Command) []Flag {
 	var flags []*pflag.Flag
 	c.LocalFlags().VisitAll(func(f *pflag.Flag) {
 		if f.Hidden || f.Name == "help" || f.Name == "json" {
@@ -250,8 +263,8 @@ func flagLines(c *cobra.Command) string {
 		flags = append(flags, f)
 	})
 	sort.Slice(flags, func(i, j int) bool { return flags[i].Name < flags[j].Name })
-	var b strings.Builder
-	for _, f := range flags {
+	out := make([]Flag, len(flags))
+	for i, f := range flags {
 		name := "--" + f.Name
 		if f.Shorthand != "" {
 			name = "-" + f.Shorthand + ", " + name
@@ -263,11 +276,24 @@ func flagLines(c *cobra.Command) string {
 		case "strings":
 			varName = "list" // comma-separated or repeated
 		}
-		if varName != "" {
-			name += " " + varName
-		}
+		out[i] = Flag{Name: name, Value: varName, Usage: text}
 		if f.DefValue != "" && f.DefValue != "false" && f.DefValue != "0" && f.DefValue != "[]" {
-			text += fmt.Sprintf(" (default %s)", f.DefValue)
+			out[i].Default = f.DefValue
+		}
+	}
+	return out
+}
+
+// flagLines lists a command's own flags, one per line.
+func flagLines(c *cobra.Command) string {
+	var b strings.Builder
+	for _, f := range Flags(c) {
+		name, text := f.Name, f.Usage
+		if f.Value != "" {
+			name += " " + f.Value
+		}
+		if f.Default != "" {
+			text += fmt.Sprintf(" (default %s)", f.Default)
 		}
 		fmt.Fprintf(&b, "      %s: %s\n", name, text)
 	}

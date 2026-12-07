@@ -1,4 +1,4 @@
-// Package koll embeds the web app into the koll binary.
+// Package koll embeds the web app and the documentation into the koll binary.
 //
 // web/dist is the web app's build output, which is not committed: build it
 // (scripts/ci.sh embed, or cd web && npm run build) before building the Go

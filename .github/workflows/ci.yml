@@ -3,8 +3,9 @@
 # request; "CI passed" depends on all of them and is the one to require in
 # branch protection, so adding a job does not mean editing the rule.
 #
-# The Go jobs need web/dist (the binary embeds it), so they take the web job's
-# build as an artifact rather than building it again.
+# The Go jobs need web/dist and docs/dist (the binary embeds them), so they
+# take the web and docs jobs' builds as artifacts rather than building them
+# again.
 #
 # Actions are pinned by commit, with the release in a comment.
 name: CI
@@ -51,9 +52,28 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  docs:
+    name: Docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - run: scripts/ci.sh docs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-dist
+          path: docs/dist
+          if-no-files-found: error
+          retention-days: 3
+
   go-lint:
     name: 'Go: format, vet, tidy'
-    needs: [web]
+    needs: [web, docs]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -65,11 +85,15 @@ jobs:
         with:
           name: web-dist
           path: web/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-dist
+          path: docs/dist
       - run: scripts/ci.sh go-lint
 
   go-test:
     name: 'Go: test'
-    needs: [web]
+    needs: [web, docs]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -81,6 +105,10 @@ jobs:
         with:
           name: web-dist
           path: web/dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-dist
+          path: docs/dist
       - run: scripts/ci.sh go-test
 
   archtest:
@@ -97,7 +125,7 @@ jobs:
   ci-passed:
     name: CI passed
     if: always()
-    needs: [web, go-lint, go-test, archtest]
+    needs: [web, docs, go-lint, go-test, archtest]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

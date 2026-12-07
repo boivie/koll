@@ -16,9 +16,22 @@ COPY web/ ./
 RUN npm run build
 
 # ---------------------------------------------------------------------------
+# Docs: the documentation site the binary embeds (docs/dist), based at /docs
+# with every file gzipped.
+# ---------------------------------------------------------------------------
+FROM --platform=$BUILDPLATFORM node:22-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844 AS docs-builder
+WORKDIR /src/docs
+
+COPY docs/package.json docs/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+
+COPY docs/ ./
+RUN npm run build:embed
+
+# ---------------------------------------------------------------------------
 # Build: pure Go (modernc SQLite), so CGO_ENABLED=0 cross-compiles on the
-# build platform for either target, with no emulation. The web app comes
-# from the web stage, never from the build context.
+# build platform for either target, with no emulation. The web app and the
+# docs come from their stages, never from the build context.
 # ---------------------------------------------------------------------------
 FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-builder
 WORKDIR /src
@@ -32,6 +45,7 @@ RUN --mount=type=cache,target=/go/pkg/mod go mod download
 
 COPY . .
 COPY --from=web-builder /src/web/dist ./web/dist
+COPY --from=docs-builder /src/docs/dist ./docs/dist
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build,sharing=locked \
     BUILT_AT="${BUILT_AT:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}" && \

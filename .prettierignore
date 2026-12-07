@@ -1,0 +1,6 @@
+# Written by cmd/koll's reference test (go test ./cmd/koll -update), which
+# fails when they differ from what it renders: formatting them breaks it.
+docs/src/content/docs/reference/cli.md
+docs/src/content/docs/reference/errors.md
+docs/src/content/docs/reference/plan-document.md
+docs/public/plan.schema.json

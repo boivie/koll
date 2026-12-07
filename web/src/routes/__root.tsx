@@ -7,6 +7,7 @@ import {
 import type { QueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import {
+  IconBook,
   IconClockPause,
   IconHistory,
   IconInbox,
@@ -314,6 +315,18 @@ function MemberMenu({ me }: { me: Me }) {
                 Admin
               </MenuLink>
             )}
+            {/* The server serves the docs beside the app, so this is a
+                page load, not a route; a new tab keeps the app where it was. */}
+            <a
+              href="/docs/"
+              target="_blank"
+              rel="noopener"
+              onClick={() => setOpen(false)}
+              className={menuItemCls}
+            >
+              <IconBook size={18} aria-hidden />
+              Documentation
+            </a>
           </div>
           {/* A plain form post: the server ends the session, clears the
               cookie and sends the browser back to /. */}
@@ -336,6 +349,9 @@ function MemberMenu({ me }: { me: Me }) {
   );
 }
 
+const menuItemCls =
+  'flex w-full items-center gap-2 px-4 py-2.5 text-sm text-ink-2 hover:bg-sunken';
+
 function MenuLink({
   to,
   icon: Ico,
@@ -348,11 +364,7 @@ function MenuLink({
   children: string;
 }) {
   return (
-    <Link
-      to={to}
-      onClick={onClick}
-      className="flex w-full items-center gap-2 px-4 py-2.5 text-sm text-ink-2 hover:bg-sunken"
-    >
+    <Link to={to} onClick={onClick} className={menuItemCls}>
       <Ico size={18} aria-hidden />
       {children}
     </Link>

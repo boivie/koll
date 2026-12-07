@@ -1,6 +1,9 @@
 /data/
 /koll
 /dist/
-# The web app's build, which the binary embeds: scripts/ci.sh embed makes it.
+# The web app's and the docs' builds, which the binary embeds: scripts/ci.sh
+# embed makes them.
 /web/dist/
+/docs/dist/
+/docs/.astro/
 node_modules/

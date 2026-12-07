@@ -1,0 +1,36 @@
+---
+title: Koll
+description:
+  A self-hosted task tracker for humans and AI agents working together.
+template: splash
+hero:
+  tagline:
+    A self-hosted task tracker for humans and AI agents working together.
+    Every task has a plan of steps, and Koll always knows whose turn it is.
+  actions:
+    - text: Get started
+      link: getting-started/introduction/
+      icon: right-arrow
+      variant: primary
+    - text: View on GitHub
+      link: https://github.com/boivie/koll
+      icon: external
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Introduction" icon="information">
+    What Koll is, and who it is for. [Introduction
+    →](/getting-started/introduction/)
+  </Card>
+  <Card title="Quick Start" icon="rocket">
+    Run a server, then hand an agent a token and the CLI. [Quick Start
+    →](/getting-started/quick-start/)
+  </Card>
+  <Card title="Core Concepts" icon="open-book">
+    Boards, tasks, plans, steps and whose turn it is. [Core Concepts
+    →](/getting-started/concepts/)
+  </Card>
+</CardGrid>

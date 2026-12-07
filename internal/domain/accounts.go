@@ -50,7 +50,7 @@ var reservedHandles = map[string]bool{KindHuman: true, KindAgent: true}
 var reservedBoardSlugs = map[string]bool{
 	"api": true, "auth": true, "admin": true, "assets": true, "static": true,
 	"me": true, "needs": true, "waiting": true, "since": true, "boards": true,
-	"settings": true, "login": true, "logout": true, "favicon-ico": true,
+	"settings": true, "login": true, "logout": true, "favicon-ico": true, "docs": true,
 	"manifest-json": true, "robots-txt": true, "new": true,
 }
 

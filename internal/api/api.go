@@ -47,14 +47,15 @@ type server struct {
 }
 
 // New builds the HTTP handler: the API under Prefix, its OpenAPI document at
-// Prefix/openapi.json, the guide, the sign-in pages under /auth, the web app
-// for every other path, and one log line and one metric per request.
-// publicURL is the URL browsers reach the server at; commands is the command
-// tree of the binary serving, which the guide's command reference describes;
-// web holds the web app's files, with index.html at its root (nil serves
-// none); broker serves the live-updates stream (nil serves none; see
-// NewBroker).
-func New(svc *domain.Service, log *zap.Logger, publicURL *url.URL, commands *cobra.Command, web fs.FS, broker *live.Broker) http.Handler {
+// Prefix/openapi.json, the guide, the sign-in pages under /auth, the
+// documentation under DocsPath, the web app for every other path, and one log
+// line and one metric per request. publicURL is the URL browsers reach the
+// server at; commands is the command tree of the binary serving, which the
+// guide's command reference describes; web holds the web app's files, with
+// index.html at its root, and docs the documentation site's, gzipped (nil
+// serves none of either); broker serves the live-updates stream (nil serves
+// none; see NewBroker).
+func New(svc *domain.Service, log *zap.Logger, publicURL *url.URL, commands *cobra.Command, web, docs fs.FS, broker *live.Broker) http.Handler {
 	s := &server{svc: svc, log: log, origin: originOf(publicURL), secureCookies: secureCookiesFor(publicURL),
 		webhooks: webhook.NewClient(), pushes: ntfy.NewClient()}
 	mux := http.NewServeMux()
@@ -99,6 +100,9 @@ func New(svc *domain.Service, log *zap.Logger, publicURL *url.URL, commands *cob
 	mux.HandleFunc("POST /auth/sign-out", s.postSignOut)
 	if broker != nil {
 		mux.HandleFunc("GET "+LivePath, s.getLive(broker))
+	}
+	if docs != nil {
+		mux.Handle("GET "+DocsPath+"/", docsSite(docs))
 	}
 	if web != nil {
 		mux.Handle("GET /", webApp(web))

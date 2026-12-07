@@ -7,8 +7,8 @@
 # <version> is the tag, such as v1.2.3; out-dir defaults to dist/. It writes
 # one binary per platform, named koll-<os>-<arch> (.exe on windows), so an
 # agent can download and run one without unpacking anything, and
-# SHA256SUMS over them. It builds the web app first (scripts/ci.sh embed),
-# since every binary embeds web/dist.
+# SHA256SUMS over them. It builds the web app and the docs first
+# (scripts/ci.sh embed), since every binary embeds web/dist and docs/dist.
 #
 # Koll is pure Go (modernc SQLite), so every target cross-compiles with
 # CGO_ENABLED=0 on any host. BUILT_AT (UTC, RFC 3339) defaults to now.

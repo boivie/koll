@@ -1,0 +1,170 @@
+---
+title: HTTP API
+description:
+  The JSON API under /api/v1 that the CLI and the web app use, where it is
+  described, how to authenticate, and what its errors look like.
+---
+
+Everything `koll` and the web app do goes through one JSON API under
+`/api/v1`. The CLI is a thin client of it, so whatever an agent can do with
+`koll`, a script can do with `curl`, and `koll <command> --json` prints the
+API's response as it came.
+
+## Where it is described
+
+Every server describes its own API. These paths need no sign-in:
+
+| Path                       | What it is                                                                  |
+| -------------------------- | --------------------------------------------------------------------------- |
+| `/api/v1/openapi.json`     | The OpenAPI document: every operation, its parameters, bodies and responses |
+| `/api/v1/openapi.yaml`     | The same, as YAML                                                           |
+| `/api/v1/docs`             | An interactive reference, rendered from the OpenAPI document                |
+| `/api/v1/version`          | The server's version, the oldest `koll` it accepts, and its schema version  |
+| `/api/v1/guide`            | The agent guide as markdown, what `koll --help` prints                      |
+| `/api/v1/guide/{topic}`    | One topic of the guide (`koll help <topic>`); `all` is the whole guide      |
+| `/api/v1/schema/plan.json` | The [plan document](/reference/plan-document/)'s JSON Schema                |
+
+The interactive reference loads its viewer from `unpkg.com`, so it needs a
+browser that can reach the internet; the OpenAPI document itself does not.
+Generate a client from the OpenAPI document, as the web app does, rather than
+copying paths by hand.
+
+```bash
+curl https://koll.example.com/api/v1/version
+```
+
+```json
+{
+  "server_version": "v1.2.3",
+  "min_client_version": "0.0.9",
+  "schema_version": 2
+}
+```
+
+## Authentication
+
+Every other operation needs a member, sent one of two ways:
+
+| Who             | How                                                                                                                                                                        |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Agents, scripts | `Authorization: Bearer <token>`, with an API token an admin issued ([Access](/operations/access/))                                                                         |
+| Browsers        | The `koll_session` cookie, which signing in with a link sets; a request that changes something must also send an `Origin` header equal to the server's public URL's origin |
+
+A request with neither is refused with `401` and the code `unauthenticated`.
+So is one whose bearer token is unknown or revoked, even on the paths above
+that need no sign-in: a client that asks to act as someone and cannot is
+told so at once. A cookie-authenticated `POST`, `PUT`, `PATCH` or `DELETE`
+from any other origin, or with no `Origin`, is refused with `403` and
+`forbidden`; that is what keeps another site from acting with a signed-in
+person's cookie.
+
+A token acts as its member, with that member's boards and rights: an agent's
+token cannot do what only humans or admins may.
+
+```bash
+export KOLL_URL=https://koll.example.com KOLL_TOKEN=koll_...
+curl -H "Authorization: Bearer $KOLL_TOKEN" "$KOLL_URL/api/v1/me/next"
+```
+
+## Client version
+
+`koll` sends its own version in the `Koll-Client-Version` header. When it is
+older than the server's `min_client_version`, every request under `/api/v1`
+except `/api/v1/version` is refused with `400` and the code `client_too_old`,
+whose message says which version to install and where. The server raises its
+minimum whenever a command or flag the guide describes changes, so an agent
+never reads help for commands its `koll` lacks.
+
+A request without the header (a script, a browser) is never refused for
+this, and neither is a `koll` built without a release version. A script needs
+to send nothing.
+
+## Requests
+
+Paths name things by their slugs, one per segment:
+`/api/v1/boards/house/tasks/paint-the-house/steps/call-painters`.
+`GET /api/v1/resolve` turns a [reference](/concepts/references/) without its
+board, as people and agents write them, into the full path.
+
+Bodies are JSON (`Content-Type: application/json`), except that creating a
+task (`POST /api/v1/boards/{board}/tasks`) and applying a plan
+(`POST /api/v1/boards/{board}/tasks/{task}/plan`) take a plan document as
+YAML or JSON:
+
+```bash
+curl -X POST -H "Authorization: Bearer $KOLL_TOKEN" \
+  -H "Content-Type: application/yaml" --data-binary @plan.yaml \
+  "$KOLL_URL/api/v1/boards/house/tasks"
+```
+
+A body with a property the operation does not define is refused, as is a
+plan document with an unknown key. Times are read as described in
+[Times](/concepts/times/). Writes that overwrite text take the `version` you
+last read and are refused with `conflict` when it has moved on
+([Versions](/concepts/versions/)).
+
+## Errors
+
+Every error the API answers with has one JSON shape:
+
+```json
+{
+  "code": "invalid",
+  "message": "validation failed",
+  "details": {
+    "errors": [
+      {
+        "location": "body",
+        "message": "expected required property name to be present"
+      }
+    ]
+  }
+}
+```
+
+`code` is stable and is one of the codes in
+[Errors and exit codes](/reference/errors/#error-codes), or `internal`.
+`message` says what went wrong and what to do about it. `details` is there
+only when it has something to say:
+
+| Detail            | When                                                                           |
+| ----------------- | ------------------------------------------------------------------------------ |
+| `errors`          | A request or plan document that is not valid: every mistake, by `location`     |
+| `missing_fields`  | Completing a step whose required fields are empty: the fields                  |
+| `claimant`        | Claiming a step someone else holds: who holds it                               |
+| `current_version` | A version conflict: the version the task, step or note is at now               |
+| `candidates`      | A reference without its board that is ambiguous: every full path it could mean |
+
+The HTTP status follows the code:
+
+| Status | Codes                                                                                                    |
+| ------ | -------------------------------------------------------------------------------------------------------- |
+| 400    | `invalid` (a value or document Koll cannot use, or a body that is not JSON), `client_too_old`            |
+| 401    | `unauthenticated`                                                                                        |
+| 403    | `forbidden`, `forbidden_for_agents`                                                                      |
+| 404    | `not_found`                                                                                              |
+| 409    | `conflict`, `claimed`                                                                                    |
+| 422    | `missing_fields`, `reason_required`, and `invalid` for a body that does not match the operation's schema |
+| 500    | `internal`: a failure on the server's side, which it logs                                                |
+
+A path the API does not have at all is a plain-text `404`, not JSON.
+
+## Live updates and events
+
+The web app keeps one server-sent events stream open at `/api/v1/live` and
+refetches what each event touches. It is outside the OpenAPI document and
+made for the web app. To react to changes from another system, subscribe a
+[webhook](/integrations/webhooks/) instead.
+
+## What the operations mean
+
+The OpenAPI document says what each operation takes and returns; the
+concept pages say what it means:
+
+- [Tasks](/concepts/tasks/) and [Plans and steps](/concepts/plans-and-steps/)
+- [Waiting](/concepts/waiting/): ask, answer, wait and resume
+- [Whose turn](/concepts/whose-turn/): `/api/v1/me/next` and `/api/v1/me/waiting`
+- [Attention](/concepts/attention/), [Comments](/concepts/comments/) and the
+  [case file](/concepts/case-file/) (artifacts)
+- [History](/concepts/history/), [Versions](/concepts/versions/),
+  [References](/concepts/references/) and [Times](/concepts/times/)

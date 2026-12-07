@@ -1,0 +1,23 @@
+{
+  "name": "koll-docs",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "start": "astro dev",
+    "build": "astro build",
+    "build:embed": "DOCS_SITE= DOCS_BASE=/docs astro build && node scripts/gzip-dist.mjs",
+    "preview": "astro preview",
+    "astro": "astro",
+    "check:sidebar": "node scripts/check-sidebar.mjs",
+    "check:links": "node scripts/check-links.mjs"
+  },
+  "dependencies": {
+    "@astrojs/markdown-remark": "^7.3.10",
+    "@astrojs/starlight": "^0.43.2",
+    "astro": "^7.4.14",
+    "sharp": "^0.35.6"
+  }
+}

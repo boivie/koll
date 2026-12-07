@@ -61,7 +61,7 @@ func newHarness(t *testing.T) *harness {
 	srv.Start()
 	t.Cleanup(srv.Close)
 	pub, _ := url.Parse(srv.URL)
-	srv.Config.Handler = api.New(svc, zap.NewNop(), pub, cli.Root(cli.DefaultEnv()), nil, api.NewBroker(svc, zap.NewNop()))
+	srv.Config.Handler = api.New(svc, zap.NewNop(), pub, cli.Root(cli.DefaultEnv()), nil, nil, api.NewBroker(svc, zap.NewNop()))
 
 	h := &harness{t: t, srv: srv, svc: svc, st: st, clock: clock, tokens: map[string]string{}, cfgDir: filepath.Join(dir, "config")}
 	op := domain.OperatorActor()

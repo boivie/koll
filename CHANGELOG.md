@@ -18,6 +18,11 @@ into `backups/` in the data directory.
 - Items in `GET /api/v1/me/waiting` carry the step's `owner`, and a board's
   tasks (`GET /api/v1/boards/{board}/tasks`, `koll board --json`) carry their
   `progress`: done steps and the steps that count, dropped ones left out.
+- Documentation for the people who run Koll and work beside its agents:
+  getting started, concepts, the web app, working with agents, webhooks and
+  push notifications, operations, and a reference generated from the CLI.
+  Every server serves it at `/docs`, linked from the member menu, and it is
+  published at <https://boivie.github.io/koll/>.
 
 ### Changed
 
@@ -27,6 +32,10 @@ into `backups/` in the data directory.
 - `koll --help` now prints a concise overview.
 - Built with Go 1.27.4.
 - Help shows a flag that takes no value as `--json[=true|false]`.
+- `docs` is a reserved board slug, since the server serves the documentation
+  at `/docs`.
+- The README is a short front door; deployment, backups and the rest moved
+  into the documentation.
 
 ## [0.1.0] - 2026-12-06
 
