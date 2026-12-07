@@ -3,92 +3,105 @@ package store
 import (
 	"context"
 	"database/sql"
-	"embed"
+	_ "embed"
 	"errors"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
 	"sort"
-	"strconv"
 	"strings"
 
 	"go.uber.org/zap"
 )
 
-//go:embed migrations/*.sql
-var migrationFiles embed.FS
+// schema is the schema at SchemaVersion, what a new database is created with
+// (createFresh). An existing database reaches the same shape through the
+// migrations instead, and TestMigratedEqualsFresh holds the two to one result.
+//
+//go:embed schema.sql
+var schema string
 
-// migration moves a database from version-1 to version.
-type migration struct {
-	version int
-	name    string
-	sql     string
+// BaselineVersion is the schema version of 0.1.0, the first release, and the
+// oldest database Open migrates. testdata/baseline-v1.sql is that schema, as
+// the release created it; every migration starts from it.
+const BaselineVersion = 1
+
+// Migration moves a database from Version-1 to Version. Exactly one of SQL and
+// Go is set.
+type Migration struct {
+	// Version is the schema version the database is at once this migration
+	// has committed: BaselineVersion+1 for the first, one more for each after.
+	Version int
+	// Name says what the migration does, in a few words; every error from it
+	// names it.
+	Name string
+
+	// SQL is run as one Exec (several statements are fine) inside the
+	// migration's transaction.
+	SQL string
+	// Go runs inside the migration's transaction, for what SQL cannot express.
+	Go func(ctx context.Context, tx *sql.Tx) error
+
+	// DisableForeignKeys turns foreign-key enforcement off on the migration's
+	// connection before its transaction begins and back on after it ends:
+	// PRAGMA foreign_keys is a no-op inside a transaction, so the migration
+	// cannot do it itself. A table rebuild (create the new table, copy, drop
+	// the old one, rename) needs it, or dropping a parent fails on its
+	// children's references. PRAGMA foreign_key_check runs before the
+	// migration commits, and one that leaves an orphan is rolled back.
+	DisableForeignKeys bool
 }
 
-// migrationName is NNNN_what_it_does.sql.
-var migrationName = regexp.MustCompile(`^(\d{4})_([a-z0-9_]+)\.sql$`)
+// migrations is every schema change since BaselineVersion, in order. Open runs
+// the ones a database has not had, each in its own transaction that also
+// stamps PRAGMA user_version. A new database runs none of them: it gets
+// schema.sql, which is already the latest shape, stamped with SchemaVersion.
+//
+// Append only. A migration that has shipped is never edited, reordered or
+// removed: some database somewhere is at the version before it.
+//
+// A migration is self-contained. It will run, years from now, against a
+// database written by a binary whose Go types have all changed since, so it
+// never calls the rest of the package: a Go migration reads and writes rows
+// through its own SQL, and SQL in a migration names tables and columns as
+// they were at its Version, not as schema.sql spells them today.
+var migrations = []Migration{}
 
-func embeddedMigrations() ([]migration, error) {
-	sub, err := fs.Sub(migrationFiles, "migrations")
-	if err != nil {
-		return nil, err
-	}
-	return loadMigrations(sub)
-}
+// SchemaVersion is the version a database is at once every migration has run,
+// and the version a new database is created at.
+func SchemaVersion() int { return latestVersion(migrations) }
 
-// SchemaVersion is the version a database is at once every embedded migration
-// has run.
-func SchemaVersion() int {
-	list, err := embeddedMigrations()
-	if err != nil {
-		// The files are compiled in; a broken name is caught by the tests.
-		panic(err)
-	}
-	return latestVersion(list)
-}
-
-// loadMigrations reads every .sql file in fsys's root. Versions must count up
-// by one from 1, so a missing or doubled number is caught before anything
-// runs rather than leaving a database between two shapes.
-func loadMigrations(fsys fs.FS) ([]migration, error) {
-	entries, err := fs.ReadDir(fsys, ".")
-	if err != nil {
-		return nil, err
-	}
-	var list []migration
-	for _, e := range entries {
-		if e.IsDir() {
-			continue
-		}
-		m := migrationName.FindStringSubmatch(e.Name())
-		if m == nil {
-			return nil, fmt.Errorf("migration %q: want a name like 0001_init.sql", e.Name())
-		}
-		body, err := fs.ReadFile(fsys, e.Name())
-		if err != nil {
-			return nil, err
-		}
-		v, _ := strconv.Atoi(m[1])
-		list = append(list, migration{version: v, name: m[2], sql: string(body)})
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].version < list[j].version })
-	for i, m := range list {
-		if m.version != i+1 {
-			return nil, fmt.Errorf("migration %04d_%s: versions must count up by one from 0001, want %04d", m.version, m.name, i+1)
-		}
-	}
+// latestVersion is the schema version list leads to: its last Version, or
+// BaselineVersion when it is empty.
+func latestVersion(list []Migration) int {
 	if len(list) == 0 {
-		return nil, errors.New("no migrations")
+		return BaselineVersion
 	}
-	return list, nil
+	return list[len(list)-1].Version
 }
 
-func latestVersion(list []migration) int { return list[len(list)-1].version }
+// validateMigrations holds list to the shape the runner relies on: versions
+// counting up by one from BaselineVersion+1, a name on each, exactly one of
+// SQL and Go.
+func validateMigrations(list []Migration) error {
+	for i, m := range list {
+		if want := BaselineVersion + 1 + i; m.Version != want {
+			return fmt.Errorf("migration %d (%q) is at index %d, which is version %d: versions must count up by one from %d",
+				m.Version, m.Name, i, want, BaselineVersion+1)
+		}
+		if strings.TrimSpace(m.Name) == "" {
+			return fmt.Errorf("migration %d has no name", m.Version)
+		}
+		if (m.SQL == "") == (m.Go == nil) {
+			return fmt.Errorf("migration %d (%s) must set exactly one of SQL and Go", m.Version, m.Name)
+		}
+	}
+	return nil
+}
 
 // migrateDB runs migrate on the pool's one connection.
-func migrateDB(ctx context.Context, db *sql.DB, path string, opts Options, list []migration) error {
+func migrateDB(ctx context.Context, db *sql.DB, path string, opts Options, list []Migration) error {
 	conn, err := db.Conn(ctx)
 	if err != nil {
 		return fmt.Errorf("open sqlite at %q: %w", path, err)
@@ -99,15 +112,22 @@ func migrateDB(ctx context.Context, db *sql.DB, path string, opts Options, list 
 
 // migrate brings the database to latestVersion(list), or refuses it:
 //
-//   - at the latest version: nothing to do.
+//   - at the latest version: nothing to do. schema.sql is not run again: a
+//     database at the latest version already has every table.
 //   - newer than the latest: refused, since migrations only go forward and
 //     this binary does not know the newer schema.
-//   - version 0 with no tables: a new database; every migration runs, and
-//     there is nothing worth copying first.
+//   - version 0 with no tables: a new database. schema.sql is created and the
+//     latest version stamped, in one transaction; no migration runs.
 //   - version 0 with tables: not a Koll database; refused.
-//   - older: a copy is taken into the backups directory (keeping the newest
-//     keepCopies), then each pending migration runs in its own transaction.
-func migrate(ctx context.Context, conn *sql.Conn, path string, opts Options, list []migration) error {
+//   - older: the free space is checked (checkDiskSpace), a copy is taken into
+//     the backups directory (keeping the newest keepCopies), then each pending
+//     migration runs in its own transaction. schema.sql is not run: it is the
+//     latest shape, and an index it names on a column an older table lacks
+//     would fail before the migration that adds the column.
+func migrate(ctx context.Context, conn *sql.Conn, path string, opts Options, list []Migration) error {
+	if err := validateMigrations(list); err != nil {
+		return err
+	}
 	latest := latestVersion(list)
 	var current int
 	if err := conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&current); err != nil {
@@ -122,7 +142,8 @@ func migrate(ctx context.Context, conn *sql.Conn, path string, opts Options, lis
 			"start koll serve with this binary first, so it migrates the database", path, current, latest)
 	case current > latest:
 		return fmt.Errorf("the database %s has schema version %d, newer than %d, the newest this binary knows: "+
-			"run the newer koll that wrote it, or put back a copy from %s and run the koll that wrote that",
+			"migrations only go forward, so run the newer koll that wrote it, or put back a copy from %s "+
+			"and run the koll that wrote that",
 			path, current, latest, opts.BackupsDir)
 	case current == 0:
 		var tables int
@@ -134,40 +155,200 @@ func migrate(ctx context.Context, conn *sql.Conn, path string, opts Options, lis
 		if tables > 0 {
 			return fmt.Errorf("the database %s has tables but no schema version: it is not a Koll database", path)
 		}
-	default:
-		copyPath, err := preMigrationCopy(ctx, conn, opts, current)
-		if err != nil {
-			return fmt.Errorf("copy the database before migrating from schema version %d: %w", current, err)
-		}
-		opts.Log.Info("copied the database before migrating",
-			zap.String("copy", copyPath), zap.Int("from", current), zap.Int("to", latest))
+		return createFresh(ctx, conn, latest)
 	}
 
-	for _, m := range list[current:] {
+	if err := checkDiskSpace(ctx, conn, path); err != nil {
+		return fmt.Errorf("migrate %s from schema version %d to %d: %w", path, current, latest, err)
+	}
+	copyPath, err := preMigrationCopy(ctx, conn, opts, current)
+	if err != nil {
+		return fmt.Errorf("copy the database before migrating from schema version %d: %w", current, err)
+	}
+	opts.Log.Info("copied the database before migrating",
+		zap.String("copy", copyPath), zap.Int("from", current), zap.Int("to", latest))
+
+	for _, m := range list[current-BaselineVersion:] {
 		if err := runMigration(ctx, conn, m); err != nil {
-			return fmt.Errorf("migration %04d_%s: %w; the database is still at schema version %d",
-				m.version, m.name, err, m.version-1)
+			return fmt.Errorf("migration %d (%s): %w; the database is still at schema version %d, "+
+				"and the copy taken before migrating is %s", m.Version, m.Name, err, m.Version-1, copyPath)
 		}
-		opts.Log.Info("migrated the database", zap.Int("version", m.version), zap.String("migration", m.name))
+		opts.Log.Info("migrated the database", zap.Int("version", m.Version), zap.String("migration", m.Name))
+	}
+	return nil
+}
+
+// createFresh writes schema.sql into an empty database and stamps version, in
+// one transaction, so a failure leaves no file claiming a schema it never got.
+func createFresh(ctx context.Context, conn *sql.Conn, version int) error {
+	tx, err := conn.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("create the schema: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
+	if _, err := tx.ExecContext(ctx, schema); err != nil {
+		return fmt.Errorf("create the schema: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", version)); err != nil {
+		return fmt.Errorf("record schema version: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("create the schema: %w", err)
 	}
 	return nil
 }
 
 // runMigration runs m and stamps its version in one transaction, so the
-// database is at m.version-1 or m.version and never in between.
-func runMigration(ctx context.Context, conn *sql.Conn, m migration) error {
+// database is at m.Version-1 or m.Version and never in between.
+func runMigration(ctx context.Context, conn *sql.Conn, m Migration) (err error) {
+	if m.DisableForeignKeys {
+		if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+			return fmt.Errorf("turn foreign keys off: %w", err)
+		}
+		defer func() {
+			if onErr := enableForeignKeys(ctx, conn); onErr != nil && err == nil {
+				err = onErr
+			}
+		}()
+	}
+
 	tx, err := conn.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback() //nolint:errcheck // a no-op after Commit
-	if _, err := tx.ExecContext(ctx, m.sql); err != nil {
+	if m.SQL != "" {
+		if _, err := tx.ExecContext(ctx, m.SQL); err != nil {
+			return err
+		}
+	} else if err := m.Go(ctx, tx); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", m.version)); err != nil {
+
+	if m.DisableForeignKeys {
+		orphans, err := foreignKeyCheck(ctx, tx)
+		if err != nil {
+			return err
+		}
+		if len(orphans) > 0 {
+			parts := make([]string, len(orphans))
+			for i, o := range orphans {
+				parts[i] = fmt.Sprintf("%d %s row(s) whose %s is gone", o.count, o.table, o.parent)
+			}
+			return fmt.Errorf("it left orphaned rows: %s", strings.Join(parts, ", "))
+		}
+	}
+
+	if _, err := tx.ExecContext(ctx, fmt.Sprintf("PRAGMA user_version = %d", m.Version)); err != nil {
 		return fmt.Errorf("record schema version: %w", err)
 	}
 	return tx.Commit()
+}
+
+// enableForeignKeys turns enforcement back on and confirms it took: the
+// connection is the write pool's only one, and with foreign keys off every
+// later write would skip its reference checks.
+func enableForeignKeys(ctx context.Context, conn *sql.Conn) error {
+	if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = ON"); err != nil {
+		return fmt.Errorf("turn foreign keys back on: %w", err)
+	}
+	var on int
+	if err := conn.QueryRowContext(ctx, "PRAGMA foreign_keys").Scan(&on); err != nil {
+		return fmt.Errorf("read foreign_keys: %w", err)
+	}
+	if on != 1 {
+		return errors.New("foreign keys did not turn back on")
+	}
+	return nil
+}
+
+// orphan is a table's rows whose reference to parent finds no row.
+type orphan struct {
+	table, parent string
+	count         int
+}
+
+// foreignKeyCheck runs PRAGMA foreign_key_check and counts the broken
+// references by table and parent.
+func foreignKeyCheck(ctx context.Context, q querier) ([]orphan, error) {
+	rows, err := q.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		return nil, fmt.Errorf("foreign_key_check: %w", err)
+	}
+	defer rows.Close() //nolint:errcheck
+
+	type key struct{ table, parent string }
+	seen := map[key]int{}
+	var order []key
+	for rows.Next() {
+		// table, rowid, parent, fkid; rowid is NULL for a WITHOUT ROWID table.
+		var table, parent string
+		var rowid sql.NullInt64
+		var fkid int
+		if err := rows.Scan(&table, &rowid, &parent, &fkid); err != nil {
+			return nil, fmt.Errorf("foreign_key_check: %w", err)
+		}
+		k := key{table, parent}
+		if _, ok := seen[k]; !ok {
+			order = append(order, k)
+		}
+		seen[k]++
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("foreign_key_check: %w", err)
+	}
+	out := make([]orphan, len(order))
+	for i, k := range order {
+		out[i] = orphan{table: k.table, parent: k.parent, count: seen[k]}
+	}
+	return out, nil
+}
+
+// freeDiskSpace answers the bytes available to this process on the file
+// system holding dir, and false where the platform cannot say (diskfree_*.go).
+// A variable so tests can stand in a full disk.
+var freeDiskSpace = diskFree
+
+// checkDiskSpace refuses a migration the disk cannot hold. An upgrade writes
+// the pre-migration copy (the database again) and a table rebuild briefly
+// holds a second copy of its table, so it needs free space for the database
+// twice over. Running out halfway is a failed migration rolled back, but a
+// full disk under a running server is worse than a refused start.
+func checkDiskSpace(ctx context.Context, conn *sql.Conn, path string) error {
+	var pages, pageSize int64
+	if err := conn.QueryRowContext(ctx, "PRAGMA page_count").Scan(&pages); err != nil {
+		return fmt.Errorf("read page_count: %w", err)
+	}
+	if err := conn.QueryRowContext(ctx, "PRAGMA page_size").Scan(&pageSize); err != nil {
+		return fmt.Errorf("read page_size: %w", err)
+	}
+	need := uint64(2 * pages * pageSize) //nolint:gosec // both are positive
+	dir := filepath.Dir(path)
+	free, known, err := freeDiskSpace(dir)
+	if err != nil {
+		return fmt.Errorf("check free disk space in %s: %w", dir, err)
+	}
+	if !known || free >= need {
+		return nil
+	}
+	return fmt.Errorf("not enough free disk space in %s: migrating needs %s (twice the database's %s) and %s is free; "+
+		"free up space and start again, nothing was changed",
+		dir, formatBytes(need), formatBytes(need/2), formatBytes(free))
+}
+
+// formatBytes renders n in the largest binary unit under which it is at least
+// one, to one decimal: 1.5 GiB, 512.0 KiB, 42 B.
+func formatBytes(n uint64) string {
+	const unit = 1024
+	if n < unit {
+		return fmt.Sprintf("%d B", n)
+	}
+	div, exp := uint64(unit), 0
+	for m := n / unit; m >= unit; m /= unit {
+		div *= unit
+		exp++
+	}
+	return fmt.Sprintf("%.1f %ciB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
 // keepCopies is how many pre-migration copies are kept in the backups

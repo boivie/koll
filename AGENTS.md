@@ -147,8 +147,22 @@ Timestamps are stored as text in `store.TimeLayout` (UTC, nine fraction
 digits): write them with `store.T(t)` and scan into `store.Time` or
 `store.NullTime`.
 
-The schema is `internal/store/migrations/0001_init.sql`. Until the first
-release it is edited in place instead of adding migrations; delete any local
-dev database after changing it.
+A new database is created from `internal/store/schema.sql`. An existing one
+is moved forward by the migrations in `internal/store/migrate.go`, which
+`koll serve` runs when it starts, after copying the database into `backups/`.
+A schema change does both: it edits `schema.sql` and appends a migration that
+makes the same change (a column added with `ALTER TABLE ADD COLUMN` goes last
+in its table in `schema.sql`, where SQLite puts it), and
+`TestMigratedEqualsFresh` fails while the two disagree. A migration's test
+seeds rows the way the version before it stored them (`migrateFrom`) and
+checks what it made of them. The 0.1.0 schema
+(`internal/store/testdata/baseline-v1.sql`) and a migration that has been
+released are never edited; one that has not can be, and a dev database that
+already ran it is put back from its copy in `backups/`.
+
+Before tagging a release whose schema version has no fixture in
+`internal/store/testdata/releases`, write it and commit it; the release
+workflow fails without it:
+`go test ./internal/store -run TestWriteReleaseFixture -release-fixture`.
 
 Commit with `jj commit`, never `git commit`.

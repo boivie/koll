@@ -4,13 +4,16 @@ All notable changes to Koll are documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-Until 1.0 the database schema, the API and the CLI may change between
-releases without an upgrade path.
+Until 1.0 the API and the CLI may change between releases. A database from
+0.1.0 on is migrated by `koll serve` when it starts, after a copy is taken
+into `backups/` in the data directory.
 
 ## [Unreleased]
 
 ### Changed
 
+- `koll serve` checks that the disk has room for twice the database before
+  migrating it, and when it does not, refuses to start and changes nothing.
 - `koll --help` now prints a concise overview.
 - Built with Go 1.27.4.
 - Help shows a flag that takes no value as `--json[=true|false]`.

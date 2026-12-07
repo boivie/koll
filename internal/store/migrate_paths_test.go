@@ -1,0 +1,317 @@
+package store
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"encoding/hex"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"testing"
+)
+
+// A database reaches the latest schema by two paths: a new one is created
+// from schema.sql, and every existing one runs the migrations from wherever
+// it was. The tests here hold the two to one result, and give each
+// migration's own test a database at any version to seed and migrate
+// (migrateFrom).
+
+// baselineFile is the schema at BaselineVersion: the one migration 0.1.0
+// shipped, byte for byte. It is where every migrated database starts, so it
+// is never edited, not for a comment and not to follow schema.sql.
+// TestBaselineIsNeverEdited pins it.
+var baselineFile = filepath.Join("testdata", "baseline-v1.sql")
+
+const baselineSHA256 = "9fbfd440871ea571b426e1139a978c89b27b64d771ccce5c2e0e71d73b3a358a"
+
+func TestBaselineIsNeverEdited(t *testing.T) {
+	body, err := os.ReadFile(baselineFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(body)
+	if got := hex.EncodeToString(sum[:]); got != baselineSHA256 {
+		t.Fatalf("%s changed (sha256 %s): the baseline is where every migration starts and is never edited; "+
+			"a schema change is a migration appended in migrate.go, and schema.sql's new shape", baselineFile, got)
+	}
+	if BaselineVersion != 1 {
+		t.Fatalf("BaselineVersion is %d but %s is the schema at 1", BaselineVersion, baselineFile)
+	}
+}
+
+// TestMigratedEqualsFresh: a database created at the baseline and migrated to
+// the latest version has the schema a new database gets: every table, index
+// and trigger, column for column. A schema change edits schema.sql and
+// appends the migration that makes the same change; this test fails when
+// they disagree, naming the object.
+func TestMigratedEqualsFresh(t *testing.T) {
+	assertMigratedEqualsFresh(t, migrations)
+}
+
+func assertMigratedEqualsFresh(t *testing.T, list []Migration) {
+	t.Helper()
+	fresh := freshDB(t, list)
+	migrated := migrateFrom(t, list, BaselineVersion, nil, latestVersion(list))
+	if diff := schemaDiff(schemaOf(t, fresh), schemaOf(t, migrated)); len(diff) > 0 {
+		t.Fatalf("a migrated database differs from a fresh one (fresh → migrated):\n  %s",
+			strings.Join(diff, "\n  "))
+	}
+}
+
+// The comparison is not vacuous: a migration schema.sql does not match shows
+// up, by name.
+func TestMigratedEqualsFresh_SeesADifference(t *testing.T) {
+	list := append(append([]Migration{}, migrations...),
+		Migration{Version: SchemaVersion() + 1, Name: "a table schema.sql lacks", SQL: `CREATE TABLE m1 (id INTEGER PRIMARY KEY) STRICT`},
+		Migration{Version: SchemaVersion() + 2, Name: "a column schema.sql lacks", SQL: `ALTER TABLE boards ADD COLUMN extra TEXT`},
+	)
+	fresh := freshDB(t, list)
+	migrated := migrateFrom(t, list, BaselineVersion, nil, latestVersion(list))
+	diff := strings.Join(schemaDiff(schemaOf(t, fresh), schemaOf(t, migrated)), "\n")
+	for _, want := range []string{"table m1", "table boards"} {
+		if !strings.Contains(diff, want) {
+			t.Errorf("the diff does not name %s:\n%s", want, diff)
+		}
+	}
+}
+
+// Comments, layout and identifier quoting are not schema.
+func TestNormalizeSQL(t *testing.T) {
+	a := "CREATE TABLE x (\n    id   TEXT PRIMARY KEY, -- the id\n    /* note */ v TEXT DEFAULT '--not a comment'\n) STRICT"
+	b := `CREATE TABLE "x"(id TEXT PRIMARY KEY,v TEXT DEFAULT '--not a comment')STRICT`
+	if na, nb := normalizeSQL(a), normalizeSQL(b); na != nb {
+		t.Errorf("normalized differently:\n%s\n%s", na, nb)
+	}
+	if normalizeSQL("CHECK (x IN ('a b'))") == normalizeSQL("CHECK (x IN ('ab'))") {
+		t.Error("whitespace inside a string literal was dropped")
+	}
+}
+
+// TestMigrateFrom_SeedsAtAVersionAndMigrates is the helper's own test, and the
+// shape a migration's test takes: seed rows the way the version before it
+// stored them, migrate, assert the transform.
+func TestMigrateFrom_SeedsAtAVersionAndMigrates(t *testing.T) {
+	list := []Migration{
+		{Version: BaselineVersion + 1, Name: "add notes", SQL: `CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT NOT NULL) STRICT`},
+		{Version: BaselineVersion + 2, Name: "upper-case notes", SQL: `UPDATE notes SET body = upper(body)`},
+	}
+	db := migrateFrom(t, list, BaselineVersion+1, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`INSERT INTO notes VALUES (1, 'hello')`); err != nil {
+			t.Fatal(err)
+		}
+	}, BaselineVersion+2)
+
+	var body string
+	if err := db.QueryRow(`SELECT body FROM notes WHERE id = 1`).Scan(&body); err != nil || body != "HELLO" {
+		t.Errorf("body = %q (%v), want HELLO", body, err)
+	}
+	if v := userVersion(t, db); v != BaselineVersion+2 {
+		t.Errorf("user_version = %d, want %d", v, BaselineVersion+2)
+	}
+}
+
+// migrateFrom answers a database at schema version to that was at version at
+// when seed wrote into it: the baseline file, then list's migrations up to
+// at, then seed (nil for none), then the migrations up to to, each step
+// through the runner Open uses, foreign keys on as in production. A
+// migration's test seeds rows the way the version before it stored them and
+// asserts what the migration made of them.
+func migrateFrom(t *testing.T, list []Migration, at int, seed func(t *testing.T, db *sql.DB), to int) *sql.DB {
+	t.Helper()
+	if latest := latestVersion(list); at < BaselineVersion || at > to || to > latest {
+		t.Fatalf("migrateFrom(%d, %d): versions must run %d ≤ at ≤ to ≤ %d", at, to, BaselineVersion, latest)
+	}
+	d := newTestDB(t)
+	db := rawDB(t, d.path)
+	body, err := os.ReadFile(baselineFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.Exec(string(body)); err != nil {
+		t.Fatalf("create the baseline: %v", err)
+	}
+	if _, err := db.Exec(fmt.Sprintf("PRAGMA user_version = %d", BaselineVersion)); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if err := migrateDB(ctx, db, d.path, d.opts().withDefaults(), list[:at-BaselineVersion]); err != nil {
+		t.Fatalf("migrate to %d: %v", at, err)
+	}
+	if seed != nil {
+		seed(t, db)
+	}
+	if err := migrateDB(ctx, db, d.path, d.opts().withDefaults(), list[:to-BaselineVersion]); err != nil {
+		t.Fatalf("migrate from %d to %d: %v", at, to, err)
+	}
+	return db
+}
+
+// freshDB is a new database created by open with list.
+func freshDB(t *testing.T, list []Migration) *sql.DB {
+	t.Helper()
+	d := newTestDB(t)
+	d.mustOpen(t, list).Close() //nolint:errcheck
+	return rawDB(t, d.path)
+}
+
+// schemaOf is everything about db's schema the two paths must agree on, keyed
+// by object: each object's normalized SQL, and for a table its columns, keys,
+// foreign keys and indexes as SQLite reports them (which catch what SQL text
+// cannot, such as the column order ALTER TABLE ADD COLUMN produces), its
+// strict and without-rowid flags, plus the file's user_version.
+func schemaOf(t *testing.T, db *sql.DB) map[string]string {
+	t.Helper()
+	out := map[string]string{"pragma user_version": fmt.Sprint(userVersion(t, db))}
+
+	rows, err := db.Query(`SELECT type, name, COALESCE(sql, '') FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var tables []string
+	for rows.Next() {
+		var typ, name, text string
+		if err := rows.Scan(&typ, &name, &text); err != nil {
+			t.Fatal(err)
+		}
+		out[typ+" "+name] = normalizeSQL(text)
+		if typ == "table" {
+			tables = append(tables, name)
+		}
+	}
+	rows.Close() //nolint:errcheck
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+
+	for _, table := range tables {
+		out["table "+table+" columns"] = pragmaRows(t, db,
+			`SELECT cid, name, type, "notnull", COALESCE(dflt_value, 'NULL'), pk, hidden FROM pragma_table_xinfo(?) ORDER BY cid`, table)
+		out["table "+table+" foreign keys"] = pragmaRows(t, db,
+			`SELECT id, seq, "table", "from", COALESCE("to", ''), on_update, on_delete, "match" FROM pragma_foreign_key_list(?) ORDER BY id, seq`, table)
+		out["table "+table+" indexes"] = pragmaRows(t, db,
+			`SELECT name, "unique", origin, partial FROM pragma_index_list(?) WHERE name NOT LIKE 'sqlite_autoindex_%' ORDER BY name`, table)
+		out["table "+table+" kind"] = pragmaRows(t, db,
+			`SELECT type, ncol, wr, strict FROM pragma_table_list(?) WHERE schema = 'main'`, table)
+	}
+	return out
+}
+
+func pragmaRows(t *testing.T, db *sql.DB, q, table string) string {
+	t.Helper()
+	rows, err := db.Query(q, table)
+	if err != nil {
+		t.Fatalf("%s: %v", table, err)
+	}
+	defer rows.Close() //nolint:errcheck
+	cols, err := rows.Columns()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var lines []string
+	for rows.Next() {
+		vals := make([]any, len(cols))
+		ptrs := make([]any, len(cols))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		if err := rows.Scan(ptrs...); err != nil {
+			t.Fatal(err)
+		}
+		parts := make([]string, len(vals))
+		for i, v := range vals {
+			if b, ok := v.([]byte); ok {
+				v = string(b)
+			}
+			parts[i] = fmt.Sprint(v)
+		}
+		lines = append(lines, strings.Join(parts, "|"))
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	return strings.Join(lines, "; ")
+}
+
+// schemaDiff lists, sorted, every key whose value differs between want and
+// got, or that only one has.
+func schemaDiff(want, got map[string]string) []string {
+	keys := map[string]bool{}
+	for k := range want {
+		keys[k] = true
+	}
+	for k := range got {
+		keys[k] = true
+	}
+	var diff []string
+	for k := range keys {
+		w, inW := want[k]
+		g, inG := got[k]
+		switch {
+		case !inG:
+			diff = append(diff, fmt.Sprintf("%s: only in the fresh database", k))
+		case !inW:
+			diff = append(diff, fmt.Sprintf("%s: only in the migrated database", k))
+		case w != g:
+			diff = append(diff, fmt.Sprintf("%s:\n      fresh:    %s\n      migrated: %s", k, w, g))
+		}
+	}
+	sort.Strings(diff)
+	return diff
+}
+
+// normalizeSQL drops what is not schema from a CREATE statement: comments,
+// layout, and double quotes around identifiers (a RENAME COLUMN writes the new
+// name quoted). String literals are kept byte for byte.
+func normalizeSQL(s string) string {
+	const punct = "(),;="
+	var b []byte
+	space := false // whitespace (or a comment) since the last byte written
+	emit := func(c byte) {
+		if space && len(b) > 0 && strings.IndexByte(punct, b[len(b)-1]) < 0 && strings.IndexByte(punct, c) < 0 {
+			b = append(b, ' ')
+		}
+		space = false
+		b = append(b, c)
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		switch {
+		case c == '\'':
+			emit(c)
+			for i++; i < len(s); i++ {
+				b = append(b, s[i])
+				if s[i] != '\'' {
+					continue
+				}
+				if i+1 < len(s) && s[i+1] == '\'' {
+					i++
+					b = append(b, '\'')
+					continue
+				}
+				break
+			}
+		case c == '-' && i+1 < len(s) && s[i+1] == '-':
+			for i < len(s) && s[i] != '\n' {
+				i++
+			}
+			space = true
+		case c == '/' && i+1 < len(s) && s[i+1] == '*':
+			end := strings.Index(s[i+2:], "*/")
+			if end < 0 {
+				i = len(s)
+			} else {
+				i += end + 3
+			}
+			space = true
+		case c == '"':
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r':
+			space = true
+		default:
+			emit(c)
+		}
+	}
+	return string(b)
+}

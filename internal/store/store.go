@@ -41,24 +41,25 @@ type Options struct {
 	NoMigrate bool
 }
 
-// Open opens (or creates) the database at path and brings it to the schema
-// version of the newest embedded migration, refusing a database written by a
-// newer binary.
-func Open(ctx context.Context, path string, opts Options) (*Store, error) {
-	list, err := embeddedMigrations()
-	if err != nil {
-		return nil, err
+func (o Options) withDefaults() Options {
+	if o.Clock == nil {
+		o.Clock = clockwork.NewRealClock()
 	}
-	return open(ctx, path, opts, list)
+	if o.Log == nil {
+		o.Log = zap.NewNop()
+	}
+	return o
 }
 
-func open(ctx context.Context, path string, opts Options, list []migration) (*Store, error) {
-	if opts.Clock == nil {
-		opts.Clock = clockwork.NewRealClock()
-	}
-	if opts.Log == nil {
-		opts.Log = zap.NewNop()
-	}
+// Open opens (or creates) the database at path and brings it to
+// SchemaVersion, refusing a database written by a newer binary.
+func Open(ctx context.Context, path string, opts Options) (*Store, error) {
+	return open(ctx, path, opts, migrations)
+}
+
+// open is Open with the migrations to run given, so tests can run their own.
+func open(ctx context.Context, path string, opts Options, list []Migration) (*Store, error) {
+	opts = opts.withDefaults()
 	write, err := openSQL(writeDSN(path), 1)
 	if err != nil {
 		return nil, err

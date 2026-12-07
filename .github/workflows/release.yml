@@ -54,6 +54,9 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: scripts/ci.sh
+      # The schema this release ships has a fixture, so the releases after it
+      # are tested migrating from it.
+      - run: go test ./internal/store -run TestReleaseFixture_ForThisRelease -release
 
   binaries:
     name: Binaries
