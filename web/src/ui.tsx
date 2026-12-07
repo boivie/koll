@@ -3,6 +3,7 @@ import { IconAlertTriangle, IconCheck, IconCopy } from '@tabler/icons-react';
 import { errText } from './api/client';
 import { useTimeZone } from './api/me';
 import { useNow } from './now';
+import { copyText } from './clipboard';
 import { dueText } from './time';
 
 // A page: its title, an optional count beside it, and its content.
@@ -222,19 +223,6 @@ export function ErrorLine({ error }: { error: unknown }) {
       {errText(error)}
     </p>
   );
-}
-
-// copyText puts text on the clipboard. The clipboard API needs a secure
-// page (https or localhost); elsewhere the selected text is copied the old
-// way.
-async function copyText(text: string, input: HTMLInputElement | null) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    input?.select();
-    return document.execCommand('copy');
-  }
 }
 
 // A value to copy, in a read-only box with a Copy button: a sign-in link,

@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useLocation, useNavigate } from '@tanstack/react-router';
 import {
   IconArrowDown,
   IconArrowUp,
   IconChevronDown,
   IconChevronRight,
+  IconLink,
   IconPencil,
   IconPlus,
   IconTrash,
@@ -25,6 +27,7 @@ import {
   startsCollapsed,
   status,
 } from '../../task/logic';
+import { copyText } from '../../clipboard';
 import { dueText } from '../../time';
 import {
   Button,
@@ -44,6 +47,10 @@ import { StateIcon } from '../step/StepState';
 // default section is a plain list. A section whose steps are all finished
 // starts folded, and so do the finished steps of a plain list: what is left
 // to do comes first.
+//
+// A step's permalink is the task page with #step-<slug>: the step is
+// unfolded (its section and the finished list too), scrolled to, focused
+// and outlined.
 //
 // Steps are added at the foot of each list. "Edit plan" turns the rows
 // into controls for reshaping it: moving steps and sections, renaming,
@@ -110,6 +117,25 @@ export function Plan({ task }: { task: Task }) {
   );
 }
 
+// The slug of the step the URL's hash points at, if it does.
+function useTargetStep(): string | undefined {
+  const hash = useLocation({ select: (l) => l.hash });
+  return hash.startsWith('step-') ? hash.slice('step-'.length) : undefined;
+}
+
+// useOpenFor is an open/closed state that opens whenever `target` becomes
+// true, so following a permalink unfolds what holds the step while the
+// person can still fold it again.
+function useOpenFor(target: boolean, initial: boolean) {
+  const [open, setOpen] = useState(initial || target);
+  const [wasTarget, setWasTarget] = useState(target);
+  if (target !== wasTarget) {
+    setWasTarget(target);
+    if (target) setOpen(true);
+  }
+  return [open, setOpen] as const;
+}
+
 function FinishedSteps({
   steps,
   sections,
@@ -117,7 +143,11 @@ function FinishedSteps({
   steps: StepSummary[];
   sections: Section[];
 }) {
-  const [open, setOpen] = useState(false);
+  const target = useTargetStep();
+  const [open, setOpen] = useOpenFor(
+    steps.some((s) => s.slug === target),
+    false
+  );
   return (
     <div className="border-t border-hairline">
       <button
@@ -139,7 +169,11 @@ function FinishedSteps({
 }
 
 function SectionCard({ task, section }: { task: Task; section: Section }) {
-  const [open, setOpen] = useState(() => !startsCollapsed(section));
+  const target = useTargetStep();
+  const [open, setOpen] = useOpenFor(
+    section.steps.some((s) => s.slug === target),
+    !startsCollapsed(section)
+  );
   const p = progress(section.steps);
   return (
     <Card className="overflow-hidden">
@@ -225,18 +259,39 @@ function StepRow({
   const me = useHandle();
   const tz = useTimeZone();
   const now = useNow();
-  const [open, setOpen] = useState(false);
+  const targeted = useTargetStep() === step.slug;
+  const [open, setOpen] = useOpenFor(targeted, false);
   const st = status(step, me, now, tz);
   const done = finished(step.state);
   const overdue = !!step.due && !done && new Date(step.due) < now;
+  const row = useRef<HTMLLIElement>(null);
+  const wasOpen = useRef(false);
+
+  // A step the link opens is brought to the top. One already open (its
+  // link was just copied) moves only if it is out of sight.
+  useEffect(() => {
+    const el = row.current;
+    if (!targeted || !el) return;
+    el.querySelector('button')?.focus({ preventScroll: true });
+    const top = el.getBoundingClientRect().top;
+    if (wasOpen.current && top >= 56 && top <= window.innerHeight - 56) return;
+    return pinToTop(el);
+  }, [targeted]);
+  useEffect(() => {
+    wasOpen.current = open;
+  });
 
   return (
-    <li id={`step-${step.slug}`}>
+    <li
+      ref={row}
+      id={`step-${step.slug}`}
+      className={`scroll-mt-20 ${targeted ? 'relative z-[1] outline-2 -outline-offset-2 outline-primary' : ''}`}
+    >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={`relative flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-sunken/60 ${overdue ? 'before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-err' : ''}`}
+        className={`relative flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-sunken/60 ${targeted ? 'outline-none' : ''} ${overdue ? 'before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-err' : ''}`}
       >
         <span className="mt-0.5 shrink-0">
           <StateIcon step={step} />
@@ -293,6 +348,7 @@ function OpenStep({ path, sections }: { path: string; sections: Section[] }) {
           <StepBody step={q.data} />
           <div className="mt-3 flex items-center gap-4">
             <OpenStepLink path={path} />
+            <CopyStepLink path={path} />
             <button
               type="button"
               onClick={() => setEditing(true)}
@@ -304,6 +360,60 @@ function OpenStep({ path, sections }: { path: string; sections: Section[] }) {
         </>
       )}
     </div>
+  );
+}
+
+// pinToTop scrolls el to the top and keeps it there while the page is
+// still loading around it: the step's details and what is below it arrive
+// after it, and until they do the page may be too short to scroll that far.
+// It lets go after two seconds, or as soon as the person scrolls.
+function pinToTop(el: HTMLElement) {
+  const scroll = () => el.scrollIntoView({ block: 'start' });
+  scroll();
+  const resized = new ResizeObserver(scroll);
+  resized.observe(document.body);
+  const stop = () => {
+    resized.disconnect();
+    clearTimeout(timer);
+    for (const e of ['wheel', 'touchstart', 'keydown'] as const) {
+      removeEventListener(e, stop);
+    }
+  };
+  const timer = setTimeout(stop, 2000);
+  for (const e of ['wheel', 'touchstart', 'keydown'] as const) {
+    addEventListener(e, stop, { passive: true });
+  }
+  return stop;
+}
+
+// Copies the step's permalink and points the address bar at it too.
+function CopyStepLink({ path }: { path: string }) {
+  const { board, task, step } = splitPath(path);
+  const navigate = useNavigate();
+  const [copied, setCopied] = useState(false);
+  const hash = `step-${step!}`;
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        const url = `${window.location.origin}/${board}/${task}#${hash}`;
+        void copyText(url, null).then((ok) => {
+          setCopied(ok);
+          if (ok) setTimeout(() => setCopied(false), 2000);
+        });
+        void navigate({
+          to: '/$board/$task',
+          params: { board, task },
+          hash,
+          replace: true,
+          resetScroll: false,
+          hashScrollIntoView: false,
+        });
+      }}
+      className="inline-flex items-center gap-1 text-sm font-medium text-ink-3 hover:text-ink"
+    >
+      <IconLink size={15} aria-hidden /> {copied ? 'Copied' : 'Copy link'}
+    </button>
   );
 }
 
