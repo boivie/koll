@@ -385,11 +385,11 @@ INSERT INTO decisions (task_id, key, value, updated_by, updated_at) VALUES
   (1, 'paint', 'green', 1, '2027-01-04T09:30:00.000000000Z');
 INSERT INTO sections (id, task_id, slug, title, position) VALUES
   (1, 1, 'prep', 'Preparation', 1);
-INSERT INTO steps (id, task_id, slug, section_id, position, title, description, state, owner_kind, owner_member_id, due, claimed_by, claimed_at, drop_reason, ready, version, created_by, created_at, updated_at) VALUES
+INSERT INTO steps (id, task_id, slug, section_id, position, title, description, state, owner_kind, owner_member_id, due, claimed_by, claimed_at, drop_reason, ready, version, created_by, created_at, updated_at, finished_by, finished_at) VALUES
   (1, 1, 'buy-hinges', 1, 1, 'Buy hinges', 'Brass, two of them.', 'done', 'member', 1, NULL, 1, '2027-01-04T10:00:00.000000000Z', '', 0, 3, 1,
-   '2027-01-04T09:00:00.000000000Z', '2027-01-04T15:00:00.000000000Z'),
+   '2027-01-04T09:00:00.000000000Z', '2027-01-04T15:00:00.000000000Z', 1, '2027-01-04T15:00:00.000000000Z'),
   (2, 1, 'find-a-painter', 1, 2, 'Find a painter', '', 'waiting', 'agent', NULL, '2027-01-20T17:00:00.000000000Z', 2, '2027-01-05T09:00:00.000000000Z', '', 0, 2, 1,
-   '2027-01-04T09:00:00.000000000Z', '2027-01-05T10:00:00.000000000Z');
+   '2027-01-04T09:00:00.000000000Z', '2027-01-05T10:00:00.000000000Z', NULL, NULL);
 INSERT INTO step_after (step_id, after_step_id) VALUES
   (2, 1);
 INSERT INTO step_fields (step_id, key, label, required, position, value, filled_by, filled_at) VALUES

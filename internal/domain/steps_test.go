@@ -186,6 +186,9 @@ func TestComplete_Deterministic(t *testing.T) {
 	if sv.Step.State != StepDone || *sv.Fields[0].Value != "All three called" || sv.Fields[0].FilledBy != "pm" || sv.Fields[1].Value != nil {
 		t.Fatalf("completed %+v", sv)
 	}
+	if sv.FinishedBy != "pm" || sv.Step.FinishedAt == nil {
+		t.Fatalf("completed by %q at %v", sv.FinishedBy, sv.Step.FinishedAt)
+	}
 	done := lastOf(w.history(ref), "step.completed")
 	if done.data["human_owned_by_agent"] != true || done.data["fields"].(map[string]any)["call_notes"] != "All three called" {
 		t.Fatalf("history %+v", done)
@@ -277,6 +280,10 @@ func TestDropAndReopenDropped(t *testing.T) {
 	if sv.Step.State != StepDropped || sv.Step.DropReason != "they emailed instead" || sv.ClaimedBy != "" {
 		t.Fatalf("dropped %+v", sv)
 	}
+	// Who dropped it is kept, for the plan to show.
+	if sv.FinishedBy != "pm" || sv.Step.FinishedAt == nil {
+		t.Fatalf("dropped by %q at %v", sv.FinishedBy, sv.Step.FinishedAt)
+	}
 	h := lastOf(w.history(ref), "step.dropped")
 	if h.reason != "they emailed instead" || h.data["human_owned_by_agent"] != true || h.data["state_before"] != StepRunning {
 		t.Fatalf("history %+v", h)
@@ -293,7 +300,8 @@ func TestDropAndReopenDropped(t *testing.T) {
 	// Anyone may bring a dropped step back; agents say why.
 	wantCode(t, w.s.ReopenStep(w.ctx, w.pm, step, ""), CodeReasonRequired)
 	w.must(w.s.ReopenStep(w.ctx, w.pm, step, "they did not email after all"))
-	if sv := w.stepView(step); sv.Step.State != StepOpen || sv.Step.DropReason != "" {
+	if sv := w.stepView(step); sv.Step.State != StepOpen || sv.Step.DropReason != "" ||
+		sv.FinishedBy != "" || sv.Step.FinishedAt != nil {
 		t.Fatalf("reopened %+v", sv)
 	}
 	if w.stepView(next).Step.Ready {

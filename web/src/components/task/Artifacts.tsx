@@ -1,13 +1,6 @@
-import {
-  useId,
-  useRef,
-  useState,
-  type ChangeEvent,
-  type ReactNode,
-} from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
   IconAlertTriangle,
-  IconCamera,
   IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
@@ -20,6 +13,7 @@ import {
   IconPaperclip,
   IconPencil,
   IconPhoto,
+  IconPlus,
   IconTrash,
 } from '@tabler/icons-react';
 import { $api, errCode } from '../../api/client';
@@ -28,116 +22,116 @@ import { useAfterWrite, type Artifact } from '../../api/task';
 import { useNow } from '../../now';
 import { fileView } from '../../task/logic';
 import { ago, moment } from '../../time';
-import { Button, Card, ErrorLine, ErrorNote, inputCls } from '../../ui';
+import {
+  Button,
+  Card,
+  ErrorLine,
+  ErrorNote,
+  Heading,
+  inputCls,
+  Menu,
+} from '../../ui';
 import { Markdown } from '../Markdown';
+import { useAddToCaseFile } from './hooks';
 
-// The case file of a task, or of one of its steps: notes, links and
-// files, each opening in place, and the controls to add more. A photo can
-// be taken straight from a phone's camera.
+// The case file of a task, or of a step on its own page: notes, links and
+// files, each opening in place. Adding is an "Add" menu on the heading;
+// a photo can be taken straight from a phone's camera.
 export function CaseFile({
+  title,
   board,
   task,
   step,
   artifacts,
   stepTitle,
 }: {
+  title: string;
   board: string;
   task: string;
   step?: string; // the step's slug, when this is a step's case file
   artifacts: Artifact[];
   stepTitle?: (path: string) => string | undefined;
 }) {
-  const [uploads, setUploads] = useState<Upload[]>([]);
-  const afterWrite = useAfterWrite(board, task);
-
-  const send = async (files: File[]) => {
-    for (const file of files) {
-      const id = `${Date.now()}-${Math.random()}`;
-      setUploads((u) => [...u, { id, name: file.name, progress: 0 }]);
-      try {
-        await uploadFile({ board, task, step, file }, (p) =>
-          setUploads((u) =>
-            u.map((x) => (x.id === id ? { ...x, progress: p } : x))
-          )
-        );
-        await afterWrite('artifact.added');
-        setUploads((u) => u.filter((x) => x.id !== id));
-      } catch (err) {
-        setUploads((u) =>
-          u.map((x) => (x.id === id ? { ...x, error: err } : x))
-        );
-      }
-    }
-  };
-
+  const add = useAddToCaseFile({ board, task, step });
+  const empty = artifacts.length === 0 && !add.pending;
   return (
-    <Card>
-      {(artifacts.length > 0 || uploads.length > 0) && (
-        <ul className="divide-y divide-hairline border-b border-hairline">
-          {artifacts.map((a) => (
-            <ArtifactRow
-              key={a.id}
-              a={a}
-              board={board}
-              task={task}
-              stepTitle={stepTitle?.(a.step ?? '')}
-            />
-          ))}
-          {uploads.map((u) => (
-            <UploadRow
-              key={u.id}
-              u={u}
-              onDismiss={() =>
-                setUploads((x) => x.filter((y) => y.id !== u.id))
-              }
-            />
-          ))}
-        </ul>
+    <section>
+      <Heading
+        right={
+          <Menu
+            label={`Add to ${title.toLowerCase()}`}
+            items={add.items}
+            className={headingMenuCls}
+          >
+            <IconPlus size={15} aria-hidden /> Add
+          </Menu>
+        }
+      >
+        {title}
+      </Heading>
+      {add.inputs}
+      {empty ? (
+        <p className="px-1 text-sm text-ink-3">Nothing here yet.</p>
+      ) : (
+        <Card className="divide-y divide-hairline overflow-hidden">
+          <ArtifactList
+            board={board}
+            task={task}
+            artifacts={artifacts}
+            stepTitle={stepTitle}
+          />
+          {add.pending}
+        </Card>
       )}
-      <AddBar board={board} task={task} step={step} onFiles={send} />
-    </Card>
+    </section>
   );
 }
 
-type Upload = { id: string; name: string; progress: number; error?: unknown };
+// The face of a Menu that sits on a heading, drawn like HeadingAction.
+const headingMenuCls =
+  '-my-1.5 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium tracking-normal text-primary normal-case hover:bg-primary-soft';
 
-// uploadFile sends one file as the server reads it: title and step first,
-// then the file, which it stores as it streams in. XMLHttpRequest rather
-// than fetch, for the progress a phone photo on a slow line needs.
-function uploadFile(
-  {
-    board,
-    task,
-    step,
-    file,
-  }: { board: string; task: string; step?: string; file: File },
-  onProgress: (fraction: number) => void
-): Promise<Artifact> {
-  const form = new FormData();
-  form.append('title', file.name);
-  if (step) form.append('step', step);
-  form.append('file', file);
-  return new Promise((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open(
-      'POST',
-      `/api/v1/boards/${encodeURIComponent(board)}/tasks/${encodeURIComponent(task)}/artifacts/files`
-    );
-    xhr.responseType = 'json';
-    xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) onProgress(e.loaded / e.total);
-    };
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) resolve(xhr.response);
-      else reject(xhr.response ?? { message: `Upload failed (${xhr.status})` });
-    };
-    xhr.onerror = () =>
-      reject({ message: 'The upload did not reach the server. Try again.' });
-    xhr.send(form);
-  });
+export function ArtifactList({
+  board,
+  task,
+  artifacts,
+  stepTitle,
+}: {
+  board: string;
+  task: string;
+  artifacts: Artifact[];
+  stepTitle?: (path: string) => string | undefined;
+}) {
+  if (artifacts.length === 0) return null;
+  return (
+    <ul className="divide-y divide-hairline">
+      {artifacts.map((a) => (
+        <ArtifactRow
+          key={a.id}
+          a={a}
+          board={board}
+          task={task}
+          stepTitle={stepTitle?.(a.step ?? '')}
+        />
+      ))}
+    </ul>
+  );
 }
 
-function UploadRow({ u, onDismiss }: { u: Upload; onDismiss: () => void }) {
+export type Upload = {
+  id: string;
+  name: string;
+  progress: number;
+  error?: unknown;
+};
+
+export function UploadRow({
+  u,
+  onDismiss,
+}: {
+  u: Upload;
+  onDismiss: () => void;
+}) {
   return (
     <li className="px-4 py-3">
       <div className="flex items-center gap-3">
@@ -172,103 +166,7 @@ function UploadRow({ u, onDismiss }: { u: Upload; onDismiss: () => void }) {
   );
 }
 
-type Adding = 'note' | 'link' | undefined;
-
-// The ways to add to the case file. Photo opens the camera on a phone
-// (capture), File any file from the device; both upload at once.
-function AddBar({
-  board,
-  task,
-  step,
-  onFiles,
-}: {
-  board: string;
-  task: string;
-  step?: string;
-  onFiles: (files: File[]) => void;
-}) {
-  const [adding, setAdding] = useState<Adding>();
-  const photo = useRef<HTMLInputElement>(null);
-  const file = useRef<HTMLInputElement>(null);
-  const picked = (e: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(e.target.files ?? []);
-    e.target.value = '';
-    if (files.length) onFiles(files);
-  };
-  const chip =
-    'inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-ink-2 bg-sunken active:bg-hairline';
-  return (
-    <div className="p-3">
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className={chip}
-          onClick={() => photo.current?.click()}
-        >
-          <IconCamera size={17} aria-hidden /> Photo
-        </button>
-        <button
-          type="button"
-          className={chip}
-          onClick={() => file.current?.click()}
-        >
-          <IconPaperclip size={17} aria-hidden /> File
-        </button>
-        <button
-          type="button"
-          aria-expanded={adding === 'note'}
-          className={`${chip} ${adding === 'note' ? 'ring-2 ring-primary/30' : ''}`}
-          onClick={() => setAdding(adding === 'note' ? undefined : 'note')}
-        >
-          <IconFileText size={17} aria-hidden /> Note
-        </button>
-        <button
-          type="button"
-          aria-expanded={adding === 'link'}
-          className={`${chip} ${adding === 'link' ? 'ring-2 ring-primary/30' : ''}`}
-          onClick={() => setAdding(adding === 'link' ? undefined : 'link')}
-        >
-          <IconLink size={17} aria-hidden /> Link
-        </button>
-      </div>
-      <input
-        ref={photo}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        aria-label="Take a photo"
-        onChange={picked}
-      />
-      <input
-        ref={file}
-        type="file"
-        multiple
-        className="hidden"
-        aria-label="Choose files"
-        onChange={picked}
-      />
-      {adding === 'note' && (
-        <NewNote
-          board={board}
-          task={task}
-          step={step}
-          onDone={() => setAdding(undefined)}
-        />
-      )}
-      {adding === 'link' && (
-        <NewLink
-          board={board}
-          task={task}
-          step={step}
-          onDone={() => setAdding(undefined)}
-        />
-      )}
-    </div>
-  );
-}
-
-function NewNote({
+export function NewNote({
   board,
   task,
   step,
@@ -290,7 +188,7 @@ function NewNote({
   );
   return (
     <form
-      className="mt-3 space-y-2.5"
+      className="space-y-2.5 p-3"
       onSubmit={(e) => {
         e.preventDefault();
         add.mutate({
@@ -326,7 +224,7 @@ function NewNote({
   );
 }
 
-function NewLink({
+export function NewLink({
   board,
   task,
   step,
@@ -348,7 +246,7 @@ function NewLink({
   );
   return (
     <form
-      className="mt-3 space-y-2.5"
+      className="space-y-2.5 p-3"
       onSubmit={(e) => {
         e.preventDefault();
         add.mutate({

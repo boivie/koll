@@ -53,6 +53,14 @@ export function useBoardMembers(board: string): MemberRef[] {
   return q.data?.members ?? [];
 }
 
+// useMember finds a board's member by handle: their name and whether they
+// are a human or an agent. Undefined for a handle no longer on the board.
+export function useMember(board: string) {
+  const members = useBoardMembers(board);
+  return (handle: string | undefined) =>
+    members.find((m) => m.handle === handle);
+}
+
 // useAfterWrite marks stale what a write on the task changes, as a live
 // message about it would: the task and its steps, the board, and the
 // member's own views. The stream does this too, but the person who acted

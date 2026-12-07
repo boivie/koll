@@ -539,7 +539,7 @@ export function AttentionCard({ task }: { task: Task }) {
     <div className="space-y-2">
       {mine.length > 0 && (
         <div className="rounded-2xl bg-warn-soft p-4 text-on-warn-soft">
-          <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide uppercase">
+          <p className="flex items-center gap-1.5 text-[13px] font-semibold">
             <IconBell size={16} aria-hidden /> For you
           </p>
           <ul className="mt-1.5 space-y-1 text-[15px] text-ink">

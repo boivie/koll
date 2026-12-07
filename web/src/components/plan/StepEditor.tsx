@@ -310,7 +310,7 @@ export function AfterPicker({
             return (
               <div key={s.slug}>
                 {grouped && (
-                  <p className="sticky top-0 bg-sunken px-3 py-1.5 text-xs font-semibold tracking-wide text-ink-3 uppercase">
+                  <p className="sticky top-0 bg-sunken px-3 py-1.5 text-[13px] font-semibold text-ink-2">
                     {s.title}
                   </p>
                 )}

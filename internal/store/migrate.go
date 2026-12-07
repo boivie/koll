@@ -66,7 +66,12 @@ type Migration struct {
 // never calls the rest of the package: a Go migration reads and writes rows
 // through its own SQL, and SQL in a migration names tables and columns as
 // they were at its Version, not as schema.sql spells them today.
-var migrations = []Migration{}
+var migrations = []Migration{
+	{Version: 2, Name: "steps record who finished them", SQL: `
+ALTER TABLE steps ADD COLUMN finished_by INTEGER REFERENCES members(id);
+ALTER TABLE steps ADD COLUMN finished_at TEXT;
+`},
+}
 
 // SchemaVersion is the version a database is at once every migration has run,
 // and the version a new database is created at.

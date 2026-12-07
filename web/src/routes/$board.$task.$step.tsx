@@ -3,16 +3,17 @@ import { useState } from 'react';
 import { IconArrowLeft, IconPencil } from '@tabler/icons-react';
 import { errCode } from '../api/client';
 import { useHandle, useTimeZone } from '../api/me';
-import { useStep, useTask, type Step } from '../api/task';
-import { ownerText, status } from '../task/logic';
+import { useMember, useStep, useTask, type Step } from '../api/task';
+import { doer, ownerText, status } from '../task/logic';
 import { NotFound } from '../components/NotFound';
 import { StepEditor } from '../components/plan/StepEditor';
 import { StepBody } from '../components/step/StepBody';
 import { StateIcon } from '../components/step/StepState';
+import { Avatar, Name } from '../components/Avatar';
 import { CommentsCard } from '../components/task/Comments';
 import { useNow } from '../now';
-import { dueText } from '../time';
-import { ErrorNote, Heading, Loading, Pill } from '../ui';
+import { dueText, moment } from '../time';
+import { ErrorNote, Loading, Pill } from '../ui';
 
 export const Route = createFileRoute('/$board/$task/$step')({
   component: StepPage,
@@ -46,14 +47,14 @@ function StepView({ step }: { step: Step }) {
   const [board, taskSlug] = step.task.split('/');
   const task = useTask(board, taskSlug);
   const st = status(step, me, now, tz);
+  const member = useMember(board);
+  const who = doer(step);
   const unfinished = step.state !== 'done' && step.state !== 'dropped';
   const overdue = !!step.due && unfinished && new Date(step.due) < now;
   const section = task.data?.sections.find((s) => s.slug === step.section);
-  const summary = section?.steps.find((s) => s.slug === step.slug);
   const comments = (task.data?.comments ?? []).filter(
     (c) => c.step === step.path
   );
-  const steps = task.data?.sections.flatMap((s) => s.steps) ?? [];
   const [editing, setEditing] = useState(false);
 
   return (
@@ -94,9 +95,20 @@ function StepView({ step }: { step: Step }) {
               {dueText(new Date(step.due), overdue, now, tz)}
             </Pill>
           )}
-          <span className="text-xs text-ink-3">
-            for {ownerText(step.owner, me)}
-            {section && section.title !== 'Steps' && ` · ${section.title}`}
+          <span className="inline-flex min-w-0 items-center gap-1.5 text-xs text-ink-3">
+            {who && <Avatar who={who} member={member(who)} size={18} />}
+            <span className="min-w-0">
+              {step.finished_by ? (
+                <>
+                  by <Name who={who} member={member(who)} me={me} />
+                  {step.finished_at &&
+                    ` · ${moment(new Date(step.finished_at), now, tz)}`}
+                </>
+              ) : (
+                `for ${ownerText(step.owner, me)}`
+              )}
+              {section && section.title !== 'Steps' && ` · ${section.title}`}
+            </span>
           </span>
         </div>
         {step.task_state !== 'active' && (
@@ -117,18 +129,15 @@ function StepView({ step }: { step: Step }) {
         <StepBody step={step} full />
       )}
 
-      <section className="mt-6">
-        <Heading>Comments on this step</Heading>
-        {summary && (
-          <CommentsCard
-            board={board}
-            task={taskSlug}
-            comments={comments}
-            steps={steps}
-            fixedStep={summary}
-          />
-        )}
-      </section>
+      <div className="mt-6">
+        <CommentsCard
+          title="Comments on this step"
+          board={board}
+          task={taskSlug}
+          comments={comments}
+          step={step}
+        />
+      </div>
     </>
   );
 }

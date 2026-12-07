@@ -1,18 +1,31 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute } from '@tanstack/react-router';
 import { useState } from 'react';
-import {
-  IconChevronDown,
-  IconChevronRight,
-  IconClipboardList,
-} from '@tabler/icons-react';
+import { IconChevronRight, IconClipboardList } from '@tabler/icons-react';
 import { $api, errCode, type schemas } from '../api/client';
+import { useHandle, useTimeZone } from '../api/me';
+import type { MemberRef } from '../api/task';
+import { useNow } from '../now';
+import { dueText, shortDate } from '../time';
+import { taskTurn, turnHint } from '../task/logic';
 import { NotFound } from '../components/NotFound';
-import { WhoseTurn } from '../components/WhoseTurn';
-import { Due, Empty, ErrorNote, Group, Loading, Page, Pill } from '../ui';
+import { Avatar, Avatars } from '../components/Avatar';
+import { ItemLink } from '../components/ItemLink';
+import { TaskMark } from '../components/step/StepState';
+import {
+  Count,
+  Empty,
+  ErrorNote,
+  Group,
+  Heading,
+  Line,
+  Loading,
+  Page,
+} from '../ui';
 
 export const Route = createFileRoute('/$board/')({ component: Board });
 
 type Task = schemas['BoardTask'];
+type Lookup = (handle: string) => MemberRef | undefined;
 
 function Board() {
   const { board } = Route.useParams();
@@ -22,6 +35,8 @@ function Board() {
 
   if (errCode(q.error) === 'not_found') return <NotFound />;
   const tasks = q.data?.tasks ?? [];
+  const members = q.data?.members ?? [];
+  const member: Lookup = (h) => members.find((m) => m.handle === h);
   const active = tasks.filter((t) => t.state === 'active');
   const onHold = tasks.filter((t) => t.state === 'on_hold');
   const finished = tasks.filter(
@@ -29,14 +44,32 @@ function Board() {
   );
 
   return (
-    <Page title={q.data?.name ?? board} count={active.length}>
+    <Page
+      title={q.data?.name ?? board}
+      count={active.length}
+      right={
+        members.length > 0 && (
+          <span
+            title={members.map((m) => m.display_name || m.handle).join(', ')}
+          >
+            <Avatars
+              who={members.map((m) => m.handle)}
+              member={member}
+              size={22}
+              max={5}
+              on="canvas"
+            />
+          </span>
+        )
+      }
+    >
       {q.isPending ? (
         <Loading />
       ) : q.error ? (
         <ErrorNote error={q.error} />
       ) : tasks.length === 0 ? (
         <Empty
-          icon={<IconClipboardList size={36} stroke={1.5} />}
+          icon={<IconClipboardList size={32} stroke={1.5} />}
           title="No tasks on this board yet"
         />
       ) : (
@@ -44,100 +77,152 @@ function Board() {
           {active.length > 0 && (
             <Group title="Active" count={active.length}>
               {active.map((t) => (
-                <TaskRow key={t.path} task={t} />
+                <TaskRow key={t.path} task={t} member={member} />
               ))}
             </Group>
           )}
           {onHold.length > 0 && (
             <Group title="On hold" count={onHold.length}>
               {onHold.map((t) => (
-                <TaskRow key={t.path} task={t} />
+                <TaskRow key={t.path} task={t} member={member} />
               ))}
             </Group>
           )}
-          {finished.length > 0 && <Finished tasks={finished} />}
+          {finished.length > 0 && <Finished tasks={finished} member={member} />}
         </>
       )}
     </Page>
   );
 }
 
-// Finished tasks are history: folded away until asked for.
-function Finished({ tasks }: { tasks: Task[] }) {
+// Finished tasks are history: folded away under their heading until asked
+// for, as the plan folds its finished steps.
+function Finished({ tasks, member }: { tasks: Task[]; member: Lookup }) {
   const [open, setOpen] = useState(false);
-  if (!open) {
-    return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-1.5 px-1 py-2 text-sm font-medium text-ink-3"
-      >
-        <IconChevronDown size={16} aria-hidden />
-        Show {tasks.length} finished
-      </button>
-    );
-  }
   return (
-    <Group title="Finished" count={tasks.length}>
-      {tasks.map((t) => (
-        <TaskRow key={t.path} task={t} />
-      ))}
-    </Group>
+    <section className="mb-7">
+      <Heading>
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+          className="-mx-1 flex items-center gap-1 rounded-md px-1 hover:text-ink"
+        >
+          <IconChevronRight
+            size={14}
+            stroke={2.25}
+            className={`text-ink-3 transition-transform ${open ? 'rotate-90' : ''}`}
+            aria-hidden
+          />
+          Finished
+          <Count n={tasks.length} />
+        </button>
+      </Heading>
+      {open && (
+        <ul className="rounded-2xl bg-surface p-1.5 shadow-card">
+          {tasks.map((t) => (
+            <TaskRow key={t.path} task={t} member={member} />
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
 
-const stateLabel: Record<Task['state'], string> = {
-  active: 'Active',
-  on_hold: 'On hold',
-  done: 'Done',
-  abandoned: 'Abandoned',
-};
-
-function TaskRow({ task }: { task: Task }) {
-  const [board, slug] = task.path.split('/');
+// A task on the board, as one of the plan's steps one level up: its mark
+// says how far its plan has come, its summary is the line under it, and
+// the right side says when it is due and whose turn it is. The pointer
+// gets the turn in full.
+function TaskRow({ task, member }: { task: Task; member: Lookup }) {
+  const me = useHandle();
   const finished = task.state === 'done' || task.state === 'abandoned';
   return (
-    <li>
-      <Link
-        to="/$board/$task"
-        params={{ board, task: slug }}
-        className={`relative flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-sunken/60 active:bg-sunken ${task.overdue ? 'before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-err' : ''}`}
-      >
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start gap-2">
-            <p
-              className={`min-w-0 flex-1 font-medium leading-snug ${finished ? 'text-ink-3' : ''}`}
+    <li title={task.turn ? turnHint(task.turn, task.driver, me) : undefined}>
+      <ItemLink path={task.path}>
+        <Line
+          mark={
+            <TaskMark
+              state={task.state}
+              done={task.progress.done}
+              total={task.progress.total}
+            />
+          }
+          title={
+            <span
+              className={
+                task.state === 'abandoned'
+                  ? 'line-through decoration-ink-3/50'
+                  : ''
+              }
             >
               {task.title}
-            </p>
-            <Due due={task.due} overdue={task.overdue} />
-          </div>
-          {task.summary && (
-            <p className="mt-0.5 line-clamp-2 text-sm text-ink-2">
+            </span>
+          }
+          quiet={finished}
+          meta={<TaskMeta task={task} member={member} />}
+        >
+          {task.summary && !finished && (
+            <span className="mt-0.5 block truncate text-[13px] leading-5 text-ink-3">
               {task.summary}
-            </p>
+            </span>
           )}
-          <div className="mt-2">
-            {task.turn ? (
-              <WhoseTurn turn={task.turn} driver={task.driver} />
-            ) : (
-              <div className="flex flex-wrap gap-1.5">
-                <Pill tone={task.state === 'done' ? 'ok' : 'neutral'}>
-                  {stateLabel[task.state]}
-                </Pill>
-                <span className="self-center text-xs text-ink-3">
-                  driven by {task.driver}
-                </span>
-              </div>
-            )}
-          </div>
-        </div>
-        <IconChevronRight
-          size={18}
-          className="shrink-0 text-ink-3"
-          aria-hidden
-        />
-      </Link>
+        </Line>
+      </ItemLink>
     </li>
+  );
+}
+
+// The right side of a task's line: when it is due, then whose turn it is.
+// Only the member's own turn is in colour, and an overdue date; a task
+// nothing moves on is back with its driver, said in the amber of a
+// warning.
+function TaskMeta({ task, member }: { task: Task; member: Lookup }) {
+  const me = useHandle();
+  const tz = useTimeZone();
+  const now = useNow();
+  const finished = task.state === 'done' || task.state === 'abandoned';
+  if (finished) {
+    return <span>{shortDate(new Date(task.updated_at), now, tz)}</span>;
+  }
+  const due = task.due && (
+    <span className={task.overdue ? 'font-medium text-err' : ''}>
+      {task.overdue
+        ? 'Overdue'
+        : dueText(new Date(task.due), false, now, tz).replace(/^due /, '')}
+    </span>
+  );
+  if (!task.turn) {
+    return (
+      <>
+        {due}
+        <Avatar who={task.driver} member={member(task.driver)} size={20} />
+      </>
+    );
+  }
+  const t = taskTurn(task.turn, task.driver, me);
+  let who;
+  if (t.mine) {
+    who = (
+      <span className="font-medium text-primary">
+        {t.mine === 'running' ? 'You’re on it' : 'Your turn'}
+      </span>
+    );
+  } else if (t.with.length > 0) {
+    who = <Avatars who={t.with} member={member} />;
+  } else if (t.unattended) {
+    who = (
+      <>
+        <span className="text-on-warn-soft">Unattended</span>
+        <Avatar who={t.unattended} member={member(t.unattended)} size={20} />
+      </>
+    );
+  } else if (t.waiting > 0) {
+    who = <span>Waiting</span>;
+  }
+  return (
+    <>
+      {due}
+      {who}
+    </>
   );
 }

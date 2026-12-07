@@ -14,6 +14,8 @@ import {
   progress,
   showSectionHeaders,
   startsCollapsed,
+  taskTurn,
+  turnHint,
 } from './logic.ts';
 
 test('a single default section hides its header', () => {
@@ -205,4 +207,61 @@ test('fileView shows raster images and PDFs, and downloads SVG', () => {
   assert.equal(fileView('image/svg+xml'), 'download');
   assert.equal(fileView('text/html'), 'download');
   assert.equal(fileView(undefined), 'download');
+});
+
+test("a task line says first whether it is the member's turn", () => {
+  const turn = (t: Partial<Parameters<typeof taskTurn>[0]>) => ({
+    needs: [],
+    running: [],
+    waiting: [],
+    unattended: false,
+    ...t,
+  });
+  // On it, needed, needed as any human, or back with them as its driver.
+  assert.equal(
+    taskTurn(turn({ running: [{ member: 'me' }] }), 'ada', 'me').mine,
+    'running'
+  );
+  assert.equal(
+    taskTurn(turn({ needs: [{ who: 'me', count: 1 }] }), 'ada', 'me').mine,
+    'turn'
+  );
+  assert.equal(
+    taskTurn(turn({ needs: [{ who: 'human', count: 1 }] }), 'ada', 'me').mine,
+    'turn'
+  );
+  assert.equal(taskTurn(turn({ unattended: true }), 'me', 'me').mine, 'turn');
+  // Else who it is with, those working first, once each.
+  assert.deepEqual(
+    taskTurn(
+      turn({
+        running: [{ member: 'dev' }],
+        needs: [
+          { who: 'ada', count: 2 },
+          { who: 'dev', count: 1 },
+          { who: 'unassigned', count: 1 },
+        ],
+      }),
+      'ada',
+      'me'
+    ),
+    { with: ['dev', 'ada'], waiting: 0, unattended: undefined }
+  );
+  // Nothing moves: back with its driver.
+  assert.deepEqual(taskTurn(turn({ unattended: true }), 'ada', 'me'), {
+    with: [],
+    waiting: 0,
+    unattended: 'ada',
+  });
+  assert.equal(
+    turnHint(
+      turn({
+        running: [{ member: 'dev' }],
+        waiting: [{ waiting_on: 'GitHub' }],
+      }),
+      'ada',
+      'me'
+    ),
+    'dev is working · Waiting on GitHub'
+  );
 });

@@ -6,7 +6,7 @@ import { $api, splitPath } from '../api/client';
 import { HistoryRow } from '../components/HistoryRow';
 import { sinceCount } from '../history';
 import {
-  Button,
+  Count,
   Empty,
   ErrorLine,
   ErrorNote,
@@ -65,7 +65,7 @@ function Since() {
         <ErrorNote error={q.error} />
       ) : count === 0 ? (
         <Empty
-          icon={<IconHistory size={36} stroke={1.5} />}
+          icon={<IconHistory size={32} stroke={1.5} />}
           title="You are up to date"
         >
           Steps completed, plan changes, Decisions and comments by others show
@@ -76,39 +76,42 @@ function Since() {
           {tasks.map((t) => {
             const { board, task } = splitPath(t.task);
             return (
-              <section key={t.task} className="mb-6">
+              <section key={t.task} className="mb-7">
                 <Heading>
                   <Link
                     to="/$board/$task"
                     params={{ board, task }}
-                    className="truncate normal-case hover:underline"
+                    className="truncate hover:text-ink hover:underline"
                   >
                     {t.title}
                   </Link>
-                  <span className="tabular-nums">
-                    · {t.entries?.length ?? 0}
-                  </span>
+                  <Count n={t.entries?.length ?? 0} />
                 </Heading>
-                <ul className="divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card">
+                <ul className="rounded-2xl bg-surface p-1.5 shadow-card">
                   {(t.entries ?? []).map((e) => (
-                    <HistoryRow key={e.id} entry={e} />
+                    <HistoryRow key={e.id} entry={e} task={t.task} />
                   ))}
                 </ul>
               </section>
             );
           })}
-          <div className="sticky bottom-20 md:bottom-4">
-            <Button
-              tone="primary"
-              big
-              className="w-full shadow-lg"
+          {/* Kept in reach while the list scrolls: a small pill floating
+              over the foot of the page, not a bar across it. */}
+          <div className="pointer-events-none sticky bottom-20 flex flex-col items-center md:bottom-6">
+            <button
+              type="button"
               disabled={seen.isPending}
               onClick={() => seen.mutate({ body: { up_to: lastId } })}
+              className="pointer-events-auto inline-flex h-10 items-center gap-2 rounded-full bg-ink px-4 text-sm font-medium text-surface shadow-lg transition-opacity active:opacity-90 disabled:opacity-60"
             >
-              <IconChecks size={18} aria-hidden />
-              {q.data?.more ? 'Mark these as seen, show more' : 'Mark as seen'}
-            </Button>
-            <ErrorLine error={seen.error ?? undefined} />
+              <IconChecks size={17} aria-hidden />
+              {q.data?.more
+                ? `Mark ${count} as seen, show more`
+                : `Mark ${count === 1 ? 'it' : `all ${count}`} as seen`}
+            </button>
+            <div className="pointer-events-auto rounded-lg bg-canvas px-2">
+              <ErrorLine error={seen.error ?? undefined} />
+            </div>
           </div>
         </>
       )}

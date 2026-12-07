@@ -157,6 +157,8 @@ pm$ koll show paint-the-house --json
           "state": "done",
           "ready": false,
           "owner": "pm",
+          "finished_by": "pm",
+          "finished_at": "2027-03-03T10:00:00Z",
           "after": [],
           "fields": [
             {

@@ -1,11 +1,31 @@
 import { createFileRoute } from '@tanstack/react-router';
-import { IconCircleCheck } from '@tabler/icons-react';
-import { $api, type schemas } from '../api/client';
+import {
+  IconAt,
+  IconCircleCheck,
+  IconEye,
+  IconMessage,
+  IconFlag,
+  IconSteeringWheel,
+  type Icon,
+} from '@tabler/icons-react';
+import { $api, splitPath, type schemas } from '../api/client';
 import { useTimeZone } from '../api/me';
 import { useNow } from '../now';
 import { ago } from '../time';
+import { plainText } from '../text';
 import { ItemLink } from '../components/ItemLink';
-import { Due, Empty, ErrorNote, Group, Loading, Page, Pill } from '../ui';
+import { Who } from '../components/Avatar';
+import { StepMark, type MarkState } from '../components/step/StepState';
+import {
+  DueNote,
+  Empty,
+  ErrorNote,
+  Group,
+  Line,
+  LineSub,
+  Loading,
+  Page,
+} from '../ui';
 
 export const Route = createFileRoute('/')({ component: NeedsMe });
 
@@ -43,7 +63,7 @@ function NeedsMe() {
         <ErrorNote error={q.error} />
       ) : items.length === 0 ? (
         <Empty
-          icon={<IconCircleCheck size={36} stroke={1.5} />}
+          icon={<IconCircleCheck size={32} stroke={1.5} />}
           title="Nothing needs you right now"
         >
           Questions, steps and mentions for you show up here as they happen.
@@ -68,56 +88,93 @@ function NeedsMe() {
   );
 }
 
-const attentionLabel: Record<string, string> = {
-  mention: 'Mentioned',
-  steering: 'Steering',
-  unattended: 'Unattended',
-  driver: 'You drive it',
-  manual: 'Asked to look',
+// Why a task is in Look at, as a word and a mark of its own: these lines
+// ask the member to look, not to do a step, so they are not drawn as steps.
+const attention: Record<string, { label: string; icon: Icon }> = {
+  mention: { label: 'Mentioned', icon: IconAt },
+  steering: { label: 'Steering', icon: IconMessage },
+  unattended: { label: 'Nothing is moving', icon: IconFlag },
+  driver: { label: 'You drive it', icon: IconSteeringWheel },
+  manual: { label: 'Asked to look', icon: IconEye },
 };
 
+// sentence starts a line of text with a capital, as the server's reasons
+// ("all steps done: …") do not.
+const sentence = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+
+const markOf: Record<Exclude<Item['kind'], 'attention'>, MarkState> = {
+  ask: 'asked',
+  running: 'running',
+  ready: 'ready',
+};
+
+// A line of the queue: the step's mark (every one here is the member's
+// turn, so all are drawn in iris), its title, and under it the question
+// asked, then the task and when it is due. How long it has waited is on
+// the right.
 function QueueRow({ item }: { item: Item }) {
   const tz = useTimeZone();
   const now = useNow();
-  const since = ago(new Date(item.since), now, tz);
+  const { board } = splitPath(item.path);
+  const look =
+    item.kind === 'attention'
+      ? (attention[item.attention_reason ?? ''] ?? {
+          label: 'Look at it',
+          icon: IconEye,
+        })
+      : undefined;
+  const onTask = item.kind === 'attention' && item.path === item.task;
+  const text =
+    item.kind === 'ask'
+      ? item.prompt
+      : item.kind === 'attention'
+        ? item.attention_text
+        : undefined;
 
   return (
     <li>
-      <ItemLink path={item.path} overdue={item.overdue}>
-        <p className="truncate text-xs text-ink-3">{item.task_title}</p>
-        {item.kind !== 'attention' || item.path !== item.task ? (
-          <p className="mt-0.5 font-medium leading-snug">{item.title}</p>
-        ) : null}
-
-        {item.kind === 'ask' && item.prompt && (
-          <p className="mt-1.5 line-clamp-3 border-l-2 border-primary/40 pl-2.5 text-[15px] text-ink-2">
-            {item.prompt}
-          </p>
-        )}
-        {item.kind === 'attention' && (
-          <p className="mt-0.5 line-clamp-2 text-[15px] text-ink-2">
-            {item.attention_text || item.reason}
-          </p>
-        )}
-
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          {item.kind === 'ask' && (
-            <Pill tone="primary">asked by {item.asked_by}</Pill>
+      <ItemLink path={item.path}>
+        <Line
+          mark={
+            look ? (
+              <look.icon
+                size={17}
+                stroke={1.75}
+                className="text-ink-3"
+                aria-label={look.label}
+              />
+            ) : (
+              <StepMark
+                state={markOf[item.kind as keyof typeof markOf]}
+                kind="human"
+                tone="mine"
+              />
+            )
+          }
+          title={onTask ? item.task_title : item.title}
+          meta={
+            <time dateTime={item.since}>
+              {ago(new Date(item.since), now, tz)}
+            </time>
+          }
+        >
+          {text && (
+            <span className="mt-1 line-clamp-2 text-sm leading-[1.45] text-ink-2">
+              {sentence(plainText(text))}
+            </span>
           )}
-          {item.kind === 'running' && (
-            <Pill tone="primary">yours, in progress</Pill>
-          )}
-          {item.kind === 'ready' && <Pill>{item.reason}</Pill>}
-          {item.kind === 'attention' && (
-            <Pill>
-              {attentionLabel[item.attention_reason ?? ''] ?? 'Attention'}
-            </Pill>
-          )}
-          <Due due={item.due} overdue={item.overdue} />
-          <span className="ml-auto text-xs text-ink-3 tabular-nums">
-            {since}
-          </span>
-        </div>
+          <LineSub>
+            {item.kind === 'ask' && item.asked_by && (
+              <>
+                Asked by <Who who={item.asked_by} board={board} />
+              </>
+            )}
+            {look && !text && look.label}
+            {item.kind === 'ready' && item.owner === 'human' && 'Any human'}
+            {item.due && <DueNote due={item.due} overdue={item.overdue} />}
+            {!onTask && item.task_title}
+          </LineSub>
+        </Line>
       </ItemLink>
     </li>
   );

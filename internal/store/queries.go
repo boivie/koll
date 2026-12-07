@@ -21,8 +21,8 @@ type QueueRow struct {
 	StepDue   *time.Time
 	Since     time.Time // when the item began: claimed, created, asked, added
 
-	OwnerKind     string // ready
-	OwnerMemberID int64  // ready
+	OwnerKind     string // ready, wait and ask
+	OwnerMemberID int64  // ready, wait and ask
 	ClaimedBy     int64  // running
 	Wait          Wait   // ask and wait
 	Attention     Attention
@@ -136,13 +136,18 @@ func (r Reader) Waiting(ctx context.Context, memberID int64, pool string) ([]Que
 			var w Wait
 			var until NullTime
 			var created Time
-			row, err := scanQueue(kind, sc, &w.ID, &w.StepID, &w.Flavor, &w.WaitingOn, &until, &w.Prompt, &w.CreatedBy, &created)
+			var ownerKind string
+			var owner int64
+			row, err := scanQueue(kind, sc, &w.ID, &w.StepID, &w.Flavor, &w.WaitingOn, &until, &w.Prompt, &w.CreatedBy, &created,
+				&ownerKind, &owner)
 			w.Until, w.CreatedAt = ptr(until), created.Time
 			row.Wait, row.Since = w, created.Time
+			row.OwnerKind, row.OwnerMemberID = ownerKind, owner
 			return row, err
 		}
 	}
-	const waitSelect = `SELECT ` + queueCols + `, w.id, w.step_id, w.flavor, w.waiting_on, w.until, w.prompt, w.created_by, w.created_at
+	const waitSelect = `SELECT ` + queueCols + `, w.id, w.step_id, w.flavor, w.waiting_on, w.until, w.prompt, w.created_by, w.created_at,
+			COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0)
 		FROM waits w JOIN steps s ON s.id = w.step_id` + queueFrom + `
 		WHERE w.resolved_at IS NULL AND t.state = 'active'`
 

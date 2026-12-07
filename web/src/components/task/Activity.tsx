@@ -43,23 +43,23 @@ function Log({ board, task }: { board: string; task: string }) {
   if (q.error) return <ErrorNote error={q.error} />;
   const entries = chronological(q.data.pages);
   return (
-    <div className="overflow-hidden rounded-2xl bg-surface shadow-card">
+    <div className="rounded-2xl bg-surface p-1.5 shadow-card">
       {q.hasNextPage && (
         <button
           type="button"
           disabled={q.isFetchingNextPage}
           onClick={() => void q.fetchNextPage()}
-          className="w-full border-b border-hairline px-4 py-3 text-sm font-medium text-primary hover:bg-sunken disabled:opacity-50"
+          className="w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium text-primary hover:bg-sunken/70 disabled:opacity-50"
         >
           {q.isFetchingNextPage ? 'Loading…' : 'Show earlier'}
         </button>
       )}
       {entries.length === 0 ? (
-        <p className="px-4 py-3 text-sm text-ink-3">Nothing yet.</p>
+        <p className="px-2.5 py-2 text-sm text-ink-3">Nothing yet.</p>
       ) : (
-        <ul className="divide-y divide-hairline">
+        <ul>
           {entries.map((e) => (
-            <HistoryRow key={e.id} entry={e} />
+            <HistoryRow key={e.id} entry={e} task={`${board}/${task}`} />
           ))}
         </ul>
       )}

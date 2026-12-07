@@ -10,8 +10,18 @@ into `backups/` in the data directory.
 
 ## [Unreleased]
 
+### Added
+
+- Steps record who finished them and when: `finished_by` and `finished_at`,
+  set when a step is completed or dropped and cleared when it is reopened, and
+  returned by the API. Steps finished before the upgrade have neither.
+- Items in `GET /api/v1/me/waiting` carry the step's `owner`, and a board's
+  tasks (`GET /api/v1/boards/{board}/tasks`, `koll board --json`) carry their
+  `progress`: done steps and the steps that count, dropped ones left out.
+
 ### Changed
 
+- Overall UI improvements.
 - `koll serve` checks that the disk has room for twice the database before
   migrating it, and when it does not, refuses to start and changes nothing.
 - `koll --help` now prints a concise overview.

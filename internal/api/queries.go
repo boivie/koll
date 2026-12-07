@@ -46,6 +46,7 @@ func toWaiting(items []domain.WaitingItem) types.Waiting {
 			Kind: it.Kind, Path: itemPath(it.Board, it.Task, it.Step), Task: itemPath(it.Board, it.Task, ""),
 			TaskTitle: it.TaskTitle, Title: it.StepTitle, Due: it.Due, Overdue: it.Overdue, Since: it.Since,
 			WaitID: it.WaitID, WaitingOn: it.WaitingOn, Until: it.Until, To: it.To, AskedBy: it.AskedBy, ClaimedBy: it.ClaimedBy,
+			Owner: it.Owner,
 		})
 	}
 	return out
@@ -154,6 +155,7 @@ func (s *server) registerQueries(a huma.API) {
 			res.Tasks = append(res.Tasks, types.BoardTask{
 				Path: path, Title: t.Title, State: t.State, Driver: bt.Driver, Due: t.Due, Overdue: bt.Overdue,
 				Summary: t.Summary, UpdatedAt: t.UpdatedAt, Turn: toTurn(path, bt.Turn),
+				Progress: types.Progress{Done: bt.Progress.Done, Total: bt.Progress.Total},
 			})
 		}
 		return out(res), nil

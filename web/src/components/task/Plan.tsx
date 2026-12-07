@@ -3,7 +3,8 @@ import { useLocation, useNavigate } from '@tanstack/react-router';
 import {
   IconArrowDown,
   IconArrowUp,
-  IconChevronDown,
+  IconArrowUpRight,
+  IconCheck,
   IconChevronRight,
   IconLink,
   IconPencil,
@@ -21,40 +22,53 @@ import {
 } from '../../api/task';
 import { useNow } from '../../now';
 import {
+  doer,
   finished,
+  ownerText,
   progress,
   showSectionHeaders,
   startsCollapsed,
   status,
+  yourTurn,
 } from '../../task/logic';
 import { copyText } from '../../clipboard';
-import { dueText } from '../../time';
+import { dueText, moment, shortDate } from '../../time';
 import {
   Button,
   Card,
   ErrorLine,
   ErrorNote,
   Heading,
+  HeadingAction,
   inputCls,
-  Pill,
 } from '../../ui';
+import { Who } from '../Avatar';
 import { AddStep } from '../plan/AddStep';
 import { StepEditor } from '../plan/StepEditor';
-import { OpenStepLink, StepBody } from '../step/StepBody';
+import { StepBody } from '../step/StepBody';
 import { StateIcon } from '../step/StepState';
 
-// The plan: steps grouped under their sections. A task with only its
-// default section is a plain list. A section whose steps are all finished
-// starts folded, and so do the finished steps of a plain list: what is left
-// to do comes first.
+// The plan: steps grouped under their sections, in one card. A task with
+// only its default section is a plain list. A section whose steps are all
+// finished starts folded, and so do the finished steps of a plain list:
+// what is left to do comes first.
+//
+// A step is one line: its mark (who does it, and where it stands; see
+// StateIcon), its title, and one short word on the right about what it
+// waits on. Finished steps are history and take less room and less ink;
+// when and by whom is in the tooltip. Lines are not ruled: spacing and the
+// hover say where one ends. An open step is the exception: hairlines above
+// and below set it apart from its neighbours, and a thread from its mark
+// runs down beside what it holds (see openCls).
 //
 // A step's permalink is the task page with #step-<slug>: the step is
 // unfolded (its section and the finished list too), scrolled to, focused
 // and outlined.
 //
-// Steps are added at the foot of each list. "Edit plan" turns the rows
-// into controls for reshaping it: moving steps and sections, renaming,
-// adding and deleting sections, and editing a step in place.
+// Reading the plan shows no controls for changing it. "Edit" turns the
+// rows into them: adding steps at the foot of each section, moving steps
+// and sections, renaming, adding and deleting sections, and editing a step
+// in place.
 export function Plan({ task }: { task: Task }) {
   const [editing, setEditing] = useState(false);
   const sections = task.sections;
@@ -67,32 +81,26 @@ export function Plan({ task }: { task: Task }) {
     const steps = sections[0]?.steps ?? [];
     const live = steps.filter((s) => !finished(s.state));
     const done = steps.filter((s) => finished(s.state));
-    body = (
-      <Card>
-        {empty && (
-          <p className="px-4 pt-4 text-sm text-ink-3">
-            No steps yet. Add the first one:
-          </p>
-        )}
+    body = empty ? (
+      <Card className="flex flex-col items-center px-6 py-8 text-center">
+        <p className="text-sm text-ink-3">No steps yet.</p>
+        <Button className="mt-3" onClick={() => setEditing(true)}>
+          <IconPlus size={16} aria-hidden /> Add steps
+        </Button>
+      </Card>
+    ) : (
+      <Card className="p-1.5">
         <StepList steps={live} sections={sections} />
-        <div className={live.length > 0 ? 'border-t border-hairline' : ''}>
-          <AddStep
-            board={task.board}
-            task={task.slug}
-            section={sections[0]?.slug ?? ''}
-            startOpen={empty}
-          />
-        </div>
         {done.length > 0 && <FinishedSteps steps={done} sections={sections} />}
       </Card>
     );
   } else {
     body = (
-      <div className="space-y-3">
+      <Card className="space-y-1 p-1.5">
         {sections.map((s) => (
-          <SectionCard key={s.slug} task={task} section={s} />
+          <SectionGroup key={s.slug} task={task} section={s} />
         ))}
-      </div>
+      </Card>
     );
   }
 
@@ -100,14 +108,15 @@ export function Plan({ task }: { task: Task }) {
     <section>
       <Heading
         right={
-          <button
-            type="button"
-            aria-pressed={editing}
-            onClick={() => setEditing(!editing)}
-            className={`-my-1 rounded-lg px-2 py-1 text-sm font-medium ${editing ? 'bg-primary text-white' : 'text-primary hover:bg-primary-soft'}`}
-          >
-            {editing ? 'Done editing' : 'Edit plan'}
-          </button>
+          editing ? (
+            <HeadingAction pressed onClick={() => setEditing(false)}>
+              <IconCheck size={16} aria-hidden /> Done
+            </HeadingAction>
+          ) : (
+            <HeadingAction onClick={() => setEditing(true)}>
+              <IconPencil size={16} aria-hidden /> Edit
+            </HeadingAction>
+          )
         }
       >
         Plan
@@ -149,26 +158,56 @@ function FinishedSteps({
     false
   );
   return (
-    <div className="border-t border-hairline">
+    <div>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-ink-3 hover:bg-sunken/60"
+        className={`${lineCls} h-8 text-[13px] text-ink-3`}
       >
-        {open ? <IconChevronDown size={16} /> : <IconChevronRight size={16} />}
-        {open ? 'Hide' : 'Show'} {steps.length} finished
+        <Fold open={open} />
+        {steps.length} finished
       </button>
-      {open && (
-        <div className="border-t border-hairline">
-          <StepList steps={steps} sections={sections} />
-        </div>
-      )}
+      {open && <StepList steps={steps} sections={sections} />}
     </div>
   );
 }
 
-function SectionCard({ task, section }: { task: Task; section: Section }) {
+// The look every line of the plan shares: a row with rounded ends that
+// lights up under the pointer.
+const lineCls =
+  'flex w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors hover:bg-sunken/70';
+
+// An open step, set apart from its neighbours by a hairline above and below
+// and some room, on the card's own white: a tint would cost the contrast
+// of everything inside it. The first and last of a list need only one rule,
+// and two open steps in a row share the one between them: a step marked
+// data-open drops its top rule when the step before it is open too. The
+// room is padding, not margin, so it is even on both sides of that rule.
+const openCls =
+  'border-y border-hairline py-2 first:border-t-0 last:border-b-0 [[data-open]+&]:border-t-0';
+
+// What an open step holds, under its title. From a phone's width up, a
+// thread runs down from the step's mark beside it: what it holds belongs
+// to that step.
+const threadCls =
+  'relative px-2.5 pt-1 pb-2.5 sm:pl-[38px] sm:before:absolute sm:before:top-0 sm:before:bottom-3 sm:before:left-[18.5px] sm:before:w-px sm:before:bg-hairline';
+
+// The small chevron of something that folds, in the mark's column.
+function Fold({ open }: { open: boolean }) {
+  return (
+    <span className="flex w-[18px] shrink-0 justify-center text-ink-3">
+      <IconChevronRight
+        size={14}
+        stroke={2.25}
+        className={`transition-transform ${open ? 'rotate-90' : ''}`}
+        aria-hidden
+      />
+    </span>
+  );
+}
+
+function SectionGroup({ task, section }: { task: Task; section: Section }) {
   const target = useTargetStep();
   const [open, setOpen] = useOpenFor(
     section.steps.some((s) => s.slug === target),
@@ -176,49 +215,39 @@ function SectionCard({ task, section }: { task: Task; section: Section }) {
   );
   const p = progress(section.steps);
   return (
-    <Card className="overflow-hidden">
+    <div>
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left hover:bg-sunken/60"
+        className={`${lineCls} h-9`}
       >
-        {open ? (
-          <IconChevronDown
-            size={18}
-            className="shrink-0 text-ink-3"
-            aria-hidden
-          />
-        ) : (
-          <IconChevronRight
-            size={18}
-            className="shrink-0 text-ink-3"
-            aria-hidden
-          />
-        )}
-        <span className="min-w-0 flex-1 truncate font-semibold">
+        <Fold open={open} />
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[0.01em] text-ink-2">
           {section.title}
         </span>
-        <ProgressMeter done={p.done} total={p.total} />
+        <Progress done={p.done} total={p.total} />
       </button>
-      {open && (
-        <div className="divide-y divide-hairline border-t border-hairline">
-          {section.steps.length > 0 && (
-            <StepList steps={section.steps} sections={task.sections} />
-          )}
-          <AddStep board={task.board} task={task.slug} section={section.slug} />
-        </div>
-      )}
-    </Card>
+      {open &&
+        (section.steps.length > 0 ? (
+          <StepList steps={section.steps} sections={task.sections} />
+        ) : (
+          <p className="py-1.5 pr-2.5 pl-[38px] text-sm text-ink-3">
+            No steps yet.
+          </p>
+        ))}
+    </div>
   );
 }
 
-function ProgressMeter({ done, total }: { done: number; total: number }) {
+// How far a section has come: a short bar, deliberately unlike a step's
+// mark, and the count.
+function Progress({ done, total }: { done: number; total: number }) {
   const pct = total === 0 ? 0 : Math.round((done / total) * 100);
   return (
     <span className="flex shrink-0 items-center gap-2 text-xs text-ink-3 tabular-nums">
       <span
-        className="hidden h-1.5 w-12 overflow-hidden rounded-full bg-sunken sm:block"
+        className="h-[3px] w-8 overflow-hidden rounded-full bg-hairline"
         aria-hidden
       >
         <span
@@ -239,7 +268,7 @@ function StepList({
   sections: Section[];
 }) {
   return (
-    <ul className="divide-y divide-hairline">
+    <ul>
       {steps.map((s) => (
         <StepRow key={s.slug} step={s} sections={sections} />
       ))}
@@ -261,9 +290,14 @@ function StepRow({
   const now = useNow();
   const targeted = useTargetStep() === step.slug;
   const [open, setOpen] = useOpenFor(targeted, false);
-  const st = status(step, me, now, tz);
   const done = finished(step.state);
   const overdue = !!step.due && !done && new Date(step.due) < now;
+  // What the line leaves out, for the pointer: the full status, and when
+  // and by whom a finished step was finished.
+  const hint = step.finished_by
+    ? `${step.state === 'dropped' ? 'Dropped' : 'Done'} by ${ownerText(step.finished_by, me)}${step.finished_at ? ` · ${moment(new Date(step.finished_at), now, tz)}` : ''}`
+    : status(step, me, now, tz).text +
+      (step.due ? ` · ${dueText(new Date(step.due), overdue, now, tz)}` : '');
   const row = useRef<HTMLLIElement>(null);
   const wasOpen = useRef(false);
 
@@ -285,51 +319,97 @@ function StepRow({
     <li
       ref={row}
       id={`step-${step.slug}`}
-      className={`scroll-mt-20 ${targeted ? 'relative z-[1] outline-2 -outline-offset-2 outline-primary' : ''}`}
+      data-open={open || undefined}
+      className={`scroll-mt-20 ${open ? openCls : 'rounded-lg'} ${targeted ? 'rounded-lg ring-2 ring-primary/40' : ''}`}
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
-        className={`relative flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-sunken/60 ${targeted ? 'outline-none' : ''} ${overdue ? 'before:absolute before:inset-y-0 before:left-0 before:w-1 before:bg-err' : ''}`}
+        title={hint}
+        className={`${lineCls} outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${done ? 'min-h-8 py-1' : 'min-h-10 py-2'}`}
       >
-        <span className="mt-0.5 shrink-0">
-          <StateIcon step={step} />
+        <StateIcon step={step} size={done ? 16 : 18} />
+        <span
+          className={`min-w-0 flex-1 ${
+            done
+              ? `text-sm ${open ? 'text-ink-2' : 'truncate text-ink-3'} ${step.state === 'dropped' ? 'line-through decoration-ink-3/50' : ''}`
+              : 'line-clamp-2 text-[15px] leading-snug font-[450] text-ink'
+          }`}
+        >
+          {step.title}
         </span>
-        <span className="min-w-0 flex-1">
-          <span
-            className={`block leading-snug font-medium ${done ? 'text-ink-3' : ''} ${step.state === 'dropped' ? 'line-through' : ''}`}
-          >
-            {step.title}
-          </span>
-          {!done && (
-            <span className="mt-1.5 flex flex-wrap gap-1.5">
-              <Pill tone={st.tone}>{st.text}</Pill>
-              {step.due && (
-                <Pill tone={overdue ? 'err' : 'neutral'}>
-                  {dueText(new Date(step.due), overdue, now, tz)}
-                </Pill>
-              )}
-            </span>
-          )}
-        </span>
-        <IconChevronDown
-          size={18}
-          className={`mt-0.5 shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`}
-          aria-hidden
-        />
+        <StepMeta step={step} />
       </button>
       {open && <OpenStep path={step.path} sections={sections} />}
     </li>
   );
 }
 
+// StepMeta is the little the line says on its right: the step's due date
+// while it is due, then who it is with or what it waits on. Only the
+// member's own turn is in colour, and an overdue date.
+function StepMeta({ step }: { step: StepSummary }) {
+  const me = useHandle();
+  const tz = useTimeZone();
+  const now = useNow();
+  const done = finished(step.state);
+  const overdue = !!step.due && !done && new Date(step.due) < now;
+  const mine = yourTurn(step, me);
+  const board = splitPath(step.path).board;
+  let what: ReactNode;
+  switch (step.state) {
+    case 'waiting':
+      what =
+        step.wait?.flavor === 'ask'
+          ? mine
+            ? 'Asked you'
+            : `Asked ${(step.wait.to ?? []).map((t) => ownerText(t, me)).join(', ')}`
+          : step.wait?.until
+            ? `Until ${shortDate(new Date(step.wait.until), now, tz)}`
+            : step.wait?.waiting_on
+              ? `On ${step.wait.waiting_on}`
+              : 'Waiting';
+      break;
+    case 'running':
+      what = mine ? 'You’re on it' : <Who who={doer(step)} board={board} />;
+      break;
+    case 'open':
+      what = mine ? 'Your turn' : <Who who={doer(step)} board={board} />;
+      break;
+    default:
+      what = step.finished_by ? (
+        <Who who={step.finished_by} board={board} />
+      ) : null;
+  }
+  return (
+    <span className="flex max-w-[45%] shrink-0 items-center gap-2.5 text-[13px] text-ink-3">
+      {step.due && !done && (
+        <span className={overdue ? 'font-medium text-err' : ''}>
+          {overdue
+            ? 'Overdue'
+            : dueText(new Date(step.due), false, now, tz).replace(/^due /, '')}
+        </span>
+      )}
+      {what && (
+        <span
+          className={`min-w-0 truncate ${mine ? 'font-medium text-primary' : ''}`}
+        >
+          {what}
+        </span>
+      )}
+    </span>
+  );
+}
+
 function OpenStep({ path, sections }: { path: string; sections: Section[] }) {
   const { board, task, step } = splitPath(path);
   const q = useStep(board, task, step!);
+  const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [copied, copyLink] = useCopyStepLink(path);
   return (
-    <div className="bg-canvas/60 px-4 pt-1 pb-4">
+    <div className={threadCls}>
       {q.isPending ? (
         <div className="space-y-2 py-2">
           <div className="h-3 w-2/3 animate-pulse rounded bg-sunken" />
@@ -344,20 +424,31 @@ function OpenStep({ path, sections }: { path: string; sections: Section[] }) {
           onClose={() => setEditing(false)}
         />
       ) : (
-        <>
-          <StepBody step={q.data} />
-          <div className="mt-3 flex items-center gap-4">
-            <OpenStepLink path={path} />
-            <CopyStepLink path={path} />
-            <button
-              type="button"
-              onClick={() => setEditing(true)}
-              className="inline-flex items-center gap-1 text-sm font-medium text-ink-3 hover:text-ink"
-            >
-              <IconPencil size={15} aria-hidden /> Edit
-            </button>
-          </div>
-        </>
+        <StepBody
+          step={q.data}
+          note={copied ? 'Link copied' : undefined}
+          more={[
+            {
+              label: 'Edit the step',
+              icon: <IconPencil size={18} />,
+              onSelect: () => setEditing(true),
+            },
+            {
+              label: 'Copy a link to it',
+              icon: <IconLink size={18} />,
+              onSelect: copyLink,
+            },
+            {
+              label: 'Open on its own page',
+              icon: <IconArrowUpRight size={18} />,
+              onSelect: () =>
+                void navigate({
+                  to: '/$board/$task/$step',
+                  params: { board, task, step: step! },
+                }),
+            },
+          ]}
+        />
       )}
     </div>
   );
@@ -386,35 +477,29 @@ function pinToTop(el: HTMLElement) {
   return stop;
 }
 
-// Copies the step's permalink and points the address bar at it too.
-function CopyStepLink({ path }: { path: string }) {
+// useCopyStepLink copies the step's permalink and points the address bar
+// at it too; `copied` stays true for a moment after.
+function useCopyStepLink(path: string) {
   const { board, task, step } = splitPath(path);
   const navigate = useNavigate();
   const [copied, setCopied] = useState(false);
   const hash = `step-${step!}`;
-  return (
-    <button
-      type="button"
-      onClick={() => {
-        const url = `${window.location.origin}/${board}/${task}#${hash}`;
-        void copyText(url, null).then((ok) => {
-          setCopied(ok);
-          if (ok) setTimeout(() => setCopied(false), 2000);
-        });
-        void navigate({
-          to: '/$board/$task',
-          params: { board, task },
-          hash,
-          replace: true,
-          resetScroll: false,
-          hashScrollIntoView: false,
-        });
-      }}
-      className="inline-flex items-center gap-1 text-sm font-medium text-ink-3 hover:text-ink"
-    >
-      <IconLink size={15} aria-hidden /> {copied ? 'Copied' : 'Copy link'}
-    </button>
-  );
+  const copy = () => {
+    const url = `${window.location.origin}/${board}/${task}#${hash}`;
+    void copyText(url, null).then((ok) => {
+      setCopied(ok);
+      if (ok) setTimeout(() => setCopied(false), 2000);
+    });
+    void navigate({
+      to: '/$board/$task',
+      params: { board, task },
+      hash,
+      replace: true,
+      resetScroll: false,
+      hashScrollIntoView: false,
+    });
+  };
+  return [copied, copy] as const;
 }
 
 // The plan as something to reshape: every section shown with its controls
@@ -535,10 +620,10 @@ function EditSection({
   const last = index === task.sections.length - 1;
 
   return (
-    <Card className="overflow-hidden">
+    <Card className="p-1.5">
       {!headerless && (
-        <div className="flex items-center gap-1 py-1.5 pr-2 pl-4">
-          <span className="min-w-0 flex-1 truncate font-semibold">
+        <div className="flex items-center gap-0.5 pl-2.5">
+          <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[0.01em] text-ink-2">
             {section.title}
           </span>
           <IconButton
@@ -580,7 +665,7 @@ function EditSection({
       )}
       {form === 'rename' && (
         <form
-          className="flex gap-2 px-4 pb-3"
+          className="flex gap-2 px-2.5 pb-2"
           onSubmit={(e) => {
             e.preventDefault();
             if (title.trim() && title.trim() !== section.title) {
@@ -604,7 +689,7 @@ function EditSection({
         </form>
       )}
       {form === 'delete' && (
-        <div className="mx-4 mb-3 rounded-xl bg-err-soft p-3 text-sm text-on-err-soft">
+        <div className="mx-1 mb-2 rounded-xl bg-err-soft p-3 text-sm text-on-err-soft">
           {section.steps.length === 0 ? (
             <p>Delete the empty section “{section.title}”?</p>
           ) : (
@@ -648,14 +733,8 @@ function EditSection({
         </div>
       )}
       <ErrorLine error={rename.error ?? move.error ?? del.error} />
-      {section.steps.length === 0 ? (
-        <p className="border-t border-hairline px-4 py-3 text-sm text-ink-3">
-          No steps in this section.
-        </p>
-      ) : (
-        <ul
-          className={`divide-y divide-hairline ${headerless ? '' : 'border-t border-hairline'}`}
-        >
+      {section.steps.length > 0 && (
+        <ul>
           {section.steps.map((s, i) => (
             <EditStepRow
               key={s.slug}
@@ -667,6 +746,12 @@ function EditSection({
           ))}
         </ul>
       )}
+      <AddStep
+        board={board}
+        task={slug}
+        section={section.slug}
+        startOpen={headerless && section.steps.length === 0}
+      />
     </Card>
   );
 }
@@ -691,13 +776,14 @@ function EditStepRow({
     { onSettled: () => afterWrite() }
   );
   return (
-    <li>
-      <div className="flex items-center gap-1 py-1.5 pr-2 pl-4">
-        <span className="shrink-0">
-          <StateIcon step={step} />
-        </span>
+    <li
+      data-open={editing || undefined}
+      className={editing ? openCls : 'rounded-lg'}
+    >
+      <div className="flex items-center gap-0.5 rounded-lg pl-2.5 hover:bg-sunken/70">
+        <StateIcon step={step} />
         <span
-          className={`ml-2 min-w-0 flex-1 truncate ${finished(step.state) ? 'text-ink-3' : ''} ${step.state === 'dropped' ? 'line-through' : ''}`}
+          className={`ml-2 min-w-0 flex-1 truncate text-[15px] font-[450] ${finished(step.state) ? 'text-ink-3' : ''} ${step.state === 'dropped' ? 'line-through' : ''}`}
         >
           {step.title}
         </span>
@@ -729,7 +815,7 @@ function EditStepRow({
       </div>
       <ErrorLine error={move.error} />
       {editing && (
-        <div className="bg-canvas/60 px-3 pb-3">
+        <div className={threadCls}>
           <EditStepLoader
             path={step.path}
             sections={task.sections}
@@ -781,7 +867,7 @@ function IconButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`flex size-10 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-sunken hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent ${pressed ? 'bg-primary-soft text-on-primary-soft' : ''}`}
+      className={`flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-sunken hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent ${pressed ? 'bg-primary-soft text-on-primary-soft' : ''}`}
     >
       {children}
     </button>

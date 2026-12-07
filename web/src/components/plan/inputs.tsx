@@ -96,7 +96,7 @@ export function DueInput({
             key={c}
             type="button"
             onClick={() => onChange(c)}
-            className={`rounded-full px-2.5 py-1 text-xs font-medium ${value === c ? 'bg-primary text-white' : 'bg-surface text-ink-2 ring-1 ring-hairline'}`}
+            className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${value === c ? 'bg-ink text-surface' : 'bg-surface text-ink-2 shadow-card hover:text-ink'}`}
           >
             {c}
           </button>

@@ -1,13 +1,32 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
-import { IconCheck, IconPlayerPlay, IconMoodEmpty } from '@tabler/icons-react';
+import {
+  IconCheck,
+  IconDots,
+  IconMoodEmpty,
+  IconPlayerPlay,
+} from '@tabler/icons-react';
 import { $api, errCode, errText, splitPath, type schemas } from '../api/client';
-import { useTimeZone } from '../api/me';
+import { useHandle, useTimeZone } from '../api/me';
+import { useMember } from '../api/task';
 import { useNow } from '../now';
 import { ago, moment } from '../time';
+import { kindOf, ownerText } from '../task/logic';
 import { ItemLink } from '../components/ItemLink';
-import { Due, Empty, ErrorNote, Group, Loading, Page, Pill } from '../ui';
+import { Who } from '../components/Avatar';
+import { StepMark } from '../components/step/StepState';
+import {
+  DueNote,
+  Empty,
+  ErrorNote,
+  Group,
+  Line,
+  LineSub,
+  Loading,
+  Menu,
+  Page,
+} from '../ui';
 
 export const Route = createFileRoute('/waiting')({ component: Waiting });
 
@@ -35,7 +54,7 @@ function Waiting() {
         <ErrorNote error={q.error} />
       ) : items.length === 0 ? (
         <Empty
-          icon={<IconMoodEmpty size={36} stroke={1.5} />}
+          icon={<IconMoodEmpty size={32} stroke={1.5} />}
           title="Nothing in flight"
         >
           Steps waiting on someone outside, questions to others and work held by
@@ -58,57 +77,113 @@ function Waiting() {
   );
 }
 
+// A line of the radar, drawn as the plan draws the step: its shape says
+// who does the work, what is in it where it stands, and only work under
+// way is in its doer's colour. Under the title: what it waits on, then the
+// task and when it is due. A wait can be ended from its menu, for when the
+// outside answers early.
 function WaitingRow({ item }: { item: Item }) {
+  const me = useHandle();
   const tz = useTimeZone();
   const now = useNow();
-  const since = ago(new Date(item.since), now, tz);
+  const { board } = splitPath(item.path);
+  const member = useMember(board);
+  const who =
+    item.kind === 'running' ? (item.claimed_by ?? '') : (item.owner ?? '');
+  const kind = kindOf(who, member(who));
+  const [error, setError] = useState<unknown>();
 
-  let what: string;
+  let what;
   if (item.kind === 'wait') {
-    what = item.waiting_on ? `on ${item.waiting_on}` : 'waiting';
+    what = item.waiting_on ? `On ${item.waiting_on}` : 'Waiting';
   } else if (item.kind === 'ask') {
-    what = `asked ${(item.to ?? []).join(', ')}`;
+    what = `Asked ${(item.to ?? []).map((t) => ownerText(t, me)).join(', ')}`;
   } else {
-    what = `${item.claimed_by} is on it`;
+    what = (
+      <>
+        <Who who={who} board={board} /> is on it
+      </>
+    );
   }
 
   return (
     <li>
-      <ItemLink path={item.path} overdue={item.overdue}>
-        <p className="truncate text-xs text-ink-3">{item.task_title}</p>
-        <p className="mt-0.5 font-medium leading-snug">{item.title}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-1.5">
-          <Pill tone={item.kind === 'running' ? 'primary' : 'neutral'}>
-            {what}
-          </Pill>
-          {item.until && (
-            <Pill tone={new Date(item.until) <= now ? 'warn' : 'neutral'}>
-              check {moment(new Date(item.until), now, tz)}
-            </Pill>
-          )}
-          <Due due={item.due} overdue={item.overdue} />
-          <span className="ml-auto text-xs text-ink-3 tabular-nums">
-            {since}
-          </span>
+      <div className="flex items-start">
+        <div className="min-w-0 flex-1">
+          <ItemLink path={item.path}>
+            <Line
+              mark={
+                <StepMark
+                  state={
+                    item.kind === 'wait'
+                      ? 'paused'
+                      : item.kind === 'ask'
+                        ? 'asked'
+                        : 'running'
+                  }
+                  kind={kind}
+                  tone={item.kind === 'running' ? kind : 'quiet'}
+                />
+              }
+              title={item.title}
+              meta={
+                <time dateTime={item.since}>
+                  {ago(new Date(item.since), now, tz)}
+                </time>
+              }
+            >
+              <LineSub>
+                {what}
+                {item.until && `Opens ${moment(new Date(item.until), now, tz)}`}
+                {item.due && <DueNote due={item.due} overdue={item.overdue} />}
+                {item.task_title}
+              </LineSub>
+            </Line>
+          </ItemLink>
         </div>
-      </ItemLink>
-      {item.kind === 'wait' && <WaitActions item={item} />}
+        {item.kind === 'wait' && <WaitMenu item={item} onError={setError} />}
+      </div>
+      {error !== undefined && (
+        <div className="pr-2.5 pb-2 pl-[38px] text-sm">
+          {errCode(error) === 'missing_fields' ? (
+            <p className="text-on-warn-soft">
+              This step has fields to fill first.{' '}
+              <Link
+                to="/$board/$task/$step"
+                params={splitPath(item.path) as StepParams}
+                className="font-medium underline"
+              >
+                Open it
+              </Link>
+            </p>
+          ) : (
+            <p role="alert" className="text-err">
+              {errText(error)}
+            </p>
+          )}
+        </div>
+      )}
     </li>
   );
 }
 
+type StepParams = { board: string; task: string; step: string };
+
 // The outside world answered early: resume the step (it is open again for
 // its owner), or mark it done here and now.
-function WaitActions({ item }: { item: Item }) {
+function WaitMenu({
+  item,
+  onError,
+}: {
+  item: Item;
+  onError: (e: unknown) => void;
+}) {
   const qc = useQueryClient();
-  const params = {
-    path: splitPath(item.path) as { board: string; task: string; step: string },
-  };
-  const [error, setError] = useState<unknown>();
+  const params = { path: splitPath(item.path) as StepParams };
   const done = () => {
-    setError(undefined);
+    onError(undefined);
     // The live stream refetches too, but the person acting should not wait
-    // for it to see the row go.
+    // for it to see the line go.
     void qc.invalidateQueries({
       predicate: (q) => String(q.queryKey[1]).startsWith('/api/v1/me/'),
     });
@@ -116,60 +191,31 @@ function WaitActions({ item }: { item: Item }) {
   const resume = $api.useMutation(
     'post',
     '/api/v1/boards/{board}/tasks/{task}/steps/{step}/resume',
-    {
-      onSuccess: done,
-      onError: setError,
-    }
+    { onSuccess: done, onError }
   );
   const complete = $api.useMutation(
     'post',
     '/api/v1/boards/{board}/tasks/{task}/steps/{step}/complete',
-    {
-      onSuccess: done,
-      onError: setError,
-    }
+    { onSuccess: done, onError }
   );
-  const busy = resume.isPending || complete.isPending;
-
   return (
-    <div className="px-4 pb-3.5">
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => resume.mutate({ params })}
-          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-sunken text-sm font-medium text-ink-2 active:bg-hairline disabled:opacity-50"
-        >
-          <IconPlayerPlay size={16} aria-hidden />
-          Resume
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => complete.mutate({ params, body: {} })}
-          className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-xl bg-primary text-sm font-medium text-white active:opacity-90 disabled:opacity-50"
-        >
-          <IconCheck size={16} aria-hidden />
-          Done
-        </button>
-      </div>
-      {error !== undefined &&
-        (errCode(error) === 'missing_fields' ? (
-          <p className="mt-2 text-sm text-on-warn-soft">
-            This step has fields to fill first.{' '}
-            <Link
-              to="/$board/$task/$step"
-              params={params.path}
-              className="font-medium underline"
-            >
-              Open it
-            </Link>
-          </p>
-        ) : (
-          <p role="alert" className="mt-2 text-sm text-err">
-            {errText(error)}
-          </p>
-        ))}
-    </div>
+    <Menu
+      label={`End the wait on ${item.title}`}
+      items={[
+        {
+          label: 'Resume: open it again',
+          icon: <IconPlayerPlay size={18} />,
+          onSelect: () => resume.mutate({ params }),
+        },
+        {
+          label: 'Mark it done',
+          icon: <IconCheck size={18} />,
+          onSelect: () => complete.mutate({ params, body: {} }),
+        },
+      ]}
+      className="mt-1 mr-0.5 flex size-8 items-center justify-center rounded-lg text-ink-3 hover:bg-sunken hover:text-ink"
+    >
+      <IconDots size={18} aria-hidden />
+    </Menu>
   );
 }

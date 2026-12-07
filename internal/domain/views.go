@@ -68,14 +68,15 @@ type SectionView struct {
 // StepView is a step with its owner, claimant, after links and fields
 // resolved to names.
 type StepView struct {
-	Step      store.Step
-	Section   string
-	Owner     string // a handle, human, agent, or "" for nobody
-	ClaimedBy string
-	CreatedBy string
-	After     []string // slugs of the steps it comes after
-	Fields    []FieldView
-	Wait      *WaitView // the current wait, while the step is waiting
+	Step       store.Step
+	Section    string
+	Owner      string // a handle, human, agent, or "" for nobody
+	ClaimedBy  string
+	FinishedBy string // who completed or dropped it
+	CreatedBy  string
+	After      []string // slugs of the steps it comes after
+	Fields     []FieldView
+	Wait       *WaitView // the current wait, while the step is waiting
 }
 
 // FieldView is one of a step's fields.
@@ -183,7 +184,8 @@ func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan,
 		}
 		p.steps = append(p.steps, StepView{
 			Step: st, Section: secSlug[st.SectionID], Owner: owner, ClaimedBy: p.handles[st.ClaimedBy],
-			CreatedBy: p.handles[st.CreatedBy], After: after[st.ID], Fields: fieldsOf[st.ID], Wait: waitOf[st.ID],
+			FinishedBy: p.handles[st.FinishedBy],
+			CreatedBy:  p.handles[st.CreatedBy], After: after[st.ID], Fields: fieldsOf[st.ID], Wait: waitOf[st.ID],
 		})
 	}
 	return p, nil

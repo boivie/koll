@@ -1,4 +1,11 @@
-import { useState, type ButtonHTMLAttributes, type ReactNode } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
 import { IconAlertTriangle, IconCheck, IconCopy } from '@tabler/icons-react';
 import { errText } from './api/client';
 import { useTimeZone } from './api/me';
@@ -6,57 +13,136 @@ import { useNow } from './now';
 import { copyText } from './clipboard';
 import { dueText } from './time';
 
-// A page: its title, an optional count beside it, and its content.
+// A page: its title, an optional count beside it, a line under it, and
+// what sits on the title's right (such as who is on a board).
 export function Page({
   title,
   count,
   sub,
+  right,
   children,
 }: {
   title: string;
   count?: number;
   sub?: ReactNode;
+  right?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pt-5 pb-28 md:pb-12">
-      <header className="mb-5">
-        <h1 className="flex items-baseline gap-2 text-2xl font-semibold tracking-tight">
-          {title}
-          {count !== undefined && count > 0 && (
-            <span className="text-lg font-medium text-ink-3 tabular-nums">
-              {count}
-            </span>
-          )}
-        </h1>
-        {sub && <p className="mt-1 text-sm text-ink-3">{sub}</p>}
+    <div className="mx-auto w-full max-w-2xl px-4 pt-6 pb-28 md:pb-12">
+      <header className="mb-6 flex items-start gap-3 px-1">
+        <div className="min-w-0 flex-1">
+          <h1 className="flex items-baseline gap-2 text-2xl font-semibold tracking-tight">
+            <span className="min-w-0 truncate">{title}</span>
+            {count !== undefined && count > 0 && (
+              <span className="text-lg font-medium text-ink-3 tabular-nums">
+                {count}
+              </span>
+            )}
+          </h1>
+          {sub && <p className="mt-1 text-sm text-ink-3">{sub}</p>}
+        </div>
+        {right && <div className="mt-1 shrink-0">{right}</div>}
       </header>
       {children}
     </div>
   );
 }
 
-// A group of rows under a small heading: one white card, rows parted by a
-// hairline.
+// A count beside a heading, in the quieter ink.
+export function Count({ n }: { n: number }) {
+  return <span className="font-normal text-ink-3 tabular-nums">{n}</span>;
+}
+
+// A group of lines under a heading, in one white card. Lines are not
+// ruled: each lights up under the pointer, as the plan's steps do.
 export function Group({
   title,
   count,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   count?: number;
   children: ReactNode;
 }) {
   return (
-    <section className="mb-6">
-      <h2 className="mb-2 flex items-center gap-1.5 px-1 text-xs font-semibold tracking-wide text-ink-3 uppercase">
+    <section className="mb-7">
+      <Heading>
         {title}
-        {count !== undefined && <span className="tabular-nums">· {count}</span>}
-      </h2>
-      <ul className="divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card">
-        {children}
-      </ul>
+        {count !== undefined && <Count n={count} />}
+      </Heading>
+      <ul className="rounded-2xl bg-surface p-1.5 shadow-card">{children}</ul>
     </section>
+  );
+}
+
+// The look of a line in a list, as the plan draws a step: rounded ends that
+// light up under the pointer and no rule between one line and the next.
+export const lineCls =
+  'flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-sunken/70 focus-visible:ring-2 focus-visible:ring-primary/40';
+
+// What a line holds: its mark, its title with whatever goes under it, and
+// a little on the right. The mark and the right side sit on the title's
+// line, however many lines follow it.
+export function Line({
+  mark,
+  title,
+  quiet,
+  meta,
+  children,
+}: {
+  mark: ReactNode;
+  title: ReactNode;
+  quiet?: boolean; // history, such as a finished task: less ink
+  meta?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <>
+      <span className="flex h-5 w-[18px] shrink-0 items-center justify-center">
+        {mark}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span
+          className={`block text-[15px] leading-5 ${quiet ? 'text-ink-3' : 'font-[450] text-ink'}`}
+        >
+          {title}
+        </span>
+        {children}
+      </span>
+      {meta && (
+        <span className="flex h-5 max-w-[45%] shrink-0 items-center gap-2.5 text-[13px] text-ink-3 tabular-nums">
+          {meta}
+        </span>
+      )}
+    </>
+  );
+}
+
+// The small print under a line's title: its parts parted by dots, on one
+// line where there is room and wrapping where there is not (a phone), so no
+// part loses its words to make room for another; one longer than a whole
+// line is cut short. Each part carries its dot in its left padding, and the
+// row is pulled left by that much inside a box that clips: a part that
+// starts a line has its dot cut away.
+export function LineSub({ children }: { children: ReactNode[] }) {
+  const parts = children.filter(
+    (c) => c !== null && c !== undefined && c !== false && c !== ''
+  );
+  if (parts.length === 0) return null;
+  return (
+    <span className="mt-0.5 block overflow-hidden text-[13px] leading-5 text-ink-3">
+      <span className="-ml-3.5 flex flex-wrap">
+        {parts.map((p, i) => (
+          <span
+            key={i}
+            className="relative max-w-full truncate pl-3.5 before:absolute before:left-[0.32rem] before:content-['·']"
+          >
+            {p}
+          </span>
+        ))}
+      </span>
+    </span>
   );
 }
 
@@ -99,6 +185,22 @@ export function Due({ due, overdue }: { due?: string; overdue?: boolean }) {
   );
 }
 
+// When something is due, in a line's small print: red once it is overdue,
+// and said in words, not drawn as a label.
+export function DueNote({ due, overdue }: { due?: string; overdue?: boolean }) {
+  const tz = useTimeZone();
+  const now = useNow();
+  if (!due) return null;
+  const text = dueText(new Date(due), !!overdue, now, tz);
+  return (
+    <span className={overdue ? 'font-medium text-err' : ''}>
+      {text[0].toUpperCase() + text.slice(1)}
+    </span>
+  );
+}
+
+// Nothing to show: said quietly on the page itself, with no card to hold
+// an empty list.
 export function Empty({
   icon,
   title,
@@ -109,11 +211,11 @@ export function Empty({
   children?: ReactNode;
 }) {
   return (
-    <div className="flex flex-col items-center rounded-2xl bg-surface px-6 py-12 text-center shadow-card">
-      <div className="mb-3 text-ink-3">{icon}</div>
-      <p className="font-medium">{title}</p>
+    <div className="flex flex-col items-center px-6 pt-14 pb-16 text-center">
+      <div className="mb-4 text-ink-3/70">{icon}</div>
+      <p className="text-[15px] font-medium text-ink-2">{title}</p>
       {children && (
-        <p className="mt-1 max-w-xs text-sm text-ink-3">{children}</p>
+        <p className="mt-1.5 max-w-xs text-sm text-ink-3">{children}</p>
       )}
     </div>
   );
@@ -131,25 +233,32 @@ export function ErrorNote({ error }: { error: unknown }) {
   );
 }
 
-// A few grey bars where a list is about to be.
+// Grey lines where a list is about to be, shaped as its lines will be.
 export function Loading({ rows = 3 }: { rows?: number }) {
   return (
     <div
       aria-busy
       aria-label="Loading"
-      className="divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card"
+      className="rounded-2xl bg-surface p-1.5 shadow-card"
     >
       {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className="space-y-2 px-4 py-4">
-          <div className="h-3 w-1/3 animate-pulse rounded bg-sunken" />
-          <div className="h-4 w-2/3 animate-pulse rounded bg-sunken" />
+        <div key={i} className="flex items-start gap-2.5 px-2.5 py-2.5">
+          <div className="size-[18px] shrink-0 animate-pulse rounded-full bg-sunken" />
+          <div className="flex-1 space-y-2 pt-0.5">
+            <div
+              className="h-3.5 animate-pulse rounded bg-sunken"
+              style={{ width: `${[62, 48, 70, 55][i % 4]}%` }}
+            />
+            <div className="h-3 w-1/4 animate-pulse rounded bg-sunken/70" />
+          </div>
         </div>
       ))}
     </div>
   );
 }
 
-// A small heading over a part of a page, as Group draws it.
+// A small heading over a part of a page, in sentence case, as Group draws
+// it: a label, not a shout.
 export function Heading({
   children,
   right,
@@ -158,10 +267,138 @@ export function Heading({
   right?: ReactNode;
 }) {
   return (
-    <h2 className="mb-2 flex items-center gap-1.5 px-1 text-xs font-semibold tracking-wide text-ink-3 uppercase">
+    <h2 className="mb-2 flex min-h-6 items-center gap-2 px-1 text-[13px] font-semibold text-ink-2">
       {children}
-      {right && <span className="ml-auto normal-case">{right}</span>}
+      {right && <span className="ml-auto font-medium">{right}</span>}
     </h2>
+  );
+}
+
+// The one action a part of the page offers, on the right of its heading:
+// quiet until wanted, and where a person looks for it.
+export function HeadingAction({
+  pressed,
+  className = '',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { pressed?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      className={`-my-1.5 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium tracking-normal ${pressed ? 'bg-primary text-white' : 'text-primary hover:bg-primary-soft'} ${className}`}
+      {...props}
+    />
+  );
+}
+
+export type MenuItem =
+  | { label: string; icon?: ReactNode; onSelect: () => void }
+  | 'divider';
+
+// A button that opens a short list of actions, for what is used now and
+// then: it keeps those controls off the page until someone asks for them.
+// A tap outside, Escape or scrolling closes it. The list is placed against
+// the window, not its card, so a card that clips its corners does not cut
+// it off; it opens upwards when there is no room below.
+export function Menu({
+  label,
+  items,
+  children,
+  className = '',
+}: {
+  label: string; // what the button does, for those who cannot see it
+  items: MenuItem[];
+  children: ReactNode; // the button's face
+  className?: string;
+}) {
+  const [at, setAt] = useState<CSSProperties>();
+  const open = at !== undefined;
+  const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const setOpen = (o: boolean) => {
+    const r = button.current?.getBoundingClientRect();
+    if (!o || !r) return setAt(undefined);
+    const right = window.innerWidth - r.right;
+    const tall = (items.length + 1) * 42;
+    setAt(
+      // 72px: the tab bar a phone shows along the bottom.
+      window.innerHeight - 72 - r.bottom < tall && r.top > tall
+        ? { right, bottom: window.innerHeight - r.top + 4 }
+        : { right, top: r.bottom + 4 }
+    );
+  };
+  useEffect(() => {
+    if (!open) return;
+    const close = () => setAt(undefined);
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) close();
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      close();
+      button.current?.focus();
+    };
+    document.addEventListener('pointerdown', outside);
+    document.addEventListener('keydown', key);
+    addEventListener('scroll', close, { capture: true, passive: true });
+    addEventListener('resize', close);
+    box.current
+      ?.querySelector<HTMLElement>('[role=menuitem]')
+      ?.focus({ preventScroll: true });
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      document.removeEventListener('keydown', key);
+      removeEventListener('scroll', close, { capture: true });
+      removeEventListener('resize', close);
+    };
+  }, [open]);
+  return (
+    <div ref={box} className="relative inline-flex">
+      <button
+        ref={button}
+        type="button"
+        aria-label={label}
+        title={label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        className={className}
+      >
+        {children}
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label={label}
+          style={at}
+          className="fixed z-30 w-56 overflow-hidden rounded-xl bg-surface py-1 text-sm tracking-normal normal-case shadow-lg ring-1 ring-hairline"
+        >
+          {items.map((it, i) =>
+            it === 'divider' ? (
+              <div key={i} className="my-1 border-t border-hairline" />
+            ) : (
+              <button
+                key={i}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  it.onSelect();
+                }}
+                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left font-medium text-ink-2 outline-none hover:bg-sunken focus-visible:bg-sunken"
+              >
+                {it.icon && (
+                  <span className="shrink-0 text-ink-3" aria-hidden>
+                    {it.icon}
+                  </span>
+                )}
+                {it.label}
+              </button>
+            )
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 

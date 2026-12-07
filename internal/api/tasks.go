@@ -104,7 +104,7 @@ func toStepSummary(taskPath string, v domain.StepView) types.StepSummary {
 	out := types.StepSummary{
 		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Section: v.Section, State: st.State,
 		Ready: st.Ready, Owner: v.Owner, Due: st.Due, ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt,
-		After: []string{}, Fields: toFields(v.Fields), Version: st.Version,
+		FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt, After: []string{}, Fields: toFields(v.Fields), Version: st.Version,
 	}
 	if v.Wait != nil {
 		w := toWait(*v.Wait)
@@ -132,7 +132,8 @@ func toStep(d domain.StepDetail) types.Step {
 	out := types.Step{
 		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Task: taskPath, TaskTitle: d.Task.Title,
 		TaskState: d.Task.State, Section: v.Section, State: st.State, Ready: st.Ready, Owner: v.Owner, Due: st.Due,
-		ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt, DropReason: st.DropReason, Description: st.Description,
+		ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt, FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt,
+		DropReason: st.DropReason, Description: st.Description,
 		After: []types.StepSummary{}, Fields: toFields(v.Fields), Version: st.Version, CreatedBy: v.CreatedBy,
 		CreatedAt: st.CreatedAt, UpdatedAt: st.UpdatedAt, PastWaits: []types.Wait{}, Artifacts: toArtifacts(d.Artifacts),
 	}

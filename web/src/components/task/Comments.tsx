@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
-import { IconSend } from '@tabler/icons-react';
+import { IconMessagePlus, IconSend } from '@tabler/icons-react';
 import { $api, splitPath, type schemas } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
 import {
@@ -18,8 +18,16 @@ import {
   mentionQuery,
 } from '../../task/logic';
 import { ago } from '../../time';
-import { Button, Card, ErrorLine, inputCls } from '../../ui';
+import {
+  Button,
+  Card,
+  ErrorLine,
+  Heading,
+  HeadingAction,
+  inputCls,
+} from '../../ui';
 import { Markdown } from '../Markdown';
+import { useComposer } from './hooks';
 
 // The newest few comments are shown; older ones are a tap away.
 const SHOWN = 3;
@@ -83,21 +91,27 @@ function CommentRow({ c, stepTitle }: { c: Comment; stepTitle?: string }) {
   );
 }
 
-type Posted = schemas['Comment'];
+export type Posted = schemas['Comment'];
+
+// The step a comment is about, as much of it as writing one needs.
+export type CommentStep = Pick<StepSummary, 'slug' | 'state'>;
 
 // Writing a comment: @ opens a list of the board's members to mention.
 // About a step that is open or running, a comment that mentions someone
-// can also pause the step as a question to them.
+// can also pause the step as a question to them. It opens when asked for
+// and closes once posted, handing back what posting did.
 export function CommentBox({
   board,
   task,
-  steps,
-  fixedStep,
+  step,
+  onPosted,
+  onCancel,
 }: {
   board: string;
   task: string;
-  steps: StepSummary[]; // steps the comment may be about
-  fixedStep?: StepSummary; // on a step's page: the comment is about it
+  step?: CommentStep; // the comment is about this step, not the whole task
+  onPosted: (c: Posted) => void;
+  onCancel: () => void;
 }) {
   const me = useHandle();
   const members = useBoardMembers(board);
@@ -105,23 +119,18 @@ export function CommentBox({
   const ref = useRef<HTMLTextAreaElement>(null);
   const [body, setBody] = useState('');
   const [caret, setCaret] = useState(0);
-  const [stepSlug, setStepSlug] = useState(fixedStep?.slug ?? '');
   const [pause, setPause] = useState(false);
-  const [posted, setPosted] = useState<Posted>();
   const post = $api.useMutation(
     'post',
     '/api/v1/boards/{board}/tasks/{task}/comments',
     {
       onSuccess: (c) => {
-        setPosted(c);
-        setBody('');
-        setPause(false);
+        onPosted(c);
         void afterWrite();
       },
     }
   );
 
-  const step = fixedStep ?? steps.find((s) => s.slug === stepSlug);
   const others = members.filter((m) => m.handle !== me);
   const pausable = canPause(
     step?.state,
@@ -159,24 +168,29 @@ export function CommentBox({
       }}
     >
       <div className="relative">
-        <label htmlFor={`comment-${task}`} className="sr-only">
+        <label
+          htmlFor={`comment-${task}-${step?.slug ?? ''}`}
+          className="sr-only"
+        >
           Comment
         </label>
         <textarea
-          id={`comment-${task}`}
+          id={`comment-${task}-${step?.slug ?? ''}`}
           ref={ref}
-          rows={2}
+          rows={3}
           value={body}
+          autoFocus
           onChange={(e) => {
             setBody(e.target.value);
             setCaret(e.target.selectionStart);
-            setPosted(undefined);
           }}
           onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
           onKeyDown={(e) => {
             if (matches.length > 0 && (e.key === 'Enter' || e.key === 'Tab')) {
               e.preventDefault();
               pick(matches[0]);
+            } else if (e.key === 'Escape' && !body.trim()) {
+              onCancel();
             }
           }}
           placeholder="Comment, or steer the work. @ to mention someone."
@@ -209,33 +223,6 @@ export function CommentBox({
         )}
       </div>
 
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        {!fixedStep && steps.length > 0 && (
-          <select
-            value={stepSlug}
-            onChange={(e) => setStepSlug(e.target.value)}
-            aria-label="About"
-            className="h-9 max-w-[60%] min-w-0 truncate rounded-xl border border-hairline bg-surface px-2 text-sm text-ink-2"
-          >
-            <option value="">About the whole task</option>
-            {steps.map((s) => (
-              <option key={s.slug} value={s.slug}>
-                {s.title}
-              </option>
-            ))}
-          </select>
-        )}
-        <Button
-          type="submit"
-          tone="primary"
-          className="ml-auto"
-          disabled={!body.trim() || post.isPending}
-        >
-          <IconSend size={16} aria-hidden />
-          {pausable && pause ? 'Post and ask' : 'Post'}
-        </Button>
-      </div>
-
       {pausable && (
         <label className="mt-2.5 flex items-start gap-2.5 rounded-xl bg-primary-soft/60 p-2.5 text-sm text-on-primary-soft">
           <input
@@ -250,17 +237,30 @@ export function CommentBox({
         </label>
       )}
 
+      <div className="mt-2 flex items-center justify-end gap-2">
+        <Button tone="ghost" onClick={onCancel}>
+          Cancel
+        </Button>
+        <Button
+          type="submit"
+          tone="primary"
+          disabled={!body.trim() || post.isPending}
+        >
+          <IconSend size={16} aria-hidden />
+          {pausable && pause ? 'Post and ask' : 'Post'}
+        </Button>
+      </div>
+
       <ErrorLine error={post.error} />
-      {posted && <PostedNote c={posted} />}
     </form>
   );
 }
 
 // What posting did: who was told, and which @handles reached nobody.
-function PostedNote({ c }: { c: Posted }) {
+export function PostedNote({ c }: { c: Posted }) {
   const told = [...(c.mentioned ?? []), ...(c.steered ?? [])];
   return (
-    <div className="mt-2 space-y-0.5 text-sm" role="status">
+    <div className="space-y-0.5 text-sm" role="status">
       <p className="text-ink-3">
         Posted
         {told.length > 0 &&
@@ -278,32 +278,45 @@ function PostedNote({ c }: { c: Posted }) {
   );
 }
 
+// A part of the page with comments: the newest few, and "Comment" on the
+// heading to write one.
 export function CommentsCard({
+  title = 'Comments',
   board,
   task,
   comments,
-  steps,
-  fixedStep,
+  step,
   stepTitle,
 }: {
+  title?: string;
   board: string;
   task: string;
   comments: Comment[];
-  steps: StepSummary[];
-  fixedStep?: StepSummary;
+  step?: CommentStep; // new comments are about this step
   stepTitle?: (path: string) => string | undefined;
 }) {
+  const c = useComposer({ board, task, step });
   return (
-    <Card className="overflow-visible">
-      <CommentList comments={comments} stepTitle={stepTitle} />
-      <div className={comments.length > 0 ? 'border-t border-hairline' : ''}>
-        <CommentBox
-          board={board}
-          task={task}
-          steps={steps}
-          fixedStep={fixedStep}
-        />
-      </div>
-    </Card>
+    <section>
+      <Heading
+        right={
+          !c.open && (
+            <HeadingAction onClick={c.start}>
+              <IconMessagePlus size={16} aria-hidden /> Comment
+            </HeadingAction>
+          )
+        }
+      >
+        {title}
+      </Heading>
+      {comments.length === 0 && !c.box ? (
+        <p className="px-1 text-sm text-ink-3">No comments yet.</p>
+      ) : (
+        <Card className="divide-y divide-hairline overflow-visible">
+          <CommentList comments={comments} stepTitle={stepTitle} />
+          {c.box}
+        </Card>
+      )}
+    </section>
   );
 }

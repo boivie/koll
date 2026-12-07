@@ -35,6 +35,14 @@
   --color-ok-soft: oklch(0.955 0.035 155);
   --color-on-ok-soft: oklch(0.4 0.09 155);
 
+  /* Who does the work: people warm (clay), agents cool (teal). */
+  --color-human: oklch(0.6 0.12 48);
+  --color-agent: oklch(0.58 0.1 212);
+  --color-human-soft: oklch(0.92 0.05 55);
+  --color-on-human-soft: oklch(0.44 0.09 50);
+  --color-agent-soft: oklch(0.92 0.045 205);
+  --color-on-agent-soft: oklch(0.42 0.08 215);
+
   --shadow-card:
     0 1px 2px oklch(0.2 0.01 75 / 0.06), 0 0 0 1px oklch(0.2 0.01 75 / 0.05);
 }

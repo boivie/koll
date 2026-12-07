@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 	"time"
 )
@@ -65,7 +66,9 @@ func (w *world) checkQueues(tasks []TaskRef, members map[string]Actor, when stri
 			}
 			expect(a.Member, key{QueueAttention, p})
 		}
-		turn, err := w.s.taskTurn(w.ctx, v.Task, map[int64]string{})
+		steps, err := w.s.store.Steps(w.ctx, v.Task.ID)
+		w.must(err)
+		turn, err := w.s.taskTurn(w.ctx, v.Task, steps, map[int64]string{})
 		w.must(err)
 		if len(turn.Needs) == 0 && len(turn.Running) == 0 && len(turn.Waiting) == 0 && !turn.Unattended {
 			w.t.Fatalf("%s: whose turn says nothing about active task %s", when, path)
@@ -162,3 +165,44 @@ func TestMarkSeen_NeverMovesBack(t *testing.T) {
 }
 
 func mustErr(_ int64, err error) error { return err }
+
+// Waiting names whom a waiting or asked step is for, so a list can say
+// whose work is paused; a board task carries how far its plan has come,
+// dropped steps left out.
+func TestWaitingOwnerAndBoardProgress(t *testing.T) {
+	w := newWorld(t)
+	ref := w.task("Paint")
+	add := func(title, owner string) SectionRef {
+		sl, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: title, Owner: owner})
+		w.must(err)
+		return SectionRef{Board: ref.Board, Task: ref.Task, Name: sl}
+	}
+	quotes := add("Quotes", "pm")
+	colour := add("Colour", "victor")
+	nobody := add("Scrape", "")
+	done := add("Tape", "victor")
+	dropped := add("Primer", "victor")
+	add("Paint", "human")
+	w.must(w.s.WaitStep(w.ctx, w.pm, quotes, WaitSpec{On: "painters"}))
+	w.must(w.s.AskStep(w.ctx, w.victor, colour, Ask{To: []string{"pm"}, Prompt: "Which?"}))
+	w.must(w.s.WaitStep(w.ctx, w.victor, nobody, WaitSpec{On: "rain"}))
+	w.must(w.s.CompleteStep(w.ctx, w.victor, done, nil))
+	w.must(w.s.DropStep(w.ctx, w.victor, dropped, "had some"))
+
+	items, err := w.s.Waiting(w.ctx, w.victor)
+	w.must(err)
+	owners := map[string]string{}
+	for _, it := range items {
+		owners[it.Kind+" "+it.Step] = it.Owner
+	}
+	want := map[string]string{"wait quotes": "pm", "ask colour": "victor", "wait scrape": ""}
+	if !maps.Equal(owners, want) {
+		t.Fatalf("owners %v, want %v", owners, want)
+	}
+
+	v, err := w.s.BoardTasks(w.ctx, w.victor, "house")
+	w.must(err)
+	if len(v.Tasks) != 1 || v.Tasks[0].Progress != (Progress{Done: 1, Total: 5}) {
+		t.Fatalf("progress %+v", v.Tasks)
+	}
+}

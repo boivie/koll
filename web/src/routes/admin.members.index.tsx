@@ -1,6 +1,7 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router';
 import { useState } from 'react';
-import { IconChevronRight, IconUserPlus } from '@tabler/icons-react';
+import { IconUserPlus } from '@tabler/icons-react';
+import { Avatar } from '../components/Avatar';
 import { $api } from '../api/client';
 import { useAdminRefetch } from '../admin/refetch';
 import {
@@ -10,9 +11,10 @@ import {
   ErrorNote,
   Heading,
   inputCls,
+  Line,
+  lineCls,
   Loading,
   Page,
-  Pill,
 } from '../ui';
 
 export const Route = createFileRoute('/admin/members/')({ component: Members });
@@ -35,30 +37,32 @@ function Members() {
       ) : q.error ? (
         <ErrorNote error={q.error} />
       ) : (
-        <ul className="divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card">
+        <ul className="rounded-2xl bg-surface p-1.5 shadow-card">
           {members.map((m) => (
             <li key={m.handle}>
               <Link
                 to="/admin/members/$handle"
                 params={{ handle: m.handle }}
-                className="flex items-center gap-3 px-4 py-3 hover:bg-sunken/60"
+                className={lineCls}
               >
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-medium">{m.display_name}</p>
-                  <p className="truncate text-sm text-ink-3">@{m.handle}</p>
-                </div>
-                <div className="flex shrink-0 gap-1.5">
-                  <Pill tone={m.kind === 'agent' ? 'primary' : 'neutral'}>
-                    {m.kind}
-                  </Pill>
-                  {m.is_admin && <Pill tone="ok">admin</Pill>}
-                  {m.disabled_at && <Pill tone="err">disabled</Pill>}
-                </div>
-                <IconChevronRight
-                  size={18}
-                  className="text-ink-3"
-                  aria-hidden
-                />
+                <Line
+                  mark={<Avatar who={m.handle} member={m} size={20} />}
+                  title={m.display_name}
+                  quiet={!!m.disabled_at}
+                  meta={
+                    <>
+                      {m.disabled_at && (
+                        <span className="font-medium text-err">Disabled</span>
+                      )}
+                      {m.is_admin && <span>Admin</span>}
+                      <span>{m.kind === 'agent' ? 'Agent' : 'Person'}</span>
+                    </>
+                  }
+                >
+                  <span className="block truncate text-[13px] leading-5 text-ink-3">
+                    @{m.handle}
+                  </span>
+                </Line>
               </Link>
             </li>
           ))}

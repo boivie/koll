@@ -177,6 +177,7 @@ type WaitingItem struct {
 	Due       *time.Time
 	Overdue   bool
 	Since     time.Time // when the wait began, or the claim
+	Owner     string    // wait and ask: whom the step is for, a handle or pool; "" for nobody
 
 	WaitID    int64      // wait and ask
 	WaitingOn string     // wait
@@ -212,6 +213,10 @@ func (s *Service) Waiting(ctx context.Context, actor Actor) ([]WaitingItem, erro
 		switch r.Kind {
 		case QueueWait, QueueAsk:
 			it.WaitID, it.WaitingOn, it.Until, it.AskedBy = r.Wait.ID, r.Wait.WaitingOn, r.Wait.Until, q.handles[r.Wait.CreatedBy]
+			it.Owner = r.OwnerKind
+			if r.OwnerKind == "member" {
+				it.Owner = q.handles[r.OwnerMemberID]
+			}
 			if r.Kind == QueueAsk {
 				ts, err := s.store.WaitTargets(ctx, r.Wait.ID)
 				if err != nil {

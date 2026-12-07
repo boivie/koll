@@ -315,3 +315,38 @@ func normalizeSQL(s string) string {
 	}
 	return string(b)
 }
+
+// Migration 2 gives steps finished_by and finished_at. A step finished before
+// it has neither, and finished_by references a member like the other member
+// columns.
+func TestMigration2_StepsRecordWhoFinishedThem(t *testing.T) {
+	db := migrateFrom(t, migrations, 1, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`
+INSERT INTO members (id, handle, display_name, kind, created_at) VALUES (1, 'ada', 'Ada', 'human', '2027-01-04T08:00:00.000000000Z');
+INSERT INTO boards (id, slug, name, created_at) VALUES (1, 'home', 'Home', '2027-01-04T08:00:00.000000000Z');
+INSERT INTO tasks (id, board_id, slug, title, state, driver_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'gate', 'Fix the gate', 'active', 1, 1, '2027-01-04T09:00:00.000000000Z', '2027-01-04T09:00:00.000000000Z');
+INSERT INTO sections (id, task_id, slug, title, position) VALUES (1, 1, 'main', '', 1);
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, created_by, created_at, updated_at) VALUES
+  (1, 1, 'hinges', 1, 1, 'Buy hinges', 'done', 1, '2027-01-04T09:00:00.000000000Z', '2027-01-04T15:00:00.000000000Z');
+`); err != nil {
+			t.Fatal(err)
+		}
+	}, 2)
+
+	var state, title string
+	var by sql.NullInt64
+	var at sql.NullString
+	if err := db.QueryRow(`SELECT state, title, finished_by, finished_at FROM steps WHERE id = 1`).Scan(&state, &title, &by, &at); err != nil {
+		t.Fatal(err)
+	}
+	if state != "done" || title != "Buy hinges" || by.Valid || at.Valid {
+		t.Errorf("step after migrating: %s %q by=%v at=%v, want the done step with neither set", state, title, by, at)
+	}
+	if _, err := db.Exec(`UPDATE steps SET finished_by = 99 WHERE id = 1`); err == nil {
+		t.Error("finished_by took a member that does not exist")
+	}
+	if _, err := db.Exec(`UPDATE steps SET finished_by = 1, finished_at = '2027-01-04T15:00:00.000000000Z' WHERE id = 1`); err != nil {
+		t.Errorf("record who finished it: %v", err)
+	}
+}

@@ -265,20 +265,22 @@ type Section struct {
 
 // StepSummary is a step as task-level inspect lists it: no description.
 type StepSummary struct {
-	Path      string     `json:"path" doc:"board/task/step: how to refer to the step."`
-	Slug      string     `json:"slug"`
-	Title     string     `json:"title"`
-	Section   string     `json:"section" doc:"The slug of the step's section."`
-	State     string     `json:"state" enum:"open,running,waiting,done,dropped"`
-	Ready     bool       `json:"ready" doc:"Open, on an active task, and every step it comes after is done or dropped."`
-	Owner     string     `json:"owner,omitempty" doc:"A member's handle, human or agent (any of them), or empty for nobody."`
-	Due       *time.Time `json:"due,omitempty"`
-	ClaimedBy string     `json:"claimed_by,omitempty"`
-	ClaimedAt *time.Time `json:"claimed_at,omitempty"`
-	After     []string   `json:"after" doc:"Paths of the steps this one comes after."`
-	Fields    []Field    `json:"fields"`
-	Version   int        `json:"version" doc:"Send this back to change the description."`
-	Wait      *Wait      `json:"wait,omitempty" doc:"While the step is waiting: what on, without the prompt or note."`
+	Path       string     `json:"path" doc:"board/task/step: how to refer to the step."`
+	Slug       string     `json:"slug"`
+	Title      string     `json:"title"`
+	Section    string     `json:"section" doc:"The slug of the step's section."`
+	State      string     `json:"state" enum:"open,running,waiting,done,dropped"`
+	Ready      bool       `json:"ready" doc:"Open, on an active task, and every step it comes after is done or dropped."`
+	Owner      string     `json:"owner,omitempty" doc:"A member's handle, human or agent (any of them), or empty for nobody."`
+	Due        *time.Time `json:"due,omitempty"`
+	ClaimedBy  string     `json:"claimed_by,omitempty"`
+	ClaimedAt  *time.Time `json:"claimed_at,omitempty"`
+	FinishedBy string     `json:"finished_by,omitempty" doc:"Who completed or dropped the step, while it is done or dropped."`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+	After      []string   `json:"after" doc:"Paths of the steps this one comes after."`
+	Fields     []Field    `json:"fields"`
+	Version    int        `json:"version" doc:"Send this back to change the description."`
+	Wait       *Wait      `json:"wait,omitempty" doc:"While the step is waiting: what on, without the prompt or note."`
 }
 
 // Step is step-level inspect, GET /boards/{board}/tasks/{task}/steps/{step}:
@@ -297,6 +299,8 @@ type Step struct {
 	Due         *time.Time    `json:"due,omitempty"`
 	ClaimedBy   string        `json:"claimed_by,omitempty"`
 	ClaimedAt   *time.Time    `json:"claimed_at,omitempty"`
+	FinishedBy  string        `json:"finished_by,omitempty" doc:"Who completed or dropped the step, while it is done or dropped."`
+	FinishedAt  *time.Time    `json:"finished_at,omitempty"`
 	DropReason  string        `json:"drop_reason,omitempty"`
 	Description string        `json:"description"`
 	After       []StepSummary `json:"after" doc:"The steps this one comes after, with their state and fields."`
@@ -534,6 +538,7 @@ type WaitingItem struct {
 	To        []string   `json:"to,omitempty" doc:"ask: whom it is for."`
 	AskedBy   string     `json:"asked_by,omitempty" doc:"Who asked, or who started the wait."`
 	ClaimedBy string     `json:"claimed_by,omitempty"`
+	Owner     string     `json:"owner,omitempty" doc:"wait and ask: whom the step is for, a handle, human or agent; absent for nobody."`
 }
 
 // Waiting is GET /me/waiting: waits by until (undated last), then asks for
@@ -632,6 +637,13 @@ type BoardTask struct {
 	Summary   string     `json:"summary,omitempty"`
 	UpdatedAt time.Time  `json:"updated_at"`
 	Turn      *Turn      `json:"turn,omitempty" doc:"Active tasks only."`
+	Progress  Progress   `json:"progress"`
+}
+
+// Progress is how far a task's plan has come.
+type Progress struct {
+	Done  int `json:"done" doc:"Steps done."`
+	Total int `json:"total" doc:"Steps that count: every step but the dropped ones."`
 }
 
 // BoardTasks is GET /boards/{board}/tasks: active tasks, then on-hold ones

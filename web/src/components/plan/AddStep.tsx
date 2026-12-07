@@ -44,15 +44,18 @@ export function AddStep({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex w-full items-center gap-2 px-4 py-3 text-left text-sm font-medium text-primary hover:bg-sunken/60"
+        className="flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium text-primary hover:bg-primary-soft/60"
       >
-        <IconPlus size={18} aria-hidden /> Add a step
+        <span className="flex w-[18px] justify-center">
+          <IconPlus size={16} stroke={2.25} aria-hidden />
+        </span>
+        Add a step
       </button>
     );
   }
   return (
     <form
-      className="px-4 py-3"
+      className="px-2.5 py-2"
       onSubmit={(e) => {
         e.preventDefault();
         if (!title.trim() || add.isPending) return;

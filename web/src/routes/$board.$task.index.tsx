@@ -9,7 +9,7 @@ import { CaseFile } from '../components/task/Artifacts';
 import { AttentionCard, Brief, TaskHeader } from '../components/task/Brief';
 import { CommentsCard } from '../components/task/Comments';
 import { Plan } from '../components/task/Plan';
-import { ErrorNote, Heading, Loading } from '../ui';
+import { ErrorNote, Loading } from '../ui';
 
 export const Route = createFileRoute('/$board/$task/')({ component: TaskPage });
 
@@ -66,26 +66,20 @@ function TaskView({ task }: { task: Task }) {
         )}
         <Brief task={task} />
         <AttentionCard task={task} />
-        <section>
-          <Heading>Comments</Heading>
-          <CommentsCard
-            board={task.board}
-            task={task.slug}
-            comments={task.comments}
-            steps={steps}
-            stepTitle={stepTitle}
-          />
-        </section>
+        <CommentsCard
+          board={task.board}
+          task={task.slug}
+          comments={task.comments}
+          stepTitle={stepTitle}
+        />
         <Plan task={task} />
-        <section>
-          <Heading>Case file</Heading>
-          <CaseFile
-            board={task.board}
-            task={task.slug}
-            artifacts={task.artifacts}
-            stepTitle={stepTitle}
-          />
-        </section>
+        <CaseFile
+          title="Case file"
+          board={task.board}
+          task={task.slug}
+          artifacts={task.artifacts}
+          stepTitle={stepTitle}
+        />
         <Activity board={task.board} task={task.slug} />
       </div>
     </>

@@ -50,11 +50,11 @@ export function AnswerCard({
       aria-label="Question"
       className="rounded-2xl bg-primary-soft p-4 ring-1 ring-primary/15"
     >
-      <p className="flex items-center gap-1.5 text-xs font-semibold tracking-wide text-on-primary-soft uppercase">
+      <p className="flex items-center gap-1.5 text-[13px] font-semibold text-on-primary-soft">
         <IconMessageQuestion size={16} aria-hidden />
         {ownerText(askedBy, me) === 'you' ? 'You asked' : `${askedBy} asks`}
         {forOthers && ` ${to.map((t) => ownerText(t, me)).join(', ')}`}
-        <span className="ml-auto font-normal tracking-normal normal-case tabular-nums">
+        <span className="ml-auto font-normal tabular-nums">
           {ago(new Date(since), now, tz)}
         </span>
       </p>

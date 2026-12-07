@@ -1,15 +1,16 @@
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
-import { IconArrowRight, IconClockPause } from '@tabler/icons-react';
+import { useState, type ReactNode } from 'react';
+import { IconClockPause, IconDots, IconMessagePlus } from '@tabler/icons-react';
 import { splitPath } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
 import type { Step, Wait } from '../../api/task';
 import { ownerText, status } from '../../task/logic';
 import { useNow } from '../../now';
 import { moment } from '../../time';
-import { Card, Heading } from '../../ui';
+import { Card, Heading, Line, lineCls, Menu, type MenuItem } from '../../ui';
 import { Markdown } from '../Markdown';
-import { CaseFile } from '../task/Artifacts';
+import { ArtifactList, CaseFile } from '../task/Artifacts';
+import { useAddToCaseFile, useComposer } from '../task/hooks';
 import { AnswerCard } from './AnswerCard';
 import { Fields, type Drafts } from './Fields';
 import { StateIcon } from './StepState';
@@ -18,7 +19,20 @@ import { StepActions } from './StepActions';
 // A step's working surface: the question it waits on (to answer), what to
 // do, its fields and the actions. In full (the step's own page) it also
 // shows what the steps before it produced, its past waits and its files.
-export function StepBody({ step, full }: { step: Step; full?: boolean }) {
+// Opened in the plan it shows its files only if it has some, and keeps
+// what is done now and then (commenting, adding files, `more`) behind a
+// Comment button and a menu at its foot.
+export function StepBody({
+  step,
+  full,
+  more = [],
+  note,
+}: {
+  step: Step;
+  full?: boolean;
+  more?: MenuItem[]; // the menu's last items, after the ways to add files
+  note?: ReactNode; // a passing word under the foot, such as "Link copied"
+}) {
   const me = useHandle();
   const { board, task, step: slug } = splitPath(step.path);
   const [drafts, setDrafts] = useState<Drafts>({});
@@ -46,10 +60,8 @@ export function StepBody({ step, full }: { step: Step; full?: boolean }) {
       )}
       {wait?.flavor === 'wait' && <CurrentWait wait={wait} />}
 
-      {step.description ? (
+      {step.description && (
         <Markdown className="text-[15px] text-ink">{step.description}</Markdown>
-      ) : (
-        !full && <p className="text-sm text-ink-3">No description.</p>
       )}
 
       {step.state === 'dropped' && step.drop_reason && (
@@ -86,18 +98,82 @@ export function StepBody({ step, full }: { step: Step; full?: boolean }) {
       {full && step.past_waits.length > 0 && (
         <PastWaits waits={step.past_waits} />
       )}
-      <section>
-        <Heading>Files and notes</Heading>
+      {full ? (
         <CaseFile
+          title="Files and notes"
           board={board}
           task={task}
           step={slug}
           artifacts={step.artifacts}
         />
-      </section>
+      ) : (
+        <StepFoot step={step} more={more} note={note} />
+      )}
     </div>
   );
 }
+
+// The foot of a step opened in the plan: its files, if any, then Comment
+// and a menu holding the rest.
+function StepFoot({
+  step,
+  more,
+  note,
+}: {
+  step: Step;
+  more: MenuItem[];
+  note?: ReactNode;
+}) {
+  const { board, task, step: slug } = splitPath(step.path);
+  const add = useAddToCaseFile({ board, task, step: slug });
+  const comment = useComposer({ board, task, step });
+  const items: MenuItem[] = [
+    ...add.items,
+    ...(more.length ? ['divider' as const, ...more] : []),
+  ];
+  return (
+    <>
+      {add.inputs}
+      {(step.artifacts.length > 0 || add.pending) && (
+        <div>
+          <Heading>Files and notes</Heading>
+          <Card className="divide-y divide-hairline overflow-hidden">
+            <ArtifactList
+              board={board}
+              task={task}
+              artifacts={step.artifacts}
+            />
+            {add.pending}
+          </Card>
+        </div>
+      )}
+      {comment.box && <Card className="overflow-visible">{comment.box}</Card>}
+      <div className="-mx-2.5 -mt-1 flex items-center gap-1">
+        {!comment.open && (
+          <button type="button" onClick={comment.start} className={footBtn}>
+            <IconMessagePlus size={17} aria-hidden /> Comment
+          </button>
+        )}
+        <span
+          className="min-w-0 flex-1 truncate px-1 text-sm text-ink-3"
+          role="status"
+        >
+          {note}
+        </span>
+        <Menu
+          label="More for this step"
+          items={items}
+          className={`${footBtn} px-2`}
+        >
+          <IconDots size={18} aria-hidden />
+        </Menu>
+      </div>
+    </>
+  );
+}
+
+const footBtn =
+  'inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-ink-3 hover:bg-sunken hover:text-ink';
 
 function CurrentWait({ wait }: { wait: Wait }) {
   const tz = useTimeZone();
@@ -137,31 +213,33 @@ function After({ step }: { step: Step }) {
   return (
     <section>
       <Heading>Comes after</Heading>
-      <Card>
-        <ul className="divide-y divide-hairline">
+      <Card className="p-1.5">
+        <ul>
           {step.after.map((a) => {
             const { board, task, step: s } = splitPath(a.path);
             const st = status(a, me, now, tz);
             const filled = a.fields.filter((f) => f.value !== undefined);
             return (
-              <li key={a.path} className="px-4 py-3">
+              <li key={a.path}>
                 <Link
                   to="/$board/$task/$step"
                   params={{ board, task, step: s! }}
-                  className="flex items-center gap-2.5"
+                  className={lineCls}
                 >
-                  <StateIcon step={a} />
-                  <span className="min-w-0 flex-1 font-medium">{a.title}</span>
-                  <span className="shrink-0 text-xs text-ink-3">{st.text}</span>
+                  <Line
+                    mark={<StateIcon step={a} />}
+                    title={a.title}
+                    meta={st.text}
+                  />
                 </Link>
                 {filled.length > 0 && (
-                  <dl className="mt-2 ml-7.5 space-y-1.5 text-sm">
+                  <dl className="space-y-1.5 pr-2.5 pb-2.5 pl-[38px] text-sm">
                     {filled.map((f) => (
                       <div key={f.key}>
-                        <dt className="text-xs text-ink-3">
+                        <dt className="text-[13px] text-ink-3">
                           {f.label || f.key}
                         </dt>
-                        <dd className="whitespace-pre-wrap text-ink">
+                        <dd className="break-words whitespace-pre-wrap text-ink">
                           {f.value}
                         </dd>
                       </div>
@@ -184,10 +262,10 @@ function PastWaits({ waits }: { waits: Wait[] }) {
   return (
     <section>
       <Heading>Earlier questions and waits</Heading>
-      <Card>
-        <ul className="divide-y divide-hairline">
+      <Card className="p-1.5">
+        <ul>
           {[...waits].reverse().map((w) => (
-            <li key={w.id} className="px-4 py-3 text-sm">
+            <li key={w.id} className="px-2.5 py-2 text-sm">
               {w.flavor === 'ask' ? (
                 <>
                   <p className="text-xs text-ink-3">
@@ -233,19 +311,5 @@ function PastWaits({ waits }: { waits: Wait[] }) {
         </ul>
       </Card>
     </section>
-  );
-}
-
-// A link from a compact step to its own page.
-export function OpenStepLink({ path }: { path: string }) {
-  const { board, task, step } = splitPath(path);
-  return (
-    <Link
-      to="/$board/$task/$step"
-      params={{ board, task, step: step! }}
-      className="inline-flex items-center gap-1 text-sm font-medium text-primary"
-    >
-      Open the step <IconArrowRight size={15} aria-hidden />
-    </Link>
   );
 }

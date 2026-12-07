@@ -143,7 +143,8 @@ function Shell({ me, live }: { me: Me; live: LiveStatus }) {
   );
 }
 
-// New task, on the board being looked at when there is one.
+// New task, on the board being looked at when there is one. In ink, not
+// iris: iris is kept for what is the member's own turn.
 function NewTaskButton({ pathname }: { pathname: string }) {
   const first = pathname.split('/')[1] ?? '';
   const onBoard =
@@ -156,9 +157,9 @@ function NewTaskButton({ pathname }: { pathname: string }) {
       search={onBoard ? { board: first } : {}}
       aria-label="New task"
       title="New task"
-      className="flex h-9 items-center gap-1.5 rounded-full bg-primary px-3 text-sm font-medium text-white active:opacity-90"
+      className="flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3 text-sm font-medium text-surface transition-opacity hover:opacity-90 active:opacity-80"
     >
-      <IconPlus size={18} aria-hidden />
+      <IconPlus size={17} stroke={2.25} aria-hidden />
       <span className="hidden sm:inline">New task</span>
     </Link>
   );

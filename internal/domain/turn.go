@@ -50,11 +50,7 @@ type TurnWaiting struct {
 const Unassigned = "unassigned"
 
 // taskTurn reads what whose-turn is computed from and computes it.
-func (s *Service) taskTurn(ctx context.Context, t store.Task, handles map[int64]string) (*Turn, error) {
-	steps, err := s.store.Steps(ctx, t.ID)
-	if err != nil {
-		return nil, err
-	}
+func (s *Service) taskTurn(ctx context.Context, t store.Task, steps []store.Step, handles map[int64]string) (*Turn, error) {
 	links, err := s.store.AfterLinks(ctx, t.ID)
 	if err != nil {
 		return nil, err
@@ -138,10 +134,33 @@ func whoseTurn(t store.Task, steps []store.Step, links []store.After, waits []st
 
 // BoardTask is a task in a board's task list.
 type BoardTask struct {
-	Task    store.Task
-	Driver  string
-	Overdue bool  // due has passed and the task is not finished
-	Turn    *Turn // active tasks only
+	Task     store.Task
+	Driver   string
+	Overdue  bool  // due has passed and the task is not finished
+	Turn     *Turn // active tasks only
+	Progress Progress
+}
+
+// Progress is how far a plan has come: its done steps against the steps
+// that still count. Dropped steps are neither done nor to do.
+type Progress struct {
+	Done  int
+	Total int
+}
+
+func progressOf(steps []store.Step) Progress {
+	var p Progress
+	for _, st := range steps {
+		switch st.State {
+		case StepDone:
+			p.Done++
+			p.Total++
+		case StepDropped:
+		default:
+			p.Total++
+		}
+	}
+	return p
 }
 
 // BoardView is a board's task list: active tasks, then on-hold ones, then
@@ -172,8 +191,13 @@ func (s *Service) BoardTasks(ctx context.Context, actor Actor, boardSlug string)
 		bt := BoardTask{Task: t, Driver: q.handles[t.DriverID]}
 		finished := t.State == TaskDone || t.State == TaskAbandoned
 		bt.Overdue = !finished && q.overdue(t.Due)
+		steps, err := s.store.Steps(ctx, t.ID)
+		if err != nil {
+			return BoardView{}, err
+		}
+		bt.Progress = progressOf(steps)
 		if t.State == TaskActive {
-			if bt.Turn, err = s.taskTurn(ctx, t, q.handles); err != nil {
+			if bt.Turn, err = s.taskTurn(ctx, t, steps, q.handles); err != nil {
 				return BoardView{}, err
 			}
 		}

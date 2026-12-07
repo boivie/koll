@@ -1,10 +1,10 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useId, useState } from 'react';
-import { IconPencil, IconSparkles } from '@tabler/icons-react';
+import { IconSelector, IconSparkles } from '@tabler/icons-react';
 import { $api } from '../api/client';
 import { useMe } from '../api/me';
-import { DueInput, FormRow } from '../components/plan/inputs';
-import { Button, Card, ErrorLine, inputCls, Page } from '../ui';
+import { DueInput } from '../components/plan/inputs';
+import { Button, ErrorLine, Page } from '../ui';
 
 type Search = { board?: string };
 
@@ -17,9 +17,20 @@ export const Route = createFileRoute('/new')({
 
 type Kind = 'sentence' | 'blank';
 
-// Creating a task: one sentence, which an agent scopes into a plan (the
-// starter template), or a blank task with a title, whose steps the person
-// adds themselves.
+const kinds: { kind: Kind; label: string; hint: string }[] = [
+  {
+    kind: 'sentence',
+    label: 'Describe it',
+    hint: 'An agent reads it, scopes the task and proposes a plan.',
+  },
+  { kind: 'blank', label: 'Blank', hint: 'A title; you add the steps.' },
+];
+
+// Creating a task, as a composer: where it goes and how it starts are
+// small controls along the top, the writing gets the room, and when it is
+// due and Create sit at the foot. One sentence is scoped into a plan by an
+// agent (the starter template); a blank task gets a title, and the person
+// adds its steps.
 function NewTask() {
   const search = Route.useSearch();
   const navigate = useNavigate();
@@ -53,28 +64,26 @@ function NewTask() {
     });
   };
 
-  const choice = (k: Kind) =>
-    `flex flex-1 items-start gap-2.5 rounded-xl p-3 text-left ring-1 transition-colors ${kind === k ? 'bg-primary-soft ring-primary/40' : 'bg-surface ring-hairline hover:bg-sunken/60'}`;
+  const writing =
+    'block w-full resize-none bg-transparent px-4 text-[17px] leading-relaxed text-ink outline-none placeholder:text-ink-3';
 
   return (
-    <Page
-      title="New task"
-      sub={boards.length === 1 ? `On ${boards[0].name}` : undefined}
-    >
+    <Page title="New task">
       <form
         onSubmit={(e) => {
           e.preventDefault();
           submit();
         }}
+        className="rounded-2xl bg-surface shadow-card"
       >
-        <Card className="space-y-4 p-4">
-          {boards.length > 1 && (
-            <FormRow label="Board" htmlFor={`${uid}-board`}>
+        <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+          {boards.length > 1 ? (
+            <label className="relative inline-flex">
+              <span className="sr-only">Board</span>
               <select
-                id={`${uid}-board`}
                 value={chosen}
                 onChange={(e) => setBoard(e.target.value)}
-                className={inputCls}
+                className="h-8 appearance-none rounded-lg bg-sunken pr-7 pl-2.5 text-sm font-medium text-ink-2 outline-none hover:bg-hairline focus-visible:ring-2 focus-visible:ring-primary/40"
               >
                 {boards.map((b) => (
                   <option key={b.slug} value={b.slug}>
@@ -82,100 +91,103 @@ function NewTask() {
                   </option>
                 ))}
               </select>
-            </FormRow>
-          )}
-
-          <fieldset>
-            <legend className="mb-1.5 text-sm font-medium text-ink-2">
-              Start from
-            </legend>
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <button
-                type="button"
-                aria-pressed={kind === 'sentence'}
-                className={choice('sentence')}
-                onClick={() => setKind('sentence')}
-              >
-                <IconSparkles
-                  size={20}
-                  className="mt-0.5 shrink-0 text-primary"
-                  aria-hidden
-                />
-                <span>
-                  <span className="block font-medium">One sentence</span>
-                  <span className="block text-sm text-ink-3">
-                    An agent scopes it and proposes a plan.
-                  </span>
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={kind === 'blank'}
-                className={choice('blank')}
-                onClick={() => setKind('blank')}
-              >
-                <IconPencil
-                  size={20}
-                  className="mt-0.5 shrink-0 text-ink-2"
-                  aria-hidden
-                />
-                <span>
-                  <span className="block font-medium">Blank</span>
-                  <span className="block text-sm text-ink-3">
-                    A title; you add the steps yourself.
-                  </span>
-                </span>
-              </button>
-            </div>
-          </fieldset>
-
-          {kind === 'sentence' ? (
-            <FormRow label="What do you want done?" htmlFor={`${uid}-text`}>
-              <textarea
-                id={`${uid}-text`}
-                rows={3}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="I want my house painted next year"
-                className={`${inputCls} resize-y`}
-                autoFocus
+              <IconSelector
+                size={14}
+                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-ink-3"
+                aria-hidden
               />
-            </FormRow>
+            </label>
           ) : (
-            <FormRow label="Title" htmlFor={`${uid}-text`}>
-              <input
-                id={`${uid}-text`}
-                value={text}
-                onChange={(e) => setText(e.target.value)}
-                placeholder="Internet is down"
-                className={inputCls}
-                autoFocus
-              />
-            </FormRow>
+            boards[0] && (
+              <span className="flex h-8 items-center rounded-lg bg-sunken px-2.5 text-sm font-medium text-ink-2">
+                {boards[0].name}
+              </span>
+            )
           )}
+          <div
+            role="radiogroup"
+            aria-label="Start from"
+            className="ml-auto flex rounded-lg bg-sunken p-0.5"
+          >
+            {kinds.map((k) => (
+              <button
+                key={k.kind}
+                type="button"
+                role="radio"
+                aria-checked={kind === k.kind}
+                onClick={() => setKind(k.kind)}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors ${kind === k.kind ? 'bg-surface text-ink shadow-card' : 'text-ink-3 hover:text-ink-2'}`}
+              >
+                {k.kind === 'sentence' && (
+                  <IconSparkles
+                    size={15}
+                    className={kind === k.kind ? 'text-agent' : ''}
+                    aria-hidden
+                  />
+                )}
+                {k.label}
+              </button>
+            ))}
+          </div>
+        </div>
 
-          <FormRow label="Due (optional)" htmlFor={`${uid}-due`}>
-            <DueInput id={`${uid}-due`} value={due} onChange={setDue} />
-          </FormRow>
+        <label htmlFor={`${uid}-text`} className="sr-only">
+          {kind === 'sentence' ? 'What do you want done?' : 'Title'}
+        </label>
+        {kind === 'sentence' ? (
+          <textarea
+            id={`${uid}-text`}
+            rows={4}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
+            }}
+            placeholder="What do you want done? I want my house painted next year…"
+            className={`${writing} pt-4 pb-2`}
+            autoFocus
+          />
+        ) : (
+          <input
+            id={`${uid}-text`}
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Task title, such as Internet is down"
+            className={`${writing} pt-4 pb-3 font-medium`}
+            autoFocus
+          />
+        )}
+        <p className="px-4 pb-4 text-[13px] text-ink-3">
+          {kinds.find((k) => k.kind === kind)?.hint}
+        </p>
 
-          <div>
-            <Button
-              type="submit"
-              tone="primary"
-              big
-              className="w-full"
-              disabled={!text.trim() || !chosen || create.isPending}
-            >
-              {create.isPending ? 'Creating…' : 'Create the task'}
-            </Button>
-            <ErrorLine error={create.error} />
+        <div className="rounded-b-2xl bg-sunken/50 px-4 py-3.5">
+          <label
+            htmlFor={`${uid}-due`}
+            className="mb-1.5 block text-[13px] font-semibold text-ink-2"
+          >
+            Due <span className="font-normal text-ink-3">(optional)</span>
+          </label>
+          <DueInput id={`${uid}-due`} value={due} onChange={setDue} />
+          <div className="mt-4 flex items-center justify-end gap-3">
             {boards.length === 0 && me.data && (
-              <p className="mt-2 text-sm text-ink-3">
+              <p className="mr-auto text-sm text-ink-3">
                 You are on no board yet. Ask an admin to add you to one.
               </p>
             )}
+            <span className="hidden text-xs text-ink-3 sm:inline">
+              {kind === 'sentence' && '⌘ Enter'}
+            </span>
+            <Button
+              type="submit"
+              tone="primary"
+              disabled={!text.trim() || !chosen || create.isPending}
+            >
+              {create.isPending ? 'Creating…' : 'Create task'}
+            </Button>
           </div>
-        </Card>
+          <ErrorLine error={create.error} />
+        </div>
       </form>
     </Page>
   );

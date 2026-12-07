@@ -59,6 +59,8 @@ type Step struct {
 	Due           *time.Time
 	ClaimedBy     int64 // 0 when unclaimed
 	ClaimedAt     *time.Time
+	FinishedBy    int64 // who completed or dropped it; 0 while it is not finished
+	FinishedAt    *time.Time
 	DropReason    string
 	Ready         bool
 	Version       int
@@ -255,16 +257,17 @@ func (r Reader) NameTaken(ctx context.Context, taskID int64, slug string) (bool,
 
 const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.description, s.state,
 	COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.due, COALESCE(s.claimed_by, 0), s.claimed_at,
-	s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at`
+	COALESCE(s.finished_by, 0), s.finished_at, s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at`
 
 func scanStep(sc scanner) (Step, error) {
 	var s Step
-	var due, claimed NullTime
+	var due, claimed, finished NullTime
 	var created, updated Time
 	err := sc.Scan(&s.ID, &s.TaskID, &s.Slug, &s.SectionID, &s.Position, &s.Title, &s.Description, &s.State,
-		&s.OwnerKind, &s.OwnerMemberID, &due, &s.ClaimedBy, &claimed, &s.DropReason, &s.Ready, &s.Version,
+		&s.OwnerKind, &s.OwnerMemberID, &due, &s.ClaimedBy, &claimed, &s.FinishedBy, &finished, &s.DropReason, &s.Ready, &s.Version,
 		&s.CreatedBy, &created, &updated)
-	s.Due, s.ClaimedAt, s.CreatedAt, s.UpdatedAt = ptr(due), ptr(claimed), created.Time, updated.Time
+	s.Due, s.ClaimedAt, s.FinishedAt = ptr(due), ptr(claimed), ptr(finished)
+	s.CreatedAt, s.UpdatedAt = created.Time, updated.Time
 	return s, err
 }
 
@@ -306,11 +309,11 @@ func (tx *Tx) InsertStep(ctx context.Context, s Step) (int64, error) {
 func (tx *Tx) UpdateStep(ctx context.Context, s Step) error {
 	return tx.exec(ctx, "update step", `
 		UPDATE steps SET section_id = ?, position = ?, title = ?, description = ?, state = ?, owner_kind = ?,
-			owner_member_id = ?, due = ?, claimed_by = ?, claimed_at = ?, drop_reason = ?, version = ?,
-			updated_at = ?
+			owner_member_id = ?, due = ?, claimed_by = ?, claimed_at = ?, finished_by = ?, finished_at = ?,
+			drop_reason = ?, version = ?, updated_at = ?
 		WHERE id = ?`,
 		s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
-		nullInt(s.OwnerMemberID), null(s.Due), nullInt(s.ClaimedBy), null(s.ClaimedAt), s.DropReason, s.Version,
+		nullInt(s.OwnerMemberID), null(s.Due), nullInt(s.ClaimedBy), null(s.ClaimedAt), nullInt(s.FinishedBy), null(s.FinishedAt), s.DropReason, s.Version,
 		T(s.UpdatedAt), s.ID)
 }
 

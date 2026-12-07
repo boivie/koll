@@ -169,6 +169,54 @@ export function ownerText(owner: string | undefined, me?: string): string {
   return owner;
 }
 
+// doer is who a step's work is with: who finished it, who holds it, or
+// else who it is for (a handle, a pool, or "" for nobody).
+export function doer(step: {
+  state: StepState;
+  owner?: string;
+  claimed_by?: string;
+  finished_by?: string;
+}): string {
+  if (step.state === 'done' || step.state === 'dropped') {
+    return step.finished_by ?? '';
+  }
+  if (step.state === 'running') return step.claimed_by ?? '';
+  return step.owner ?? '';
+}
+
+export type Kind = 'human' | 'agent';
+
+// kindOf says whether a handle or pool names a person or an agent. Nobody,
+// and a handle no longer on the board, count as people.
+export function kindOf(who: string, member?: { kind?: string }): Kind {
+  return who === 'agent' || member?.kind === 'agent' ? 'agent' : 'human';
+}
+
+// yourTurn: the step waits on the member, or they are doing it.
+export function yourTurn(
+  step: {
+    state: StepState;
+    ready: boolean;
+    owner?: string;
+    claimed_by?: string;
+    wait?: { flavor: string; to?: string[] | null };
+  },
+  me: string | undefined
+): boolean {
+  switch (step.state) {
+    case 'running':
+      return step.claimed_by === me;
+    case 'waiting': {
+      const to = step.wait?.flavor === 'ask' ? (step.wait.to ?? []) : [];
+      return to.includes(me ?? '') || to.includes('human');
+    }
+    case 'open':
+      return step.ready && (step.owner === me || step.owner === 'human');
+    default:
+      return false;
+  }
+}
+
 type StatusLike = {
   state: StepState;
   ready: boolean;
@@ -280,4 +328,77 @@ export function fileView(
   if (INLINE_IMAGES.includes(t)) return 'image';
   if (t === 'application/pdf') return 'pdf';
   return 'download';
+}
+
+type TurnLike = {
+  needs?: { who: string; count: number }[] | null;
+  running?: { member: string }[] | null;
+  waiting?: { waiting_on?: string; until?: string }[] | null;
+  unattended: boolean;
+};
+
+// TaskTurn is what a task's line in a board says about whose turn it is:
+// the member's own turn first (they are on it, or it needs them), else who
+// it is with, else what it waits on; and whether nothing moves, so it is
+// back with its driver.
+export type TaskTurn = {
+  mine?: 'running' | 'turn';
+  with: string[]; // handles and pools, those working on it first
+  waiting: number;
+  unattended?: string; // the driver, when the task is unattended
+};
+
+export function taskTurn(
+  turn: TurnLike,
+  driver: string,
+  me: string | undefined
+): TaskTurn {
+  const running = (turn.running ?? []).map((r) => r.member);
+  const needs = (turn.needs ?? []).map((n) => n.who);
+  const waiting = (turn.waiting ?? []).length;
+  if (me && running.includes(me)) return { mine: 'running', with: [], waiting };
+  if (
+    (me && needs.includes(me)) ||
+    needs.includes('human') ||
+    (turn.unattended && driver === me)
+  ) {
+    return { mine: 'turn', with: [], waiting };
+  }
+  const withWho = [...new Set([...running, ...needs])].filter(
+    (w) => w !== me && w !== 'unassigned'
+  );
+  return {
+    with: withWho,
+    waiting,
+    unattended: turn.unattended && withWho.length === 0 ? driver : undefined,
+  };
+}
+
+// turnHint spells a task's turn out in full, for the pointer: what the
+// line's few words leave out.
+export function turnHint(
+  turn: TurnLike & { why?: string },
+  driver: string,
+  me: string | undefined
+): string {
+  const parts: string[] = [];
+  for (const r of turn.running ?? []) {
+    parts.push(`${r.member === me ? 'You are' : `${r.member} is`} working`);
+  }
+  for (const n of turn.needs ?? []) {
+    parts.push(
+      n.who === 'unassigned'
+        ? `${n.count} ready, unassigned`
+        : `Needs ${ownerText(n.who, me)} (${n.count})`
+    );
+  }
+  for (const w of turn.waiting ?? []) {
+    parts.push(w.waiting_on ? `Waiting on ${w.waiting_on}` : 'Waiting');
+  }
+  if (turn.unattended) {
+    parts.push(
+      `Unattended: back with ${ownerText(driver, me)}${turn.why ? ` (${turn.why})` : ''}`
+    );
+  }
+  return parts.join(' · ');
 }

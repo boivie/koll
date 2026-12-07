@@ -243,6 +243,10 @@ pm$ koll board house --json
           }
         ],
         "unattended": false
+      },
+      "progress": {
+        "done": 1,
+        "total": 12
       }
     },
     {
@@ -257,6 +261,10 @@ pm$ koll board house --json
         "waiting": [],
         "unattended": true,
         "why": "no steps yet"
+      },
+      "progress": {
+        "done": 0,
+        "total": 0
       }
     },
     {
@@ -264,14 +272,22 @@ pm$ koll board house --json
       "title": "Internet is down",
       "state": "on_hold",
       "driver": "pm",
-      "updated_at": "2027-03-01T09:08:00Z"
+      "updated_at": "2027-03-01T09:08:00Z",
+      "progress": {
+        "done": 0,
+        "total": 0
+      }
     },
     {
       "path": "house/clean-the-gutters",
       "title": "Clean the gutters",
       "state": "done",
       "driver": "anna",
-      "updated_at": "2027-03-01T09:09:00Z"
+      "updated_at": "2027-03-01T09:09:00Z",
+      "progress": {
+        "done": 0,
+        "total": 0
+      }
     }
   ]
 }

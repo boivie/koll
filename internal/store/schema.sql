@@ -133,7 +133,8 @@ CREATE TABLE sections (
 ) STRICT;
 
 -- owner_kind 'member' names owner_member_id; 'human' and 'agent' are the
--- pools; NULL is unassigned. ready is maintained by reconcile alone, so the
+-- pools; NULL is unassigned. finished_by and finished_at are set while the
+-- step is done or dropped. ready is maintained by reconcile alone, so the
 -- cross-board queries can read it from an index instead of walking every
 -- task's dependencies.
 CREATE TABLE steps (
@@ -157,6 +158,8 @@ CREATE TABLE steps (
     created_by      INTEGER NOT NULL REFERENCES members(id),
     created_at      TEXT    NOT NULL,
     updated_at      TEXT    NOT NULL,
+    finished_by     INTEGER REFERENCES members(id), -- who completed or dropped it
+    finished_at     TEXT,
     UNIQUE (task_id, slug),
     CHECK ((owner_kind = 'member') = (owner_member_id IS NOT NULL))
 ) STRICT;

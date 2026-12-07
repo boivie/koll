@@ -311,6 +311,7 @@ func (s *Service) CompleteStep(ctx context.Context, actor Actor, ref SectionRef,
 		}
 		stateBefore := st.State
 		st.State, st.ClaimedBy, st.ClaimedAt, st.UpdatedAt = StepDone, 0, nil, c.now
+		st.FinishedBy, st.FinishedAt = pc.me.ID, &c.now
 		if err := c.tx.UpdateStep(c.ctx, st); err != nil {
 			return err
 		}
@@ -360,6 +361,7 @@ func (s *Service) DropStep(ctx context.Context, actor Actor, ref SectionRef, rea
 		}
 		stateBefore := st.State
 		st.State, st.DropReason, st.ClaimedBy, st.ClaimedAt, st.UpdatedAt = StepDropped, reason, 0, nil, c.now
+		st.FinishedBy, st.FinishedAt = pc.me.ID, &c.now
 		if err := c.tx.UpdateStep(c.ctx, st); err != nil {
 			return err
 		}
@@ -402,6 +404,7 @@ func (s *Service) ReopenStep(ctx context.Context, actor Actor, ref SectionRef, r
 		}
 		stateBefore := st.State
 		st.State, st.DropReason, st.UpdatedAt = StepOpen, "", c.now
+		st.FinishedBy, st.FinishedAt = 0, nil
 		if err := c.tx.UpdateStep(c.ctx, st); err != nil {
 			return err
 		}

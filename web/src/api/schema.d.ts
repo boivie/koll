@@ -1287,6 +1287,7 @@ export interface components {
       due?: string;
       overdue?: boolean;
       path: string;
+      progress: components['schemas']['Progress'];
       /** @enum {string} */
       state: 'active' | 'on_hold' | 'done' | 'abandoned';
       summary?: string;
@@ -1612,6 +1613,18 @@ export interface components {
       /** @description Why it was not delivered. */
       error?: string;
     };
+    Progress: {
+      /**
+       * Format: int64
+       * @description Steps done.
+       */
+      done: number;
+      /**
+       * Format: int64
+       * @description Steps that count: every step but the dropped ones.
+       */
+      total: number;
+    };
     PushFailure: {
       /** Format: int64 */
       attempts: number;
@@ -1814,6 +1827,10 @@ export interface components {
       /** Format: date-time */
       due?: string;
       fields: components['schemas']['Field'][] | null;
+      /** Format: date-time */
+      finished_at?: string;
+      /** @description Who completed or dropped the step, while it is done or dropped. */
+      finished_by?: string;
       owner?: string;
       /** @description The waits the step had before, oldest first, with any answers. */
       past_waits: components['schemas']['Wait'][] | null;
@@ -1849,6 +1866,10 @@ export interface components {
       /** Format: date-time */
       due?: string;
       fields: components['schemas']['Field'][] | null;
+      /** Format: date-time */
+      finished_at?: string;
+      /** @description Who completed or dropped the step, while it is done or dropped. */
+      finished_by?: string;
       /** @description A member's handle, human or agent (any of them), or empty for nobody. */
       owner?: string;
       /** @description board/task/step: how to refer to the step. */
@@ -2100,6 +2121,8 @@ export interface components {
        */
       kind: 'wait' | 'ask' | 'running';
       overdue?: boolean;
+      /** @description wait and ask: whom the step is for, a handle, human or agent; absent for nobody. */
+      owner?: string;
       /** @description The step's path. */
       path: string;
       /**
