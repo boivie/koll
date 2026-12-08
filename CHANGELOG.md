@@ -10,8 +10,16 @@ into `backups/` in the data directory.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
 ### Added
 
+- `koll next --wait <duration>` waits until something is your turn, so an
+  agent can idle without polling.
+- `koll board <board>` and its API response list the board's members, the
+  handles steps are given to and asks are sent to.
+- Links to a step on the task page (`/<board>/<task>#step-<slug>`), with
+  Copy link on an open step.
 - Steps record who finished them and when: `finished_by` and `finished_at`,
   set when a step is completed or dropped and cleared when it is reopened, and
   returned by the API. Steps finished before the upgrade have neither.
@@ -26,7 +34,11 @@ into `backups/` in the data directory.
 
 ### Changed
 
-- Overall UI improvements.
+- A calmer web app: the task page shows its controls when asked for, a
+  step's mark says who does it and where it stands, and every list reads
+  the way the plan does.
+- `koll summary set` no longer needs `--version`; it is still checked when
+  given.
 - `koll serve` checks that the disk has room for twice the database before
   migrating it, and when it does not, refuses to start and changes nothing.
 - `koll --help` now prints a concise overview.
@@ -36,6 +48,11 @@ into `backups/` in the data directory.
   at `/docs`.
 - The README is a short front door; deployment, backups and the rest moved
   into the documentation.
+
+### Fixed
+
+- A task created from a plan document with a summary starts at version 1,
+  not 2.
 
 ## [0.1.0] - 2026-12-06
 
@@ -82,5 +99,6 @@ The first release.
   directory, and a copy of the database before every schema upgrade.
 - Prometheus metrics on an address of their own (`--metrics-listen`).
 
-[Unreleased]: https://github.com/boivie/koll/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/boivie/koll/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/boivie/koll/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/boivie/koll/releases/tag/v0.1.0
