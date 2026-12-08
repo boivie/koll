@@ -96,8 +96,11 @@ koll task abandon house/paint-the-house --reason "Selling the house instead"
 
 Putting a task on hold is the way to keep a draft plan from starting: its
 steps keep their states but leave every queue until the task is active again.
-A wait's time can still pass while the task is on hold; the step then opens,
-and becomes ready when the task is active again.
+A task on hold gives no step its turn, so no wait step or timer starts
+waiting. Those already waiting go on: a timer's due can pass, and the clock
+completes it; a wait step's look can come, and it is ready for its owner
+once the task is active again. An overdue wait or ask is reported when the
+task is active again.
 
 ## Unattended
 

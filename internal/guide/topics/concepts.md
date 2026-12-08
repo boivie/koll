@@ -47,8 +47,8 @@ their state), `done` and `abandoned` (with an optional reason). Any member
 can move a task to any state: `koll task hold|activate|done|abandon`.
 `koll board <board>` lists a board's members and its tasks with whose turn
 each is, and
-`koll waiting` what is in flight but not your turn: waits, asks for
-others, and steps others hold.
+`koll waiting` what is in flight but not your turn: wait steps and
+timers, asks for others, and steps others hold.
 
 Create a task with `koll task create`: with `--title` and no plan, from one
 sentence (`koll task create --board house "I want my house painted next
@@ -77,47 +77,104 @@ Positions count from 1; a position left out means last.
 A step has a title; a markdown description that says what to do and, by
 convention, when it is done ("Done when: …"); an optional **owner** (a
 member's handle, `human`, `agent`, or nobody); an optional **due** time;
-**fields**; **after** (the steps it comes after); and artifacts.
+**fields**; **after** (the steps it comes after); artifacts; and a
+**kind**:
+
+| Kind    | What it is                     | Owner                                  | Ends when                                   |
+| ------- | ------------------------------ | -------------------------------------- | ------------------------------------------- |
+| `work`  | something a member does        | a member, a pool, or nobody            | someone completes it                        |
+| `wait`  | something outside Koll happens | whoever will say it happened, or nobody | someone completes it, when it has happened  |
+| `timer` | time passes                    | none                                   | its due passes and the clock completes it   |
 
 Step states:
 
 | State     | Meaning                                                                                     |
 | --------- | ------------------------------------------------------------------------------------------- |
 | `open`    | not started; **ready** once its task is active and every step in `after` is done or dropped |
-| `running` | claimed by one member, who is working it                                                    |
-| `waiting` | paused on an `ask` to members, or a `wait` on the outside world or the clock                |
+| `running` | claimed by one member, who is working it (work steps only)                                  |
+| `waiting` | a wait step or timer waiting for its time, or a step paused on an `ask`                     |
 | `done`    | finished, with its required fields filled                                                   |
 | `dropped` | no longer needed, with a reason                                                             |
 
-`after` is advice, not a lock: it decides when a step becomes ready, but any
-member can claim an `open` step out of order. A dropped step does not hold
-up the steps after it. Steps can run in parallel.
+`after` is advice, not a lock: it decides when a step's **turn** comes,
+but any member can claim an `open` work step out of order. A dropped step
+does not hold up the steps after it. Steps can run in parallel.
+
+A step's turn comes when its task is active, it is `open`, and everything
+in its `after` is finished. A work step then becomes ready. A wait step or
+timer starts waiting instead, and times counted from its turn (`within`,
+`for`) count from then.
 
 Change a plan with `koll step add|edit|move`, `koll section
 add|rename|move|delete`, or many changes at once with `koll plan apply`.
 Agents give a `--reason` for every plan change.
 
-## Waiting: ask and wait
+## Waiting: wait steps, timers and asks
 
-A step that cannot go on right now is paused in place, not replaced by new
-steps. Pausing releases any claim.
+Nothing waits without a time. Every wait step, timer and ask has a due, and
+a wait never goes on past its due without someone moving it.
 
-- **`ask`** puts a question or request to members (`--to victor`,
-  `--to human`, or several: `--to victor,pm`). It shows up in their queue;
-  any of them, or any human, answers it with `koll answer`. The answer is
-  stored word for word on the step, which opens again for its owner, who
-  turns the answer into fields, Decisions or plan changes. An ask is for one
-  question or request, not a conversation.
-- **`wait`** waits on the outside world (`--on "3 painters for quotes"`),
-  on the clock (`--until fri 09:00`), or both, with an optional `--note`. A
-  waiting step leaves every queue and is listed by `koll waiting`. At
-  `--until` it opens again by itself; with no `--until` it waits until
-  someone ends it.
+**Wait steps.** When something outside Koll must happen before work can go
+on (a pull request merged, painters' quotes in, a deploy live), the plan
+has a step for it, of kind `wait`:
 
-Anyone may end a wait early with `koll resume <step>`, or complete or drop a
-waiting step directly. To put a step off until a date, plan a timer in
-front of it, which the clock completes: `koll step add … --kind timer --until 2027-03-01`,
-and give the step `--after` it.
+- **Name it by the event**: "PR #212 merged", "Painters send their
+  quotes", not what someone does meanwhile.
+- **Its owner is whoever will say it happened**: the person who will see
+  the quotes arrive, or an agent that watches the pull request. Koll never
+  checks the outside world itself.
+- **It has a due**: when it should have happened, as a time (`--due`) or
+  counted from its turn (`--within 3d`). `--every 1d` has its owner look
+  that often until then.
+
+On its turn a wait step starts waiting. It is in no queue while it waits.
+At its next look (its `every`, or its due) it is ready for its owner, and
+`koll next` lists it as `look, yours: did it happen?`. Then the owner:
+
+- completes it when it happened (`koll complete <step> --field …`), which
+  makes the steps after it ready;
+- says "not yet" with `koll wait <step> [--until <time>] [--note "…"]`: it
+  waits again until `--until`, or else its next `every` or its due. The
+  note records what you saw ("2 of 3 quotes in");
+- moves the due when it will take longer (`koll wait <step> --due <time>`,
+  or `koll step edit <step> --due <time>`); or
+- drops it when it will not happen and the plan must change.
+
+Once its due has passed, a wait step is **overdue**: "not yet" then needs
+a new due (`--due`). When its owner is not a person (an agent, the `agent`
+pool, or nobody), the task's driver also gets an `overdue` Attention item.
+Anyone may complete a wait step, at any time, and anyone may move its due.
+Wait steps are never claimed.
+
+**Timers.** A step of kind `timer` waits for time to pass: `--for 2d`
+from its turn, or `--until <time>`. It has no owner and no fields, and the
+clock completes it, which makes the steps after it ready. To put a step off
+until a date, plan a timer in front of it:
+`koll step add <task> "Not before May 1" --kind timer --until 2027-05-01`,
+and give the step `--after` it. Complete a timer to end it early, or move
+its due with `koll step edit <step> --until <time>`.
+
+**`koll wait` on a work step.** When work you are doing turns out to need
+something outside Koll first, `koll wait <step> --on "<event>" --until
+<time> [--due <time>] [--owner <who>]` adds a wait step titled `--on` just
+before your step, owned by `--owner` or you, with its first look at
+`--until` and its due at `--due` (or `--until`). Your step comes after it,
+your claim is released, and it is ready again for its owner once the wait
+step is done.
+
+**Asks.** `ask` pauses a work or wait step in place on a question or
+request to members (`--to victor`, `--to human`, or several:
+`--to victor,pm`), and releases any claim. It shows up in their queues;
+any of them, or any human, answers it with `koll answer`. The answer is
+stored word for word on the step, which opens again for its owner, who
+turns the answer into fields, Decisions or plan changes. An ask is for one
+question or request, not a conversation. It is due in two days unless
+`--due` says otherwise; past its due it is shown late, and the driver is
+told unless they were asked.
+
+`koll resume <step>` ends an ask early, without an answer; on a waiting
+wait step it brings the look forward to now. `koll waiting` lists what is
+waiting; `koll waiting --mine` the wait steps you own that are waiting.
 
 ## Fields and Decisions
 
@@ -189,6 +246,7 @@ Times you give are read in your time zone (`koll whoami` shows it): a date
 with an offset, `+30m`, `+2h`, `+3d`, `+1w`, `today 17:00`, `tomorrow`, or
 a weekday with an optional time (`fri`, `fri 09:00`: the next one after
 today). Output prints times in UTC, as `2027-03-01T09:00:00Z`.
+Durations (`--within`, `--every`, `--for`) are `30m`, `2h`, `3d` or `1w`.
 
 ## Error codes
 

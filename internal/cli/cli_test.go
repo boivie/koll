@@ -316,6 +316,7 @@ func TestWaiting(t *testing.T) {
 	h.koll("pm", "show", "paint-the-house/quotes")
 	h.koll("pm", "show", "paint-the-house/3-painters-send-quotes")
 	h.koll("pm", "answer", "paint-the-house/3-painters-send-quotes", "x")
+	h.koll("pm", "claim", "paint-the-house/3-painters-send-quotes")
 	h.koll("pm", "waiting", "--mine")
 	h.koll("victor", "waiting", "--mine")
 	h.clock.Advance(49 * time.Hour)

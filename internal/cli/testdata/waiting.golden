@@ -104,7 +104,11 @@ note:
 description: none
 
 pm$ koll answer paint-the-house/3-painters-send-quotes x
-stderr| error (conflict): step house/paint-the-house/3-painters-send-quotes waits on 3 painters send quotes, not on an answer; end the wait with koll resume
+stderr| error (conflict): step house/paint-the-house/3-painters-send-quotes waits on 3 painters send quotes, not on an answer: complete it when it has happened, or end the wait now (koll resume)
+[exit 3]
+
+pm$ koll claim paint-the-house/3-painters-send-quotes
+stderr| error (conflict): step house/paint-the-house/3-painters-send-quotes is a wait step: nobody works it, so it cannot be claimed; complete it when it has happened
 [exit 3]
 
 pm$ koll waiting --mine

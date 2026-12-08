@@ -134,7 +134,7 @@ Flags:
       --field stringArray    a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable)
       --for string           a timer waits this long from its turn, such as 2d
       --kind string          work (the default); wait: something outside Koll happens, and its owner completes it (needs --due or --within); timer: time passes, and the clock completes it (needs --for or --until)
-      --owner string         who works it: a member's handle, human or agent; nobody when left out
+      --owner string         who works it (a wait step: who will say it happened): a member's handle, human or agent; nobody when left out
       --position int         1 is first in the section; last when left out
       --reason string        why (required from agents)
       --section string       the section to add it to; the first when left out

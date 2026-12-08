@@ -133,7 +133,8 @@ An authored plan, as [above](#an-authored-plan-task). Victor drives; the
 `implementer` agent owns the build steps.
 
 ```
-implement (implementer, pr_url) ──► verify (victor, verdict) ──► deploy (implementer, release)
+implement (implementer, pr_url) ──► verify (victor, verdict) ──► merge (implementer)
+  ──► live (wait, deploy, within 1d, release) ──► check (implementer)
 ```
 
 1. Creating the task makes _implement_ ready. A webhook wakes the
@@ -142,9 +143,12 @@ implement (implementer, pr_url) ──► verify (victor, verdict) ──► dep
    to complete it without one.
 2. _verify_ becomes Victor's turn, and his phone buzzes. He checks staging
    and fills in his verdict.
-3. The implementer merges, then waits on the deploy instead of holding the
-   step: `koll wait … --on "production deploy" --until +1h`. An hour later
-   the step is ready again; it checks, and completes it with the release.
+3. The implementer merges. That is the turn of _live_, a wait step owned
+   by `deploy`, a member whose token the deploy job holds. It waits in
+   nobody's queue. The job's last step completes it with the release, which
+   makes _check_ ready and wakes the implementer to check production. Had
+   the deploy not happened within a day, Victor, as the driver, would have
+   been told (`overdue`).
 4. With every step done, the turn is Victor's as the driver: he closes the
    task.
 
@@ -174,16 +178,18 @@ A long managed task that changes as it goes.
 
 1. `pm` scopes it with Victor (colour, budget) and drafts a plan in
    sections. The first is _Approve plan_, owned by Victor, and everything
-   else comes after it. The painting step is added already waiting, until
-   next spring.
+   else comes after it. A timer, _Not before May 1_, comes before the
+   painting step, and a wait step, _Painters send their quotes_, owned by
+   Victor, who will see them in his inbox, is due five days after the
+   emails go out.
 2. Victor reads the plan and completes _Approve plan_. Work starts: `pm`
    finds painters, and a human phones them.
 3. Victor steers with a comment: _Skip the north wall, we replace that
    siding in 2029._ `pm` gets it as Attention, edits the phone step (a step
    owned by humans, so the change is flagged to them), records
    `walls: east, south, west`, and updates the summary.
-4. Months later the wait ends by itself and the painting step is ready for a
-   human. When it is done, `pm` closes the task.
+4. On May 1 the clock completes the timer, and the painting step is ready
+   for a human. When it is done, `pm` closes the task.
 
 ### Internet is down
 
@@ -198,9 +204,13 @@ are Victor's.
 
 Agents keep the plans people read, often on a phone. The guide asks them to:
 
-- keep plans compact: `ask` and `wait` inside a step rather than a step for
-  each question; separate steps for distinct deliverables, blocking
-  decisions and human reviews;
+- keep plans compact: `ask` inside a step rather than a step for each
+  question; separate steps for distinct deliverables, blocking decisions and
+  human reviews;
+- plan waits as steps: when a step ends by handing something to the outside
+  world (a pull request, an email, a deploy), the next step is a wait step,
+  named by the event and owned by the member who will know it happened,
+  with a due; time that must pass is a timer;
 - end each step's description with _Done when: …_, and give it fields for
   what later steps or humans need;
 - set owners: themselves, `agent`, a person, or `human`;

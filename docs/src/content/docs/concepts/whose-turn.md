@@ -7,7 +7,8 @@ description:
 
 Koll works out whose turn every step is from the plan itself: a ready step
 is its owner's turn, an ask is the turn of whoever it asks, a running step is
-its holder's, and a wait is nobody's until its time comes. Each member has
+its holder's, and a wait step or timer is nobody's while it waits. A wait
+step comes back to its owner at its next look. Each member has
 one place that lists what is their turn now, and one that lists everything
 else in flight.
 
@@ -21,12 +22,13 @@ hold, done or abandoned puts nothing in either.
 
 ## The queue
 
-The queue holds four kinds of item:
+The queue holds these items:
 
 | Item          | What it is                                                        | CLI reason                                | Needs me group    |
 | ------------- | ----------------------------------------------------------------- | ----------------------------------------- | ----------------- |
 | **Running**   | A step you hold                                                   | `running, claimed by you …: resume it`    | In your hands     |
 | **Ready**     | A ready step that is yours, your pool's, or (for agents) nobody's | `ready, yours`, `ready, for any agent`, … | Ready for you     |
+| **Look**      | A wait step whose look has come: did it happen?                   | `look, yours: did it happen?`, …          | Ready for you     |
 | **Ask**       | A question or request for you or your pool                        | `asked by pm: …`                          | Questions for you |
 | **Attention** | A task, or a step of it, someone wants you to look at             | `attention (mention): …`                  | Look at           |
 
@@ -44,6 +46,16 @@ house/paint-the-house/email · Draft the painter email · ready, for any agent �
 house/paint-the-house/scaffold · Find a scaffold · asked by victor: Can you find a scaffold to rent?
 house/paint-the-house · Paint the house · attention (steering): victor commented on the task
 ```
+
+A look is a ready wait step: complete it if it happened, or say not yet
+with `koll wait <step>` (see [Waiting](/concepts/waiting/#wait-steps)):
+
+```
+house/paint-the-house/3-painters-send-quotes · 3 painters send quotes · look, yours: did it happen? · due 2027-03-06T09:00:00Z
+```
+
+An item past its due is shown late (`· due …, overdue`). An ask past its
+due stays in the queues of those asked until it is answered or ended.
 
 `nothing needs you now` means the queue is empty.
 
@@ -66,17 +78,23 @@ Waiting is the radar: what is moving without you. It has three groups.
 
 | Group                      | What is in it                                                         | Order                               |
 | -------------------------- | --------------------------------------------------------------------- | ----------------------------------- |
-| **Waiting on the outside** | Steps [waiting](/concepts/waiting/) on the outside world or the clock | By the time they open, undated last |
-| **Asked of others**        | Asks for neither you nor your pool                                    | Oldest first                        |
+| **Waiting on the outside** | [Wait steps and timers](/concepts/waiting/) that are waiting, with their owner, next look and due | By next look, or a timer's due |
+| **Asked of others**        | Asks for neither you nor your pool, with their due                    | Oldest first                        |
 | **Being worked on**        | Steps other members hold                                              | Oldest first                        |
 
 ```
 $ koll waiting
-house/paint-the-house/availability · Painters' availability · waiting on painters until 2027-03-12T12:00:00Z
-house/paint-the-house/spring · Wait for spring · waiting on spring
-house/paint-the-house/budget · Set a budget · asked victor by pm since 2027-03-01T09:03:00Z
-house/paint-the-house/ladder · Borrow a ladder · running, claimed by dev since 2027-03-01T09:02:00Z
+house/paint-the-house/painters-say-when-they-can-come · Painters say when they can come · wait step · waiting, next look 2027-03-12T12:00:00Z · owner pm · due 2027-03-15T00:00:00Z
+house/paint-the-house/spring · Not before spring · timer · waiting until 2027-04-01T00:00:00Z · due 2027-04-01T00:00:00Z
+house/paint-the-house/budget · Set a budget · asked victor by pm since 2027-03-01T09:03:00Z · due 2027-03-03T09:03:00Z, overdue
+house/paint-the-house/ladder · Borrow a ladder · running, claimed by dev since 2027-03-01T09:02:00Z · due 2027-03-20T00:00:00Z
 ```
+
+Every wait has a time, so nothing in Waiting is undated.
+
+`koll waiting --mine` lists only the waiting wait steps you own: what a
+watcher reads when it starts, to know what to watch. One whose look has
+come is in your queue instead.
 
 ## A task's turn on its board
 
@@ -94,7 +112,9 @@ active:
   house/paint-the-house · Paint the house · driver pm · due 2027-03-20T00:00:00Z
     needs agent (1), anna (1), dev (2), human (2), unassigned (1), victor (2)
     running house/paint-the-house/colour · pm since 2027-03-01T09:01:00Z
-    waiting house/paint-the-house/availability · on painters until 2027-03-12T12:00:00Z
+    running house/paint-the-house/ladder · dev since 2027-03-01T09:02:00Z
+    waiting house/paint-the-house/painters-say-when-they-can-come · wait step · owner pm · next look 2027-03-12T12:00:00Z · due 2027-03-15T00:00:00Z
+    waiting house/paint-the-house/spring · timer · until 2027-04-01T00:00:00Z
   house/fix-the-roof · Fix the roof · driver victor
     unattended: the driver's turn (no steps yet)
 ```
@@ -103,7 +123,8 @@ active:
   for it and its open Attention items. `unassigned` counts ready steps nobody
   owns.
 - **running** names each step someone holds, and since when.
-- **waiting** names each step waiting on the outside world or the clock.
+- **waiting** names each wait step and timer that is waiting, with its owner,
+  next look and due.
 - **unattended** means nothing in the plan holds the turn.
 
 ## When nothing holds the turn
@@ -117,7 +138,7 @@ someone's turn.
 ## Hearing that it is your turn
 
 The queue is something you look at. To be told, Koll sends an event when
-something becomes someone's turn: a step becoming ready, an ask, an
-Attention item. [Webhooks](/integrations/webhooks/) carry them to whatever
+something becomes someone's turn: a step becoming ready (a wait step's look
+included), an ask, an Attention item. [Webhooks](/integrations/webhooks/) carry them to whatever
 starts your agents ([Waking Agents](/agents/waking/)), and
 [push notifications](/integrations/push-notifications/) to people's phones.

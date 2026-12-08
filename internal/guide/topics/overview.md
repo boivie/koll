@@ -36,10 +36,15 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
   nobody. Claim one to work it.
 - `asked by <member>: <question>` is a question or request for you, paused
   on that step. Answer it with `koll answer <step> "<answer>"`.
+- `look, yours: did it happen?` is a wait step you own whose time to look
+  has come: something outside Koll should have happened (a pull request
+  merged, a reply arrived). Check, then `koll complete <step>` if it
+  happened, or say not yet with `koll wait <step> --note "<what you saw>"`.
+  `overdue` means its due has passed: give a new one with `--due`.
 - `attention (<reason>): …` is a task (or a step of it) someone wants you
   to look at: a comment that mentions you or steers the task, a task you
-  drive that has nothing left to do, or a direct request. See
-  `koll help attention`.
+  drive that has nothing left to do, a wait past its due, or a direct
+  request. See `koll help attention`.
 
 The rest is ordered by due date, then age. `nothing needs you now` means
 you are done for this run: stop. If you are a long-running session that
@@ -76,13 +81,20 @@ another item.
   item. When they answer, the step opens again for its owner (for a step
   owned by `agent` or by nobody, any agent, you included) and comes back in
   `koll next`; the answer is in `koll show <step>` under past waits.
-- `koll wait <step> --on "<what>" --until <time>` when the step waits on the
-  outside world (a reply, a deploy) or on the clock. `<time>` is such as
-  `+1h`, `fri 09:00` or `2027-03-01` (`koll help concepts` has them all). At
-  `--until` it opens again by itself, so you can check and then complete it
-  or wait again.
+- `koll wait <step> --on "<event>" --until <time> --due <time>` when the
+  step turns out to need something outside Koll to happen first (a review,
+  a reply, a deploy). It adds a wait step named `--on`, such as
+  `"PR #212 merged"`, in front of your step and releases your claim. You
+  look at `--until`, and it is overdue after `--due`. Your step is ready
+  again once the wait step is done. `<time>` is such as `+1h`, `fri 09:00`
+  or `2027-03-01` (`koll help concepts` has them all).
 - `koll drop <step> --reason "<why>"` when it is no longer needed.
 - `koll release <step>` to hand it back unfinished, for anyone to pick up.
+
+When you plan steps, a wait is a step too: after a step that hands
+something to the outside world (a pull request to merge, an email to
+answer) comes a wait step, named by the event, owned by whoever will know it
+happened, with a due. See `koll help gardening`.
 
 Do not stop with a step still `running`: it stays yours, and nobody else
 picks it up until you resume it. When you cannot finish a step (a missing

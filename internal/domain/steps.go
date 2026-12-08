@@ -62,6 +62,12 @@ func stateError(pc *planCtx, st store.Step, what string) error {
 	case StepDropped:
 		return Errorf(CodeConflict, "step %s was dropped; reopen it first (koll reopen) to %s it", path, what)
 	case StepWaiting:
+		switch kindOf(st) {
+		case StepKindWait:
+			return Errorf(CodeConflict, "step %s is a wait step and is waiting: complete it when it has happened, or end the wait now (koll resume) to %s it", path, what)
+		case StepKindTimer:
+			return Errorf(CodeConflict, "step %s is a timer and is waiting until its due: complete it to end it now, or move its due (koll step edit --until)", path)
+		}
 		return Errorf(CodeConflict, "step %s is waiting; it opens again when its wait ends: answer its ask (koll answer) or end the wait now (koll resume)", path)
 	}
 	return Errorf(CodeConflict, "step %s is %s; you cannot %s it", path, st.State, what)
@@ -77,6 +83,13 @@ func (s *Service) ClaimStep(ctx context.Context, actor Actor, ref SectionRef) er
 		if err != nil {
 			return err
 		}
+		if st.State == StepOpen || st.State == StepWaiting {
+			// Before the state: a waiting wait step is not claimed when its
+			// wait ends either, and saying why helps more than "waiting".
+			if err := notForWaits(pc, st, "claimed"); err != nil {
+				return err
+			}
+		}
 		switch st.State {
 		case StepRunning:
 			if st.ClaimedBy == pc.me.ID {
@@ -86,9 +99,6 @@ func (s *Service) ClaimStep(ctx context.Context, actor Actor, ref SectionRef) er
 		case StepOpen:
 		default:
 			return stateError(pc, st, "claim")
-		}
-		if err := notForWaits(pc, st, "claimed"); err != nil {
-			return err
 		}
 		ok, err := c.tx.ClaimStep(c.ctx, st.ID, pc.me.ID, c.now)
 		if err != nil {

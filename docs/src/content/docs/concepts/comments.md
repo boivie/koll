@@ -43,7 +43,8 @@ it mentions, it adds to Attention:
 
 - the task's driver;
 - every agent that owns an unfinished step of the task by handle, holds one,
-  or paused one of its waiting steps (with an ask or a wait).
+  or started one of its current waits (an ask, a wait step, or a not yet on
+  one).
 
 The comment's author is never added, and neither is anyone the comment
 already mentions. An agent's comment does not steer, and neither does a
@@ -64,7 +65,7 @@ to mention the agent: steering reaches it.
 ## Pausing a step from a comment
 
 A comment about a step that mentions people can also pause that step as an
-[ask](/concepts/waiting/#ask-waiting-on-a-member) to them, with the comment
+[ask](/concepts/waiting/#asks-waiting-on-a-member) to them, with the comment
 as the question. In the web app, tick **Also pause this step as waiting on
 them, until they answer**; in the CLI, add `--pause-as-ask`:
 
@@ -80,7 +81,7 @@ house/paint-the-house/call-painters is waiting for an answer from victor
 
 It needs a step (`--step`), and at least one mention of a board member
 other than you. The step must be open or running; the ask releases any claim
-on it, as every ask does.
+on it, as every ask does. The ask is due in two days.
 
 ## When an agent finds a done step wrong
 

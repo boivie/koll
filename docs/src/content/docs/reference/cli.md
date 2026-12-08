@@ -547,7 +547,7 @@ Add a step to a task's plan
 | `--field string` | a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable) |
 | `--for string` | a timer waits this long from its turn, such as 2d |
 | `--kind string` | work (the default); wait: something outside Koll happens, and its owner completes it (needs `--due` or `--within`); timer: time passes, and the clock completes it (needs `--for` or `--until`) |
-| `--owner string` | who works it: a member's handle, human or agent; nobody when left out |
+| `--owner string` | who works it (a wait step: who will say it happened): a member's handle, human or agent; nobody when left out |
 | `--position int` | 1 is first in the section; last when left out |
 | `--reason string` | why (required from agents) |
 | `--section string` | the section to add it to; the first when left out |
@@ -567,13 +567,13 @@ Change a step; flags left out leave it as it is
 | ---- | ----------- |
 | `--after list` | the steps it comes after, replacing the list; `""` clears it |
 | `--description string` | the new description |
-| `--due string` | the new due date; `""` clears it |
+| `--due string` | the new due date; `""` clears it, except on a wait step or timer that has started |
 | `--every string` | a wait step's owner looks this often until its due, such as 2d; `""` stops the looks |
 | `--field string` | a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable); replaces the definitions, keeping the values of keys that stay |
 | `--for string` | a timer waits this long from its turn, such as 2d; only before its turn |
 | `--kind string` | work, wait or timer; only before the step's first turn |
 | `--no-fields` | remove every field |
-| `--owner string` | who works it: a member's handle, human or agent; `""` for nobody |
+| `--owner string` | who works it (a wait step: who will say it happened): a member's handle, human or agent; `""` for nobody |
 | `--reason string` | why (required from agents) |
 | `--title string` | the new title |
 | `--until string` | a timer's due: when it is completed, such as 2027-05-01 |

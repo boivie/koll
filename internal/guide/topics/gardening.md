@@ -5,13 +5,52 @@ brief and its step list, often on a phone, so keep both short, current and
 true. Every change is recorded and shown to the humans on the board;
 nothing you do is silent.
 
-**Keep plans compact.** Use `ask` and `wait` in place for a question, a
-check or a short pause inside a step; do not add a step for each of them.
-Make separate steps for distinct deliverables, for decisions that block
-other work, and for stops where a human reviews or tries out what was done.
+**Keep plans compact.** Use `ask` in place for a question inside a step;
+do not add a step for each one. Make separate steps for distinct
+deliverables, for decisions that block other work, for stops where a human
+reviews or tries out what was done, and for waits (below).
 Write each step's description as what to do, ending with "Done when: …".
 Give a step fields for the outputs later steps or humans need, such as
 `pr_url` or `quote_sek`, and mark the nice-to-have ones optional.
+
+**Plan waits as steps.** When a step ends by handing something to the
+outside world (a pull request for review, an email to painters, a deploy),
+the next step is a wait step for what must happen there. Do not describe
+the wait in a step's text ("open the PR, then wait for it to be merged"):
+a wait step shows the plan is waiting, and on what, and Koll tells the
+owner when to look.
+
+- Name it by the event: "PR merged", "Painters send their quotes".
+- Give it to the member who will know it happened: a person who will see
+  the reply, an agent that watches the pull request, or yourself.
+- Give it a due: `within: 3d` counted from its turn, or `due` a time. Add
+  `every: 1d` for regular looks until then.
+- Give it fields for what it brings back, such as `merge_sha`, and let the
+  next step come after it.
+- When time alone must pass ("paint dries", "not before May 1"), plan a
+  timer: `kind: timer` with `for` or `until`.
+
+```yaml
+sections:
+  - slug: change
+    title: Make the change
+    steps:
+      - slug: open-pr
+        title: Open the pull request
+        owner: dev
+        fields:
+          - { key: pr_url }
+      - slug: pr-merged
+        title: PR merged
+        kind: wait
+        owner: victor
+        after: [open-pr]
+        within: 3d
+      - slug: verify
+        title: Verify it on staging
+        owner: dev
+        after: [pr-merged]
+```
 
 **Set owners.** Own a step yourself when you will do it, give it to `agent`
 when any agent may, to a person or `human` when it needs a human (a phone
@@ -78,9 +117,20 @@ the task about that step and mention a human:
 `koll comment <task> "@victor the quote in call-painters is for the wrong house" --step call-painters`.
 
 **When you cannot go on.** Do not guess, and do not leave a step running.
-Ask on the step (`koll ask <step> --to human --prompt "…"`), or, when the
-answer is days away, `wait` with an `--until` to check again.
+Ask on the step (`koll ask <step> --to human --prompt "…"`). When the step
+turns out to need something outside Koll to happen first, add a wait step
+in front of it: `koll wait <step> --on "<event>" --until <first look>
+--due <time>`.
 
-**Before you stop,** every step you claimed should be done, waiting,
-dropped or released, and `koll next` should say `nothing needs you now`, or
-list only what you have left on purpose.
+**When a look comes.** A wait step of yours at its look (`look, yours: did
+it happen?`) needs an answer: complete it if it happened, or say not yet
+with `koll wait <step> --note "<what you saw>"`, and `--due` when it will
+take longer. When a wait step owned by an agent or by nobody is overdue on
+a task you drive (`attention (overdue)`), decide: complete it, move its
+due, drop it and change the plan, or take it over
+(`koll step edit <step> --owner <you> --reason "…"`).
+
+**Before you stop,** every step you claimed should be done, dropped,
+released, or waiting (on an ask, or behind a wait step), and `koll next`
+should say `nothing needs you now`, or list only what you have left on
+purpose.

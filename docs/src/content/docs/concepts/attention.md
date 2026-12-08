@@ -6,9 +6,9 @@ description:
 ---
 
 Steps hold most turns: a ready step is its owner's, an ask is the turn of
-whoever it asks. **Attention** covers the rest: a comment that mentions you,
-a person steering a task you work on, a task you drive that has run out of
-steps.
+whoever it asks, a wait step's look is its owner's. **Attention** covers the
+rest: a comment that mentions you, a person steering a task you work on, a
+task you drive that has run out of steps, a wait that went past its due.
 
 Each task has an Attention set. An item names a member, a reason, and
 sometimes a step. While it is open, the task is in that member's queue (under
@@ -21,10 +21,11 @@ task page lists the open items, yours under **For you**, and
 | Reason       | Added when                                                                                                                | Shown as                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------- | ----------------------------------- |
 | `mention`    | A [comment](/concepts/comments/) on the task @mentions you                                                                | _victor mentioned you in a comment_ |
-| `steering`   | A person comments on an active task you drive or, if you are an agent, one whose unfinished steps you own, hold or paused | _victor commented on the task_      |
+| `steering`   | A person comments on an active task you drive or, if you are an agent, one whose unfinished steps you own, hold or started a wait on | _victor commented on the task_      |
 | `unattended` | You drive an active task and none of its steps is running, waiting or ready                                               | _no steps yet_, _no ready steps_, … |
 | `driver`     | Someone else made you the task's driver                                                                                   | _you are now the task's driver_     |
 | `manual`     | Someone added you by hand: `koll attention add <task> <handle> --reason "…"`                                              | The reason they gave                |
+| `overdue`    | You drive an active task, and a wait step owned by no person, or an ask not to you, passes its due                        | _due … and not done: complete it, move its due, or take it over_; for an ask, _asked …, due … and not answered: chase them, answer it yourself, or end it (koll resume)_ |
 
 Nobody gets an item for their own comment. A second mention while your item
 is still open adds nothing new. An item can be about one step (a comment
@@ -39,8 +40,9 @@ person who has them set up, so an agent can be woken and a person told.
 
 | Reason                                    | Cleared by                                                                                                                            |
 | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `mention`, `steering`, `manual`, `driver` | **Any write of yours on the task**: a comment, any step command, a change to the plan, the summary or a Decision; or acknowledging it |
+| `mention`, `steering`, `manual`, `driver`, `overdue` | **Any write of yours on the task**: a comment, any step command, a change to the plan, the summary or a Decision; or acknowledging it |
 | `unattended`                              | Koll, once the task has a turn again (a step is ready, running or waiting) or leaves active; or acknowledging it                      |
+| `overdue`                                 | Also Koll, once the wait step is finished or its due moves later, or the ask ends (answered, resumed, or its step completed or dropped) |
 
 So working on a task answers its Attention, and nobody has to remember to
 clear it. When an item needs nothing from you, acknowledge it: **Got it** on

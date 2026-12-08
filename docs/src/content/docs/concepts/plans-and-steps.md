@@ -1,8 +1,8 @@
 ---
 title: Plans and Steps
 description:
-  Sections and steps, the five step states, readiness and after, claims,
-  fields and completing, and who may change what.
+  Sections and steps, step kinds, the five step states, readiness and after,
+  claims, fields and completing, and who may change what.
 ---
 
 A task's **plan** is an ordered list of **steps**, grouped into
@@ -30,15 +30,29 @@ and the headers appear.
 
 | Part            | What it is                                                                                       |
 | --------------- | ------------------------------------------------------------------------------------------------ |
-| **Title**       | What to do, in a few words                                                                       |
+| **Title**       | What to do, in a few words; for a wait step, what will happen                                    |
+| **Kind**        | `work` (the default), `wait` or `timer`: see [step kinds](#step-kinds)                           |
 | **Description** | Markdown: what to do and, by convention, when it is done (_Done when: all three have answered._) |
 | **Owner**       | Who should do it: a member, `human`, `agent`, or nobody                                          |
-| **Due**         | An optional target time, for ordering and overdue                                                |
+| **Due**         | A target time, for ordering and overdue: optional on work steps, required on waits and timers    |
 | **Fields**      | The results it must produce, such as `quote_sek` or `pr_url`                                     |
 | **After**       | The steps it comes after                                                                         |
 
 Koll does not read the description: _Done when_ is for whoever works the
 step. What Koll checks are the [fields](#fields-and-completing).
+
+### Step kinds
+
+| Kind    | What it is                     | Ends when                                         |
+| ------- | ------------------------------ | ------------------------------------------------- |
+| `work`  | Something a member does        | Its owner, or anyone, completes it                |
+| `wait`  | Something outside Koll happens | Its owner, who says it happened, or anyone        |
+| `timer` | Time passes                    | The clock completes it at its due, or anyone does |
+
+A wait step is owned by whoever will say it happened, and a timer by
+nobody. Neither is ever claimed or running. When its turn comes, a wait or
+timer starts waiting instead of becoming ready. [Waiting](/concepts/waiting/)
+covers both.
 
 ### Owners
 
@@ -58,19 +72,20 @@ become queues.
 | State       | Meaning                                                                                  |
 | ----------- | ---------------------------------------------------------------------------------------- |
 | **open**    | Not started. **Ready** once its task is active and the steps it comes after are finished |
-| **running** | Claimed by one member, who is working it                                                 |
-| **waiting** | Paused on an ask to members, or a wait on the outside world or the clock                 |
+| **running** | Claimed by one member, who is working it (work steps only)                               |
+| **waiting** | Paused on an ask to members; or a wait step until its next look, a timer until its due   |
 | **done**    | Finished, with its required fields filled                                                |
 | **dropped** | No longer needed, with a reason                                                          |
 
 ```
-            claim                 ask, wait
+            claim                    ask
   ┌──────┐ ──────► ┌─────────┐ ───────────► ┌─────────┐
   │ open │         │ running │              │ waiting │
   └──────┘ ◄────── └─────────┘              └─────────┘
     ▲  │   release                             ▲   │
-    │  └─────────────── ask, wait ─────────────┘   │
-    └──────── answer, resume, its time comes ──────┘
+    │  └──── ask; a wait or timer's turn ──────┘   │
+    │        not yet on a wait step                │
+    └──── answer, resume, a wait step's look ──────┘
 
   open, running or waiting ── complete ──► done ──── reopen (people only) ──► open
   open, running or waiting ── drop ──────► dropped ── reopen (anyone) ──────► open
@@ -78,8 +93,10 @@ become queues.
 
 - **claim** and **release** start and stop work on a step; see
   [claims](#claims).
-- **ask** and **wait** pause a step in place, and **answer**, **resume** or
-  the clock opens it again: see [Waiting](/concepts/waiting/).
+- **ask** pauses a step in place, and **answer** or **resume** opens it
+  again. A wait step waits from its turn until its next look, and **not
+  yet** (`koll wait`) sends it back; a timer waits until the clock completes
+  it. See [Waiting](/concepts/waiting/).
 - **complete** works from open, running or waiting: a step can be finished
   without being claimed first, and finishing a waiting step ends its wait.
 - **drop** needs a reason, from everyone.
@@ -95,7 +112,8 @@ A step is **ready** when all three hold:
 3. every step it comes **after** is done or dropped.
 
 A ready step is in its owner's queue. A step with no `after` is ready as soon
-as it is open.
+as it is open. For a wait step or a timer, the moment it would first be
+ready is its turn, and it starts waiting instead.
 
 `after` is advice, not a lock. It decides when a step becomes ready and so
 when it reaches someone's queue, but any member can claim an open step that
@@ -117,6 +135,7 @@ the same step at once, one gets it and the other is refused (`claimed`),
 told who holds it.
 
 - Claiming a step you already hold resumes it and changes nothing.
+- Wait steps and timers cannot be claimed: nobody works them.
 - A running step stays yours until you complete, drop, pause or release it.
   An agent that stops halfway finds the step first in its next queue, to
   resume.
@@ -124,8 +143,9 @@ told who holds it.
   agent cannot release another member's claim.
 - An agent cannot complete, drop, ask on or wait on a step another member
   holds. A person can.
-- Asking or waiting releases the claim: whoever picks the step up again
-  claims it again.
+- Asking releases the claim, and so does `koll wait` on a work step, which
+  adds a wait step in front of it: whoever picks the step up again claims it
+  again.
 
 ## Fields and completing
 

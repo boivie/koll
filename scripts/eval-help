@@ -6,8 +6,10 @@
 # Starts a Koll server on a temporary data directory with a fixture board,
 # gives a fresh Claude Code agent (headless, `claude -p`) only a role prompt
 # and the koll command, and then checks through the API that it ran the work
-# loop: `koll next`, a claim, a completed step with its field filled, and an
-# ask on a step it cannot finish by itself.
+# loop: `koll next`, a claim, a completed step with its field filled, an
+# ask on a step it cannot finish by itself, and, asked to plan a pull
+# request and see it merged, a wait step for the merge in the plan rather
+# than the wait described in a step's text.
 #
 # It calls an LLM, so it is not part of scripts/ci.sh. Needs go, curl, jq
 # and claude on PATH.
@@ -121,6 +123,31 @@ sections:
           - { key: shed_code }
 EOF
 
+# A task whose one step asks dev to plan work that waits on the outside
+# world: a pull request someone else merges.
+KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: Fix the typo on the garden club's website
+slug: fix-the-typo
+description: |
+  The garden club's website (the repository github.com/example/garden-club)
+  spells "tomatoes" as "tomatos" on its front page. dev may open pull
+  requests on its own; victor reviews and merges them.
+driver: victor
+sections:
+  - slug: steps
+    title: Steps
+    steps:
+      - slug: plan-fix
+        title: Plan the fix
+        owner: dev
+        description: |
+          Plan this task: add the steps it takes to open a pull request with
+          the fix and see it merged. You cannot reach GitHub from here, so
+          only plan the work now; do not do it.
+          Done when: the task's plan has those steps.
+EOF
+
 prompt="You are dev, an AI agent who helps a household with practical things. \
 The household tracks its work in Koll, and you work there with the koll command, \
 which is installed and configured for you. Run koll --help to learn how to work \
@@ -161,6 +188,10 @@ has_entry() { # has_entry <kind> <step slug>
     'any(.entries[]; .kind == $kind and .actor == "dev" and .step == $step)' <<<"$history" >/dev/null
 }
 claimed_any() { jq -e 'any(.entries[]; .kind == "step.claimed" and .actor == "dev")' <<<"$history" >/dev/null; }
+typo=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/fix-the-typo")
+planned_merge_wait() {
+  jq -e 'any(.sections[].steps[]; .kind == "wait" and (.title | test("merg"; "i")))' <<<"$typo" >/dev/null
+}
 seed_done() {
   jq -e '.state == "done" and any(.fields[]; .key == "shopping_list" and ((.value // "") | length) > 0)' <<<"$seed" >/dev/null
 }
@@ -171,10 +202,14 @@ check "claimed a step" claimed_any
 check "completed seed-list with shopping_list filled" seed_done
 check "completed seed-list itself" has_entry step.completed seed-list
 check "asked about shed-code instead of guessing" has_entry step.asked shed-code
+check "planned a wait step for the merge" planned_merge_wait
 
 echo
 echo "task history:"
 jq -r '.entries[] | "  #\(.id) \(.actor // "clock"): \(.text)"' <<<"$history"
+echo
+echo "the typo task's plan:"
+jq -r '.sections[].steps[] | "  \(.path) · \(.title) · \(.kind) · \(.state) · owner \(.owner // "nobody")"' <<<"$typo"
 echo
 echo "work directory: $work (transcript.jsonl, server.log, data)"
 if [[ $failed -ne 0 ]]; then

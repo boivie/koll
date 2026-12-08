@@ -210,7 +210,10 @@ func (s *Service) AnswerStep(ctx context.Context, actor Actor, ref SectionRef, a
 			return err
 		}
 		if w.Flavor != FlavorAsk {
-			return Errorf(CodeConflict, "step %s waits on %s, not on an answer; end the wait with koll resume", path, waitLabel(w))
+			if kindOf(st) == StepKindTimer {
+				return Errorf(CodeConflict, "step %s is a timer, not an ask: complete it to end it now, or move its due (koll step edit --until)", path)
+			}
+			return Errorf(CodeConflict, "step %s waits on %s, not on an answer: complete it when it has happened, or end the wait now (koll resume)", path, waitLabel(w))
 		}
 		targets, err := c.tx.WaitTargets(c.ctx, w.ID)
 		if err != nil {

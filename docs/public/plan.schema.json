@@ -108,7 +108,7 @@
                 "kind": {
                   "type": "string",
                   "enum": ["work", "wait", "timer"],
-                  "description": "work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until."
+                  "description": "work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until. Plan a wait as a step of its own, named by what happens (PR merged), not as text in another step."
                 },
                 "within": {
                   "type": "string",

@@ -49,11 +49,30 @@ sections:
           - { key: quotes, optional: true }
       - slug: quotes-in
         title: Painters send their quotes
-        kind: wait
-        owner: human
+        kind: wait # something outside Koll happens
+        owner: victor # who will say it happened
         after: [call-painters]
-        within: 5d
+        within: 5d # the due, counted from its turn
+        every: 2d # victor looks every two days until then
+        fields:
+          - { key: quotes }
+  - slug: paint
+    title: Paint
+    steps:
+      - slug: not-before
+        title: Not before May 1
+        kind: timer # the clock completes it
+        until: 2027-05-01
+      - slug: paint-house
+        title: Paint the house
+        owner: human
+        after: [not-before, quotes-in]
 ```
+
+A step's turn comes when the steps in its `after` are finished. A wait
+step then starts waiting, and its owner is asked to look at each `every`
+and at its due. A timer waits until its time, and the clock completes it.
+See "Waiting" in `koll help concepts`.
 
 ## Keys
 

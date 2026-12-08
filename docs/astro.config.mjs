@@ -86,7 +86,7 @@ export default defineConfig({
           items: [
             { label: 'Tasks and the Brief', slug: 'concepts/tasks' },
             { label: 'Plans and Steps', slug: 'concepts/plans-and-steps' },
-            { label: 'Waiting: Ask and Wait', slug: 'concepts/waiting' },
+            { label: 'Waiting: Wait Steps, Timers and Asks', slug: 'concepts/waiting' },
             { label: 'Whose Turn It Is', slug: 'concepts/whose-turn' },
             { label: 'Attention', slug: 'concepts/attention' },
             { label: 'Comments and Steering', slug: 'concepts/comments' },

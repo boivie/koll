@@ -13,9 +13,10 @@ on the board.
 ## The history
 
 Every change to a task is an entry in its history: who made it (a member, or
-_the clock_ when a wait's time came), when, what changed and, where given,
+_the clock_: a timer completed, a wait step's look come, a wait or ask past
+its due), when, what changed and, where given,
 why. That covers the brief and its Decisions, every plan change, claims and
-releases, asks, answers and waits, field values, failed attempts to complete
+releases, asks, answers, waits and the looks at them, field values, failed attempts to complete
 a step, comments, artifacts, Attention, the driver and the task's state.
 Entries are never edited or deleted.
 
@@ -77,3 +78,6 @@ details.
 8. **Overwrites are never silent.** Edits that overwrite text take the
    version you read, and are refused if it changed
    ([Versions](/concepts/versions/)).
+9. **Nothing waits without a time.** Every wait step, timer and ask has a
+   due. A wait goes on past its due only when someone moves it, and past it
+   a person hears of it ([Waiting](/concepts/waiting/)).

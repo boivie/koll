@@ -7,9 +7,9 @@ description:
 
 A webhook makes Koll `POST` to a URL of yours whenever something becomes
 someone's turn: a step is ready, someone asks or answers, a task needs a
-member's attention. Use one to wake an agent the moment it has work (see
-[Waking Agents](/agents/waking/)), to post to a chat channel, or to keep a
-log.
+member's attention, a wait starts or runs past its due. Use one to wake an
+agent the moment it has work (see [Waking Agents](/agents/waking/)), to tell
+a watcher what to watch, to post to a chat channel, or to keep a log.
 
 People get push notifications without one: see
 [Push Notifications](/integrations/push-notifications/).
@@ -48,7 +48,7 @@ event types, which the web app does not.
 
 | Type                       | When                                                                                                                                                                                     | `members`: whom it concerns                                               |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `step.ready`               | A step becomes ready: what it comes after is finished, its ask is answered, its wait ends, or it is added ready                                                                          | The step's owner: a handle, `human`, `agent`, or none when nobody owns it |
+| `step.ready`               | A step becomes ready: what it comes after is finished, its ask is answered, a wait step's look comes, or it is added ready                                                                | The step's owner: a handle, `human`, `agent`, or none when nobody owns it |
 | `step.asked`               | Someone asks on a step                                                                                                                                                                   | Whom it asks                                                              |
 | `step.answered`            | An ask is answered                                                                                                                                                                       | Who asked                                                                 |
 | `attention.added`          | A member gets an [Attention](/concepts/attention/) item on a task: a mention, a steering comment, a task they drive with nothing left to do, becoming the driver, or someone adding them | That member                                                               |
@@ -130,8 +130,8 @@ again:
 | `events[].task`                | The task's path, title and web URL.                                                                                                                                                                |
 | `events[].step`                | The step's path, title, owner (`""` for nobody) and web URL. Absent for task events.                                                                                                               |
 | `events[].members`             | Whom the event concerns.                                                                                                                                                                           |
-| `events[].actor`, `actor_kind` | Who made the change, and whether a `human` or an `agent`. Absent when the clock did, such as a wait running out.                                                                                   |
-| `events[].reason`              | A short line for a notification: `ready, for victor`, `pm asked victor`, `attention (mention): pm mentioned you in a comment`, `changed from active to done`, `pm changed a step owned by victor`. |
+| `events[].actor`, `actor_kind` | Who made the change, and whether a `human` or an `agent`. Absent when the clock did, such as a timer ending or a look coming.                                                                                   |
+| `events[].reason`              | A short line for a notification: `ready, for victor`, `pm asked victor`, `attention (mention): pm mentioned you in a comment`, `changed from active to done`, `pm changed a step owned by victor`, `waiting, next look 2027-03-03T09:00:00Z, due 2027-03-06T09:00:00Z`, `past its due, 2027-03-06T09:00:00Z`. |
 
 A delivery never holds task content: no descriptions, questions, answers,
 comments or field values, only titles. A receiver may pass it to a third

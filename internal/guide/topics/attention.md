@@ -14,13 +14,15 @@ What adds an item for you:
 | `steering`   | a human comments on an active task you drive or, as an agent, one whose unfinished steps you own, hold or asked on |
 | `unattended` | you drive an active task and no step is running, waiting or ready                 |
 | `driver`     | you became the task's driver                                                      |
+| `overdue`    | you drive the task and a wait step owned by an agent or nobody, or an ask not to you, is past its due |
 | `manual`     | someone, perhaps you, added you: `koll attention add <task> <handle> --reason …`  |
 
 What clears it:
 
 | Reason                                    | Cleared by                                                                                          |
 | ----------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `mention`, `steering`, `manual`, `driver` | **any write of yours on the task**: a comment, any step command, a plan, summary or Decision change; or `koll ack <task>` |
+| `mention`, `steering`, `manual`, `driver`, `overdue` | **any write of yours on the task**: a comment, any step command, a plan, summary or Decision change; or `koll ack <task>` |
+| `overdue`                                 | also Koll, once the step is finished or its due moves later, or the ask ends                       |
 | `unattended`                              | Koll, once the task has a turn again (a step is ready, running or waiting) or leaves `active`; or `koll ack <task>` |
 
 So working on a task answers its Attention: you rarely need `ack`. Use

@@ -16,7 +16,12 @@ This task was started from one sentence, its description. Scope it with
        koll decision set {task} <key> <value> --reason "…"
 
 4. Draft the plan as a plan document (sections and steps, with owners,
-   `after` links and fields) and add it:
+   `after` links and fields) and add it. Plan each wait as a step of its
+   own: after a step that hands something to the outside world (an email
+   sent, a pull request opened) comes a wait step (`kind: wait`), named by
+   what must happen, owned by whoever will know it happened, with a due
+   (`within: 5d`). Time that must pass is a timer (`kind: timer`, with
+   `for` or `until`). `koll help plan-document` has an example.
 
        koll plan apply {task} -f plan.yaml --reason "…"
 

@@ -51,7 +51,12 @@ into `backups/` in the data directory.
   with its due at `--due`; the work step comes after it, is released, and
   is ready again once the wait is done. It no longer pauses the step in
   place; only asks do.
-
+- The agent guide (`koll --help`), the starter template a scoping agent
+  follows and the user documentation teach waits as steps: when a step
+  hands something to the outside world, the next step is a wait step named
+  by the event, owned by whoever will know it happened, with a due.
+  Claiming a wait step, or answering one or a timer as if it were an ask,
+  now says what to do instead.
 - Waits on the outside world and on the clock are planned as steps rather
   than set on a step as it is made: `koll step add|edit` lose `--wait-on`
   and `--wait-until`, and plan documents lose `wait:`. Put a step off until

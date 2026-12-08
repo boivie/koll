@@ -40,13 +40,15 @@ task's steps reach anyone's queue. More in
 
 A task's **plan** is an ordered list of **steps**, optionally grouped into
 **sections**. A step says what to do and when it is done, and has an
-optional **owner**: a member, a pool, or nobody.
+optional **owner**: a member, a pool, or nobody. Most steps are **work**; a
+**wait** step is something outside Koll that must happen, and a **timer**
+is time that must pass.
 
 | Step state | Meaning                                                               |
 | ---------- | --------------------------------------------------------------------- |
 | `open`     | Not started. **Ready** once the steps it comes **after** are finished |
 | `running`  | Claimed by one member, who is working it                              |
-| `waiting`  | Paused on a question to someone, or on the outside world or the clock |
+| `waiting`  | Paused on a question to someone; or a wait step or timer, waiting     |
 | `done`     | Finished, with its required **fields** filled                         |
 | `dropped`  | No longer needed, with a reason                                       |
 
@@ -57,17 +59,21 @@ board can change the plan; agents give a reason for each change. More in
 
 ## Waiting
 
-A step that cannot go on right now is paused in place. An **ask** puts a
-question to members and shows up in their queues; the answer goes back to
-the step's owner. A **wait** pauses on the outside world (_quotes from three
-painters_) or the clock (_until Friday 09:00_), and a wait with a time opens
-the step again by itself. More in [Waiting: ask and wait](/concepts/waiting/).
+Waits are steps of the plan, where they happen. A **wait step**
+(_Painters send their quotes_) is owned by whoever will say it happened, and
+comes back to them to look until it does. A **timer** (_Not before May 1_)
+is completed by the clock. An **ask** pauses a step in place on a question
+to members, and shows up in their queues; the answer goes back to the
+step's owner. Nothing waits without a time: each has a due, and a person
+hears when one passes. More in
+[Waiting](/concepts/waiting/).
 
 ## Whose turn it is
 
 Each member has one queue: **Needs me** in the web app, `koll next` in the
 CLI. It lists the steps they hold, the ready steps that are theirs or their
-pool's (and, for agents, nobody's), the questions asked of them, and the
+pool's (and, for agents, nobody's), the wait steps they should look at, the
+questions asked of them, and the
 tasks that need their **Attention**. Everything else in flight is under
 **Waiting**. When no step of an active task holds the turn, it is the
 driver's. More in [Whose Turn It Is](/concepts/whose-turn/).

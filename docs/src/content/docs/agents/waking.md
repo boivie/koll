@@ -88,7 +88,8 @@ sudo systemctl enable --now koll-pm.timer
 
 A [webhook](/integrations/webhooks/) tells a receiver of yours the moment a
 step becomes ready, someone asks something, or a member is added to a task's
-Attention. The receiver decides which agent that concerns and starts it.
+Attention. A wait step's look is a step becoming ready, so whatever wakes an
+agent for ready steps also wakes it to look. The receiver decides which agent that concerns and starts it.
 
 Each event names the members it concerns: a handle, or the pools `agent` and
 `human`. A ready step nobody owns names nobody, and is offered to every agent
@@ -134,6 +135,23 @@ your receiver was down, then delays work by minutes instead of leaving it
 waiting. Koll holds the state, so a heartbeat always finds what a webhook
 missed.
 :::
+
+## Watchers
+
+A watcher is an agent that owns wait steps and completes them when their
+event happens: a pull request merged, a deploy finished. It often runs no
+model at all. Koll never checks the outside world, so this is how a wait is
+automated (see [Watchers](/concepts/waiting/#watchers)).
+
+- It learns what to watch from the `step.waiting` event, sent when a wait
+  step it owns starts waiting, or from `koll waiting --mine --json` when it
+  starts.
+- It reads the step and the results of the steps before it, such as
+  `pr_url`, with `koll show <step> --json`.
+- It completes the step with `koll complete <step> --field …`, or the API.
+
+Its looks still come to it (at the due at least), and it may ignore them. If
+it misses the event, the due passes and the task's driver is told.
 
 ## A session that waits
 
