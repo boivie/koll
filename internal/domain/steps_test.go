@@ -553,7 +553,11 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 			if rng.IntN(2) == 0 {
 				to = []string{[]string{"human", "agent"}[rng.IntN(2)]}
 			}
-			err = w.s.AskStep(w.ctx, as, step, Ask{To: to, Prompt: "?"})
+			ask := Ask{To: to, Prompt: "?"}
+			if rng.IntN(2) == 0 {
+				ask.Due = fmt.Sprintf("+%dm", 1+rng.IntN(120))
+			}
+			err = w.s.AskStep(w.ctx, as, step, ask)
 		case 13:
 			op = "answer"
 			if ws := waitingOf(ref); len(ws) > 0 {
@@ -708,19 +712,30 @@ func (w *world) checkTurn(ref TaskRef, when string) {
 	if items > 1 {
 		w.t.Fatalf("%s: %s has %d unattended items", when, ref.Task, items)
 	}
-	// An overdue item is about a wait step still past its due and reported.
+	// An overdue item is about a wait step still past its due and
+	// reported, or a current ask reported past its due.
 	byID := map[int64]store.Step{}
 	for _, s := range rows {
 		byID[s.ID] = s
 	}
 	now := w.clock.Now()
+	askLate := map[int64]bool{}
+	for _, wt := range waits {
+		if wt.Flavor == FlavorAsk && wt.OverdueAt != nil {
+			askLate[wt.StepID] = true
+		}
+		// A current ask of an active task past its due has been reported.
+		if wt.Flavor == FlavorAsk && task.State == TaskActive && wt.Due != nil && !wt.Due.After(now) && wt.OverdueAt == nil {
+			w.t.Fatalf("%s: the ask on %s is past its due %v and not reported", when, ref.Task, wt.Due)
+		}
+	}
 	open, err := w.st.OpenAttention(w.ctx, task.ID)
 	w.must(err)
 	for _, a := range open {
 		if a.ReasonKind != AttentionOverdue {
 			continue
 		}
-		if st := byID[a.StepID]; !overdue(st, now) || st.OverdueAt == nil {
+		if st := byID[a.StepID]; !askLate[st.ID] && (!overdue(st, now) || st.OverdueAt == nil) {
 			w.t.Fatalf("%s: %s has an overdue item on %s, which is %s, due %v, reported %v", when, ref.Task, st.Slug, st.State, st.Due, st.OverdueAt)
 		}
 	}

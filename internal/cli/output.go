@@ -53,6 +53,8 @@ func stepState(state string, ready bool) string {
 // an answer from victor, human" (an ask).
 func waitWords(kind string, wt types.Wait) string {
 	switch {
+	case wt.Flavor == "ask" && wt.Due != nil:
+		return "waiting for an answer from " + strings.Join(wt.To, ", ") + " (due " + fmtTime(*wt.Due) + ")"
 	case wt.Flavor == "ask":
 		return "waiting for an answer from " + strings.Join(wt.To, ", ")
 	case kind == "wait" && wt.Until != nil:

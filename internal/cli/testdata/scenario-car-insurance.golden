@@ -55,7 +55,7 @@ pm$ koll claim house/renew-the-car-insurance-by-april-1/scope-this-task
 house/renew-the-car-insurance-by-april-1/scope-this-task is running, claimed by pm since 2027-03-01T09:00:00Z
 
 pm$ koll ask house/renew-the-car-insurance-by-april-1/scope-this-task --to victor --prompt "Stay with Trygg or compare? What is the most you will pay a year, and do you want full cover?"
-house/renew-the-car-insurance-by-april-1/scope-this-task is waiting for an answer from victor
+house/renew-the-car-insurance-by-april-1/scope-this-task is waiting for an answer from victor (due 2027-03-03T09:00:00Z)
 
 webhook| step.asked house/renew-the-car-insurance-by-april-1/scope-this-task for victor by pm: pm asked victor
 ntfy| push to victor: step.asked house/renew-the-car-insurance-by-april-1/scope-this-task
@@ -66,7 +66,7 @@ nothing needs you now
 # Victor answers from his phone.
 
 victor$ koll needs
-house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan · asked by pm: Stay with Trygg or compare? What is the most you will pay a year, and do you wa…
+house/renew-the-car-insurance-by-april-1/scope-this-task · Scope this task and propose a plan · asked by pm: Stay with Trygg or compare? What is the most you will pay a year, and do you wa… · due 2027-03-03T09:00:00Z
 
 victor$ koll answer house/renew-the-car-insurance-by-april-1/scope-this-task "Compare two insurers. At most 6000 SEK a year. Half cover is enough."
 answered house/renew-the-car-insurance-by-april-1/scope-this-task (open, ready)

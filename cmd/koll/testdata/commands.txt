@@ -10,7 +10,7 @@ koll artifact get <id> [--output string, --version int]
 koll artifact list <task-or-step>
 koll artifact rm <id> [--reason string]
 koll artifact upload <task-or-step> <file> [--title string, --type string]
-koll ask <step> [--prompt string, --to stringSlice]
+koll ask <step> [--due string, --prompt string, --to stringSlice]
 koll attention
 koll attention add <task> <handle> [--reason string, --step string]
 koll board <board>

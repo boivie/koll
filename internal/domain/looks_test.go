@@ -113,3 +113,78 @@ func TestWaitStep_OverdueOnActiveTasksOnly(t *testing.T) {
 		t.Fatalf("reopened %+v", sv.Step)
 	}
 }
+
+// An ask is due in two days unless given a due. Past it the ask stays in
+// the queues of those asked, shown late, is reported once, and the driver
+// gets an overdue item unless they were asked, by name or in a pool. The
+// answer is taken whenever it comes, and clears the item.
+func TestAsk_Due(t *testing.T) {
+	w := newWorld(t)
+	w.subscribe(nil, []string{EventStepOverdue})
+	ref := w.task("Paint") // driven by victor
+	colour := w.step(ref, "Colour")
+	budget := w.step(ref, "Budget")
+	permit := w.step(ref, "Permit")
+	wantCode(t, w.s.AskStep(w.ctx, w.victor, colour, Ask{To: []string{"pm"}, Prompt: "?", Due: "2027-02-01"}), CodeInvalid)
+	w.must(w.s.AskStep(w.ctx, w.victor, colour, Ask{To: []string{"pm"}, Prompt: "Which colour?"}))
+	w.must(w.s.AskStep(w.ctx, w.pm, budget, Ask{To: []string{"victor"}, Prompt: "Budget?", Due: "+1d"}))
+	_, err := w.s.AddComment(w.ctx, w.pm, ref, NewComment{Body: "@victor do we need a permit?", Step: permit.Name, PauseAsAsk: true})
+	w.must(err)
+	start := w.clock.Now()
+	if wt := w.waitOf(colour); wt.Due == nil || !wt.Due.Equal(start.AddDate(0, 0, 2)) {
+		t.Fatalf("default due %+v", wt)
+	}
+	if wt := w.waitOf(permit); wt.Due == nil || !wt.Due.Equal(start.AddDate(0, 0, 2)) {
+		t.Fatalf("a comment's ask %+v", wt)
+	}
+	if h := lastOf(w.history(ref), "step.asked"); h.data["due"] == nil {
+		t.Fatalf("history %+v", h.data)
+	}
+	if next, ok, _ := w.s.NextWaitUntil(w.ctx); !ok || !next.Equal(start.AddDate(0, 0, 1)) {
+		t.Fatalf("next %v %v", next, ok)
+	}
+	n := w.outboxLen()
+
+	// The driver was asked about the budget: no item for them.
+	w.clock.Advance(25 * time.Hour)
+	if got, err := w.s.ReportOverdue(w.ctx); err != nil || got != 1 {
+		t.Fatalf("reported %d, %v", got, err)
+	}
+	if got := w.openAttention(ref); slices.Contains(got, "victor:overdue") {
+		t.Fatalf("attention %v", got)
+	}
+	q, err := w.s.Queue(w.ctx, w.victor)
+	w.must(err)
+	if len(q) == 0 || q[0].Kind != QueueAsk || q[0].Step != budget.Name || !q[0].Overdue {
+		t.Fatalf("victor's queue %+v", q)
+	}
+
+	// The ask to pm is not the driver's: victor hears of it.
+	w.clock.Advance(24 * time.Hour)
+	if got, err := w.s.ReportOverdue(w.ctx); err != nil || got != 1 {
+		t.Fatalf("reported %d, %v", got, err)
+	}
+	if got := w.openAttention(ref); !slices.Contains(got, "victor:overdue") {
+		t.Fatalf("attention %v", got)
+	}
+	hs := filterKind(w.history(ref), "step.overdue")
+	if len(hs) != 3 || !slices.Equal(anyStrings(hs[0].data["told"]), []string{"victor"}) ||
+		!slices.Equal(anyStrings(hs[1].data["told"]), []string{"pm", "victor"}) || hs[1].data["wait_flavor"] != FlavorAsk {
+		t.Fatalf("overdue %+v", hs)
+	}
+	var evs []Event
+	for _, d := range w.outbox(n) {
+		evs = append(evs, d.events...)
+	}
+	if len(evs) != 3 || evs[1].Type != EventStepOverdue || !slices.Equal(evs[1].Members, []string{"pm", "victor"}) {
+		t.Fatalf("events %+v", evs)
+	}
+	if got, err := w.s.ReportOverdue(w.ctx); err != nil || got != 0 {
+		t.Fatalf("reported again %d, %v", got, err)
+	}
+	// The answer is taken late, and the item goes.
+	w.must(w.s.AnswerStep(w.ctx, w.pm, colour, "Red"))
+	if got := w.openAttention(ref); slices.Contains(got, "victor:overdue") {
+		t.Fatalf("attention after the answer %v", got)
+	}
+}

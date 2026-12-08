@@ -65,7 +65,7 @@ comments:
   #3 pm at 2027-03-01T09:00:00Z on house/paint-the-house/call:
     @victor which number should I use?
 steps:
-  house/paint-the-house/call · Phone the painters · waiting · owner pm · waiting for an answer from victor
+  house/paint-the-house/call · Phone the painters · waiting · owner pm · waiting for an answer from victor (due 2027-03-03T09:00:00Z)
 
 victor$ koll answer paint-the-house/call 555-1234
 answered house/paint-the-house/call (open, ready)

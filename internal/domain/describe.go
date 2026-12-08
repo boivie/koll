@@ -114,6 +114,9 @@ func describe(kind string, d map[string]any) string {
 		}
 		return out
 	case "step.overdue":
+		if str("wait_flavor") == FlavorAsk {
+			return fmt.Sprintf("the ask to %s on %s is past its due, %s (told %s)", list("to"), step, shortTime(str("due")), list("told"))
+		}
 		return fmt.Sprintf("%s is past its due, %s (told %s)", step, shortTime(str("due")), list("told"))
 	case "step.resumed":
 		if str("kind") == StepKindWait {

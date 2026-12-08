@@ -36,10 +36,11 @@ Answer an ask. Anyone it asks can answer (a named member, or anyone in a named p
 koll ask <step>
 ```
 
-Ask members for input, a decision or an action, in place on the step: it moves to waiting and your claim is released. Ask a member by handle, or human or agent for anyone of that kind on the board. When one of them answers (`koll answer`), the step opens again for its owner, who turns the answer into fields, Decisions or plan changes.
+Ask members for input, a decision or an action, in place on the step: it moves to waiting and your claim is released. Ask a member by handle, or human or agent for anyone of that kind on the board. When one of them answers (`koll answer`), the step opens again for its owner, who turns the answer into fields, Decisions or plan changes. An ask is due in two days unless `--due` says otherwise; past it, the ask is shown late, and the task's driver is told unless they were asked.
 
 | Flag | Description |
 | ---- | ----------- |
+| `--due string` | when it should be answered by, such as +4h, fri 09:00 or 2027-03-01; two days from now when left out |
 | `--prompt string` | the question or request (required) |
 | `--to list` | whom to ask: handles, human or agent (comma-separated or repeated) (required) |
 

@@ -32,7 +32,7 @@ stderr| error (invalid): ask target "eva" is not on board house
 [exit 2]
 
 pm$ koll ask paint-the-house/colour --to victor,human --prompt "Which colour, and what is the budget?"
-house/paint-the-house/colour is waiting for an answer from victor, human
+house/paint-the-house/colour is waiting for an answer from victor, human (due 2027-03-03T09:00:00Z)
 
 pm$ koll claim paint-the-house/colour
 stderr| error (conflict): step house/paint-the-house/colour is waiting; it opens again when its wait ends: answer its ask (koll answer) or end the wait now (koll resume)
@@ -47,7 +47,7 @@ house/paint-the-house · Paint the house
 state active · driver pm · version 1
 summary: none
 steps:
-  house/paint-the-house/colour · Pick a colour · waiting · owner pm · waiting for an answer from victor, human
+  house/paint-the-house/colour · Pick a colour · waiting · owner pm · waiting for an answer from victor, human (due 2027-03-03T09:00:00Z)
   house/paint-the-house/quotes · Get quotes · open, ready · owner pm
     to fill: quotes
   house/paint-the-house/spring · Not before spring · timer · waiting · due 2027-05-01T00:00:00Z · until 2027-05-01T00:00:00Z

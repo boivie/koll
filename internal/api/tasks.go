@@ -167,7 +167,7 @@ func toTiming(v domain.StepView) types.Timing {
 
 func toWait(w domain.WaitView) types.Wait {
 	out := types.Wait{
-		ID: w.ID, Flavor: w.Flavor, To: w.To, WaitingOn: w.WaitingOn, Until: w.Until, Answer: w.Answer,
+		ID: w.ID, Flavor: w.Flavor, To: w.To, WaitingOn: w.WaitingOn, Until: w.Until, Answer: w.Answer, Due: w.Due,
 		CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, ResolvedAt: w.ResolvedAt, ResolvedBy: w.ResolvedBy,
 	}
 	if w.Flavor == domain.FlavorAsk {
@@ -415,7 +415,7 @@ func (s *server) registerTasks(a huma.API) {
 
 	huma.Register(a, taskOp("ask-step", http.MethodPost, "/steps/{step}/ask", "Pause a step on a question or request to members: it waits until one of them answers"),
 		func(ctx context.Context, in *stepInput[types.AskStep]) (*body[types.Step], error) {
-			return s.step(ctx, in.ref(), s.svc.AskStep(ctx, actor(ctx), in.ref(), domain.Ask{To: in.Body.To, Prompt: in.Body.Prompt}))
+			return s.step(ctx, in.ref(), s.svc.AskStep(ctx, actor(ctx), in.ref(), domain.Ask{To: in.Body.To, Prompt: in.Body.Prompt, Due: in.Body.Due}))
 		})
 
 	huma.Register(a, taskOp("answer-step", http.MethodPost, "/steps/{step}/answer", "Answer the ask a step waits on: the step opens again for its owner"),

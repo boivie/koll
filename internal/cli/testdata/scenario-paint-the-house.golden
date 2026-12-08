@@ -12,7 +12,7 @@ pm$ koll claim house/i-want-my-house-painted-next-year/scope-this-task
 house/i-want-my-house-painted-next-year/scope-this-task is running, claimed by pm since 2027-03-01T09:00:00Z
 
 pm$ koll ask house/i-want-my-house-painted-next-year/scope-this-task --to victor --prompt "Which colour, and what is the budget?"
-house/i-want-my-house-painted-next-year/scope-this-task is waiting for an answer from victor
+house/i-want-my-house-painted-next-year/scope-this-task is waiting for an answer from victor (due 2027-03-03T09:00:00Z)
 
 webhook| step.asked house/i-want-my-house-painted-next-year/scope-this-task for victor by pm: pm asked victor
 ntfy| push to victor: step.asked house/i-want-my-house-painted-next-year/scope-this-task

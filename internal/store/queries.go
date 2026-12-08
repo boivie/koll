@@ -90,12 +90,13 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 	asks, err := list(ctx, r.q, "asks", func(sc scanner) (QueueRow, error) {
 		var w Wait
 		var created Time
-		row, err := scanQueue("ask", sc, &w.ID, &w.StepID, &w.Prompt, &w.CreatedBy, &created)
-		w.Flavor, w.CreatedAt = "ask", created.Time
+		var due NullTime
+		row, err := scanQueue("ask", sc, &w.ID, &w.StepID, &w.Prompt, &w.CreatedBy, &created, &due)
+		w.Flavor, w.CreatedAt, w.Due = "ask", created.Time, ptr(due)
 		row.Wait, row.Since = w, created.Time
 		return row, err
 	}, `
-		SELECT `+queueCols+`, w.id, w.step_id, w.prompt, w.created_by, w.created_at
+		SELECT `+queueCols+`, w.id, w.step_id, w.prompt, w.created_by, w.created_at, w.due
 		FROM waits w JOIN steps s ON s.id = w.step_id`+queueFrom+`
 		WHERE w.resolved_at IS NULL AND w.flavor = 'ask' AND t.state = 'active'
 		  AND EXISTS (SELECT 1 FROM wait_targets wt WHERE wt.wait_id = w.id AND (wt.member_id = ?1 OR wt.pool = ?2))`,
@@ -136,20 +137,20 @@ func (r Reader) Waiting(ctx context.Context, memberID int64, pool string, mine b
 	scanWaitRow := func(kind string) func(sc scanner) (QueueRow, error) {
 		return func(sc scanner) (QueueRow, error) {
 			var w Wait
-			var until NullTime
+			var until, due NullTime
 			var created Time
 			var ownerKind, stepKind string
 			var owner int64
 			row, err := scanQueue(kind, sc, &w.ID, &w.StepID, &w.Flavor, &w.WaitingOn, &until, &w.Prompt, &w.CreatedBy, &created,
-				&ownerKind, &owner, &stepKind)
-			w.Until, w.CreatedAt = ptr(until), created.Time
+				&ownerKind, &owner, &stepKind, &due)
+			w.Until, w.CreatedAt, w.Due = ptr(until), created.Time, ptr(due)
 			row.Wait, row.Since = w, created.Time
 			row.OwnerKind, row.OwnerMemberID, row.StepKind = ownerKind, owner, stepKind
 			return row, err
 		}
 	}
 	const waitSelect = `SELECT ` + queueCols + `, w.id, w.step_id, w.flavor, w.waiting_on, w.until, w.prompt, w.created_by, w.created_at,
-			COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.kind
+			COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.kind, w.due
 		FROM waits w JOIN steps s ON s.id = w.step_id` + queueFrom + `
 		WHERE w.resolved_at IS NULL AND t.state = 'active'`
 

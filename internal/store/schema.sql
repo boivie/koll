@@ -257,6 +257,8 @@ CREATE INDEX attention_open_member ON attention(member_id, task_id) WHERE cleare
 -- ask's question or a wait's note. A step's current wait is the one with
 -- resolved_at NULL, and a step is 'waiting' exactly while it has one.
 -- resolved_by is NULL when the clock ended the wait (its until passed).
+-- due is an ask's: when it should be answered by. overdue_at is when an ask
+-- was reported past its due, so it is reported once.
 CREATE TABLE waits (
     id          INTEGER PRIMARY KEY,
     step_id     INTEGER NOT NULL REFERENCES steps(id),
@@ -269,6 +271,8 @@ CREATE TABLE waits (
     created_at  TEXT    NOT NULL,
     resolved_at TEXT,
     resolved_by INTEGER REFERENCES members(id),
+    due         TEXT    CHECK (flavor = 'ask' OR due IS NULL),
+    overdue_at  TEXT,
     CHECK (flavor = 'wait' OR until IS NULL),
     CHECK (flavor = 'ask' OR answer IS NULL)
 ) STRICT;
@@ -276,6 +280,8 @@ CREATE INDEX waits_step ON waits(step_id, id);
 CREATE UNIQUE INDEX waits_current ON waits(step_id) WHERE resolved_at IS NULL;
 -- The scheduler sleeps until the earliest of these.
 CREATE INDEX waits_until ON waits(until) WHERE resolved_at IS NULL AND until IS NOT NULL;
+-- And until the earliest due of a current ask not yet reported past it.
+CREATE INDEX waits_ask_due ON waits(due) WHERE resolved_at IS NULL AND overdue_at IS NULL AND due IS NOT NULL;
 
 -- Who an ask is for: a member, or everyone in a pool.
 CREATE TABLE wait_targets (

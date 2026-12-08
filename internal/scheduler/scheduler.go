@@ -62,12 +62,12 @@ func New(svc *domain.Service, clock clockwork.Clock, log *zap.Logger) *Scheduler
 }
 
 // wakesOn are the history entries after which the earliest until or due
-// may be sooner than the one the scheduler sleeps until: a wait started or
-// moved, a due moved, a wait step open again with its due ahead, a task
+// may be sooner than the one the scheduler sleeps until: a wait or an ask
+// started or moved, a due moved, a wait step open again with its due ahead, a task
 // active again.
 var wakesOn = map[string]bool{
 	"step.wait_started": true, "step.looked": true, "step.edited": true, "step.resumed": true,
-	"step.answered": true, "step.reopened": true, "task.state_changed": true,
+	"step.answered": true, "step.reopened": true, "task.state_changed": true, "step.asked": true,
 }
 
 // WakeDelivery makes the delivery loop look for due deliveries. It never

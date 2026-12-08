@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -536,5 +537,54 @@ INSERT INTO attention (id, task_id, member_id, step_id, reason_kind, reason_text
 	var overdue sql.NullString
 	if err := db.QueryRow(`SELECT overdue_at FROM steps WHERE id = 1`).Scan(&overdue); err != nil || overdue.Valid {
 		t.Fatalf("overdue_at %v, %v", overdue, err)
+	}
+}
+
+// Migration 6 gives the asks current at the upgrade a due two days after
+// it; past asks and waits get none.
+func TestMigration6_AsksHaveDues(t *testing.T) {
+	const at = "2027-01-04T09:00:00.000000000Z"
+	db := migrateFrom(t, migrations, 5, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`
+INSERT INTO members (id, handle, display_name, kind, created_at) VALUES (1, 'ada', 'Ada', 'human', '` + at + `');
+INSERT INTO boards (id, slug, name, created_at) VALUES (1, 'home', 'Home', '` + at + `');
+INSERT INTO tasks (id, board_id, slug, title, state, driver_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'paint', 'Paint the house', 'active', 1, 1, '` + at + `', '` + at + `');
+INSERT INTO sections (id, task_id, slug, title, position) VALUES (1, 1, 'main', '', 1);
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, created_by, created_at, updated_at) VALUES
+  (1, 1, 'colour', 1, 1, 'Colour', 'waiting', 1, '` + at + `', '` + at + `'),
+  (2, 1, 'budget', 1, 2, 'Budget', 'open', 1, '` + at + `', '` + at + `');
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, kind, due, started_at, created_by, created_at, updated_at) VALUES
+  (3, 1, 'quotes', 1, 3, 'Quotes', 'waiting', 'wait', '2027-02-01T00:00:00.000000000Z', '` + at + `', 1, '` + at + `', '` + at + `');
+INSERT INTO waits (id, step_id, flavor, prompt, created_by, created_at, resolved_at) VALUES
+  (1, 1, 'ask', 'Which?', 1, '` + at + `', NULL),
+  (2, 2, 'ask', 'How much?', 1, '` + at + `', '` + at + `');
+INSERT INTO waits (id, step_id, flavor, waiting_on, until, created_by, created_at) VALUES
+  (3, 3, 'wait', 'Quotes', '2027-02-01T00:00:00.000000000Z', 1, '` + at + `');
+INSERT INTO wait_targets (wait_id, member_id) VALUES (1, 1), (2, 1);
+`); err != nil {
+			t.Fatal(err)
+		}
+	}, 6)
+	got := map[int]string{}
+	rows, err := db.Query(`SELECT id, COALESCE(due, '') FROM waits`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var id int
+		var due string
+		if err := rows.Scan(&id, &due); err != nil {
+			t.Fatal(err)
+		}
+		got[id] = due
+	}
+	rows.Close() //nolint:errcheck
+	want := map[int]string{1: "2027-03-03T09:00:00.000000000Z", 2: "", 3: ""}
+	if !maps.Equal(got, want) {
+		t.Fatalf("dues %v, want %v (two days after the upgrade)", got, want)
+	}
+	if _, err := db.Exec(`UPDATE waits SET due = '` + at + `' WHERE id = 3`); err == nil {
+		t.Fatal("a wait took a due")
 	}
 }

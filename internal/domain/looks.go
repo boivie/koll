@@ -326,22 +326,33 @@ func overdue(st store.Step, now time.Time) bool {
 		(st.State == StepOpen || st.State == StepWaiting)
 }
 
-// reconcileOverdue reports each wait step of an active task that has passed
-// its due, once per due: step.overdue, by the clock, and, when the step's
-// owner is not a person, an overdue Attention item for the driver, since a
-// missed event needs a person's judgement. The step keeps its owner. It
-// first clears the overdue items of steps that finished or whose due moved
-// later.
+// reconcileOverdue reports each wait step and ask of an active task that
+// has passed its due, once per due: step.overdue, by the clock, and an
+// overdue Attention item for the driver when a person's judgement is
+// missing: a wait step whose owner is not a person (a missed event), or an
+// ask the driver is not among those asked. The step keeps its owner and the
+// ask its targets. It first clears the overdue items that no longer stand:
+// the step finished, its due moved later, or its ask ended.
 func (c *cmd) reconcileOverdue(tc *taskCtx, steps []store.Step, items []store.Attention) error {
+	waits, err := c.tx.CurrentWaits(c.ctx, tc.task.ID)
+	if err != nil {
+		return err
+	}
 	byID := map[int64]store.Step{}
 	for _, s := range steps {
 		byID[s.ID] = s
+	}
+	askOverdue := map[int64]bool{}
+	for _, w := range waits {
+		if w.Flavor == FlavorAsk && w.OverdueAt != nil {
+			askOverdue[w.StepID] = true
+		}
 	}
 	for _, a := range items {
 		if a.ReasonKind != AttentionOverdue {
 			continue
 		}
-		if st, ok := byID[a.StepID]; ok && overdue(st, c.now) && st.OverdueAt != nil {
+		if st, ok := byID[a.StepID]; ok && (askOverdue[st.ID] || overdue(st, c.now) && st.OverdueAt != nil) {
 			continue
 		}
 		if err := c.clearAttention(tc, a, 0, "reconcile"); err != nil {
@@ -350,6 +361,10 @@ func (c *cmd) reconcileOverdue(tc *taskCtx, steps []store.Step, items []store.At
 	}
 	if tc.task.State != TaskActive {
 		return nil
+	}
+	driver, err := c.tx.MemberByID(c.ctx, tc.task.DriverID)
+	if err != nil {
+		return err
 	}
 	for _, st := range steps {
 		if st.OverdueAt != nil || !overdue(st, c.now) {
@@ -367,12 +382,8 @@ func (c *cmd) reconcileOverdue(tc *taskCtx, steps []store.Step, items []store.At
 			return err
 		}
 		told := nonEmpty(dataStr(data, "owner"))
-		driver, err := c.handleOf(tc.task.DriverID)
-		if err != nil {
-			return err
-		}
-		if !person && !slices.Contains(told, driver) {
-			told = append(told, driver)
+		if !person && !slices.Contains(told, driver.Handle) {
+			told = append(told, driver.Handle)
 		}
 		data["kind"], data["due"], data["told"] = StepKindWait, store.FormatTime(*st.Due), told
 		c.recordClock(tc, st.ID, "step.overdue", data)
@@ -384,17 +395,68 @@ func (c *cmd) reconcileOverdue(tc *taskCtx, steps []store.Step, items []store.At
 			return err
 		}
 	}
+	for _, w := range waits {
+		if w.Flavor != FlavorAsk || w.Due == nil || w.OverdueAt != nil || w.Due.After(c.now) {
+			continue
+		}
+		if err := c.tx.SetWaitOverdue(c.ctx, w.ID, c.now); err != nil {
+			return err
+		}
+		targets, err := c.tx.WaitTargets(c.ctx, w.ID)
+		if err != nil {
+			return err
+		}
+		names, err := c.targetNames(targets)
+		if err != nil {
+			return err
+		}
+		asked := false
+		for _, t := range targets {
+			if t.MemberID == driver.ID || t.Pool == driver.Kind {
+				asked = true
+			}
+		}
+		st := byID[w.StepID]
+		data, err := c.waitData(tc, st, w)
+		if err != nil {
+			return err
+		}
+		told := slices.Clone(names)
+		if !asked {
+			told = append(told, driver.Handle)
+		}
+		data["due"], data["told"] = store.FormatTime(*w.Due), told
+		c.recordClock(tc, st.ID, "step.overdue", data)
+		if asked {
+			continue
+		}
+		text := fmt.Sprintf("asked %s, due %s and not answered: chase them, answer it yourself, or end it (koll resume)",
+			strings.Join(names, ", "), timeWords(*w.Due))
+		if err := c.addAttention(tc, tc.task.DriverID, st.ID, AttentionOverdue, text); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 
-// ReportOverdue reports the wait steps whose due has passed, each task in a
-// command by the clock, and answers how many tasks it looked at. Reconcile
-// does the reporting, so a step reported in a member's command meanwhile is
-// not reported again.
+// ReportOverdue reports the wait steps and asks whose due has passed, each
+// task in a command by the clock, and answers how many tasks it looked at.
+// Reconcile does the reporting, so one reported in a member's command
+// meanwhile is not reported again.
 func (s *Service) ReportOverdue(ctx context.Context) (int, error) {
-	ids, err := s.store.OverdueWaitTasks(ctx, s.clock.Now())
+	now := s.clock.Now()
+	ids, err := s.store.OverdueWaitTasks(ctx, now)
 	if err != nil {
 		return 0, err
+	}
+	asks, err := s.store.OverdueAskTasks(ctx, now)
+	if err != nil {
+		return 0, err
+	}
+	for _, id := range asks {
+		if !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
 	}
 	for _, id := range ids {
 		if _, err := s.run(ctx, ClockActor(), func(c *cmd) error {

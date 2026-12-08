@@ -34,6 +34,12 @@ into `backups/` in the data directory.
   later. Not yet past the due needs a new due.
 - Webhook events `step.waiting` (a wait step or timer starts waiting, so a
   watcher learns what to watch) and `step.overdue`.
+- Asks have a due: `koll ask --due`, two days from now when left out (an
+  ask made by `koll comment --pause-as-ask` too). Past it the ask stays in
+  the queues of those asked, shown late, is reported once (`step.overdue`),
+  and the task's driver gets an `overdue` Attention item unless they were
+  asked. The answer is taken whenever it comes. Asks current at the
+  upgrade are due two days after it.
 - `koll waiting --mine` lists the waiting wait steps you own: what a
   watcher reads when it starts. `koll waiting` and a task's turn show wait
   steps and timers with their owner, next look and due.

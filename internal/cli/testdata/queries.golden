@@ -6,22 +6,22 @@ house/paint-the-house/email · Draft the painter email · ready, for any agent �
 dev$ koll next
 house/paint-the-house/ladder · Borrow a ladder · running, claimed by you since 2027-03-01T09:02:00Z: resume it · due 2027-03-20T00:00:00Z
 work/quarterly-report · Quarterly report · attention (mention): victor mentioned you in a comment · due 2027-03-02T00:00:00Z, overdue
+house/paint-the-house/scaffold · Find a scaffold · asked by victor: Can you find a scaffold to rent? · due 2027-03-03T09:05:00Z, overdue
 house/paint-the-house/brushes · Buy brushes · ready, unassigned · due 2027-03-20T00:00:00Z
 house/paint-the-house/email · Draft the painter email · ready, for any agent · due 2027-03-20T00:00:00Z
-house/paint-the-house/scaffold · Find a scaffold · asked by victor: Can you find a scaffold to rent? · due 2027-03-20T00:00:00Z
 house/paint-the-house · Paint the house · attention (steering): victor commented on the task · due 2027-03-20T00:00:00Z
 
 victor$ koll needs
 work/quarterly-report/write · Write it · ready, yours · due 2027-03-02T00:00:00Z, overdue
+house/paint-the-house/budget · Set a budget · asked by pm: What is the budget?… · due 2027-03-03T09:03:00Z, overdue
+house/paint-the-house/permit · Check the permit · asked by pm: Does anyone know if we need a permit? · due 2027-03-03T09:04:00Z, overdue
 house/paint-the-house/quotes · Get quotes · ready, for any human · due 2027-03-05T00:00:00Z, overdue
-house/paint-the-house/budget · Set a budget · asked by pm: What is the budget?… · due 2027-03-20T00:00:00Z
-house/paint-the-house/permit · Check the permit · asked by pm: Does anyone know if we need a permit? · due 2027-03-20T00:00:00Z
 house/paint-the-house/call · Call the painters · attention (manual): the painters want a call back · due 2027-03-20T00:00:00Z
 house/fix-the-roof · Fix the roof · attention (unattended): no steps yet
 
 anna$ koll next
+house/paint-the-house/permit · Check the permit · asked by pm: Does anyone know if we need a permit? · due 2027-03-03T09:04:00Z, overdue
 house/paint-the-house/quotes · Get quotes · ready, for any human · due 2027-03-05T00:00:00Z, overdue
-house/paint-the-house/permit · Check the permit · asked by pm: Does anyone know if we need a permit? · due 2027-03-20T00:00:00Z
 house/paint-the-house · Paint the house · attention (mention): victor mentioned you in a comment · due 2027-03-20T00:00:00Z
 garden/plant-tomatoes/sow · Sow the seeds · ready, yours
 
@@ -56,6 +56,20 @@ dev$ koll next --json
       "attention_text": "victor mentioned you in a comment"
     },
     {
+      "kind": "ask",
+      "path": "house/paint-the-house/scaffold",
+      "task": "house/paint-the-house",
+      "task_title": "Paint the house",
+      "title": "Find a scaffold",
+      "reason": "asked by victor",
+      "due": "2027-03-03T09:05:00Z",
+      "overdue": true,
+      "since": "2027-03-01T09:05:00Z",
+      "asked_by": "victor",
+      "prompt": "Can you find a scaffold to rent?",
+      "wait_id": 5
+    },
+    {
       "kind": "ready",
       "path": "house/paint-the-house/brushes",
       "task": "house/paint-the-house",
@@ -79,19 +93,6 @@ dev$ koll next --json
       "owner": "agent"
     },
     {
-      "kind": "ask",
-      "path": "house/paint-the-house/scaffold",
-      "task": "house/paint-the-house",
-      "task_title": "Paint the house",
-      "title": "Find a scaffold",
-      "reason": "asked by victor",
-      "due": "2027-03-20T00:00:00Z",
-      "since": "2027-03-01T09:05:00Z",
-      "asked_by": "victor",
-      "prompt": "Can you find a scaffold to rent?",
-      "wait_id": 5
-    },
-    {
       "kind": "attention",
       "path": "house/paint-the-house",
       "task": "house/paint-the-house",
@@ -110,16 +111,16 @@ dev$ koll next --json
 victor$ koll waiting
 house/paint-the-house/painters-say-when-they-can-come · Painters say when they can come · wait step · waiting, next look 2027-03-12T12:00:00Z · owner pm · due 2027-03-15T00:00:00Z
 house/paint-the-house/spring · Not before spring · timer · waiting until 2027-04-01T00:00:00Z · due 2027-04-01T00:00:00Z
-house/paint-the-house/scaffold · Find a scaffold · asked dev by victor since 2027-03-01T09:05:00Z · due 2027-03-20T00:00:00Z
+house/paint-the-house/scaffold · Find a scaffold · asked dev by victor since 2027-03-01T09:05:00Z · due 2027-03-03T09:05:00Z, overdue
 house/paint-the-house/colour · Pick a colour · running, claimed by pm since 2027-03-01T09:01:00Z · due 2027-03-20T00:00:00Z
 house/paint-the-house/ladder · Borrow a ladder · running, claimed by dev since 2027-03-01T09:02:00Z · due 2027-03-20T00:00:00Z
 
 pm$ koll waiting
 house/paint-the-house/painters-say-when-they-can-come · Painters say when they can come · wait step · waiting, next look 2027-03-12T12:00:00Z · owner pm · due 2027-03-15T00:00:00Z
 house/paint-the-house/spring · Not before spring · timer · waiting until 2027-04-01T00:00:00Z · due 2027-04-01T00:00:00Z
-house/paint-the-house/budget · Set a budget · asked victor by pm since 2027-03-01T09:03:00Z · due 2027-03-20T00:00:00Z
-house/paint-the-house/permit · Check the permit · asked human by pm since 2027-03-01T09:04:00Z · due 2027-03-20T00:00:00Z
-house/paint-the-house/scaffold · Find a scaffold · asked dev by victor since 2027-03-01T09:05:00Z · due 2027-03-20T00:00:00Z
+house/paint-the-house/budget · Set a budget · asked victor by pm since 2027-03-01T09:03:00Z · due 2027-03-03T09:03:00Z, overdue
+house/paint-the-house/permit · Check the permit · asked human by pm since 2027-03-01T09:04:00Z · due 2027-03-03T09:04:00Z, overdue
+house/paint-the-house/scaffold · Find a scaffold · asked dev by victor since 2027-03-01T09:05:00Z · due 2027-03-03T09:05:00Z, overdue
 house/paint-the-house/ladder · Borrow a ladder · running, claimed by dev since 2027-03-01T09:02:00Z · due 2027-03-20T00:00:00Z
 
 eva$ koll waiting

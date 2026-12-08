@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/boivie/koll/internal/store"
+	"github.com/boivie/koll/internal/when"
 )
 
 // Wait flavors: an ask waits on members, a wait on the outside world or the
@@ -19,7 +20,12 @@ const (
 type Ask struct {
 	To     []string // handles, or the human and agent pools
 	Prompt string
+	Due    string // when it should be answered by; DefaultAskDue from now when empty
 }
+
+// DefaultAskDue is when an ask is due when nobody says: nothing waits
+// without a time.
+const DefaultAskDue = "2d"
 
 // pauseable refuses to pause a step that is not open or running, or that
 // an agent would take from the member holding it.
@@ -111,8 +117,9 @@ func (c *cmd) askTargets(tc *taskCtx, to []string) ([]store.WaitTarget, []string
 	return targets, names, nil
 }
 
-// startAsk pauses a step as an ask to targets and records step.asked.
-func (c *cmd) startAsk(pc *planCtx, st store.Step, to []string, prompt string, extra map[string]any) error {
+// startAsk pauses a step as an ask to targets, due at due (DefaultAskDue
+// from now when empty), and records step.asked.
+func (c *cmd) startAsk(pc *planCtx, st store.Step, to []string, prompt, due string, extra map[string]any) error {
 	if kindOf(st) == StepKindTimer {
 		return Errorf(CodeConflict, "step %s is a timer: nobody works it, so there is nothing to ask about; ask on the step after it", pc.itemPath(st.Slug))
 	}
@@ -129,11 +136,19 @@ func (c *cmd) startAsk(pc *planCtx, st store.Step, to []string, prompt string, e
 	if err := checkText("prompt", prompt, maxTextLen); err != nil {
 		return err
 	}
-	data, err := c.pause(pc, &st, store.Wait{Flavor: FlavorAsk, Prompt: prompt}, targets)
+	var at time.Time
+	if strings.TrimSpace(due) == "" {
+		if at, err = when.After(DefaultAskDue, c.now, pc.loc); err != nil {
+			return err
+		}
+	} else if at, err = c.futureTime(pc.taskCtx, "--due", due); err != nil {
+		return err
+	}
+	data, err := c.pause(pc, &st, store.Wait{Flavor: FlavorAsk, Prompt: prompt, Due: &at}, targets)
 	if err != nil {
 		return err
 	}
-	data["to"], data["prompt"] = names, prompt
+	data["to"], data["prompt"], data["due"] = names, prompt, store.FormatTime(at)
 	for k, v := range extra {
 		data[k] = v
 	}
@@ -151,7 +166,7 @@ func (s *Service) AskStep(ctx context.Context, actor Actor, ref SectionRef, a As
 		if err != nil {
 			return err
 		}
-		if err := c.startAsk(pc, st, a.To, a.Prompt, nil); err != nil {
+		if err := c.startAsk(pc, st, a.To, a.Prompt, a.Due, nil); err != nil {
 			return err
 		}
 		return c.reconcile(pc.taskCtx)
@@ -312,19 +327,21 @@ func (c *cmd) waitData(tc *taskCtx, st store.Step, w store.Wait) (map[string]any
 }
 
 // NextWaitUntil is when the scheduler next has something to do: the
-// earliest until of any current wait, or the earliest due of a wait step
-// not yet reported past it; false when there is neither.
+// earliest until of any current wait, or the earliest due of a wait step or
+// current ask not yet reported past it; false when there is none.
 func (s *Service) NextWaitUntil(ctx context.Context) (time.Time, bool, error) {
 	t, err := s.store.NextUntil(ctx)
 	if err != nil {
 		return time.Time{}, false, err
 	}
-	due, err := s.store.NextWaitDue(ctx)
-	if err != nil {
-		return time.Time{}, false, err
-	}
-	if t == nil || (due != nil && due.Before(*t)) {
-		t = due
+	for _, next := range []func(context.Context) (*time.Time, error){s.store.NextWaitDue, s.store.NextAskDue} {
+		due, err := next(ctx)
+		if err != nil {
+			return time.Time{}, false, err
+		}
+		if t == nil || (due != nil && due.Before(*t)) {
+			t = due
+		}
 	}
 	if t == nil {
 		return time.Time{}, false, nil

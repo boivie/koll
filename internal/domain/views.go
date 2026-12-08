@@ -37,7 +37,8 @@ type WaitView struct {
 	CreatedBy  string
 	CreatedAt  time.Time
 	ResolvedAt *time.Time
-	ResolvedBy string // "" when the clock ended it, or while it is current
+	ResolvedBy string     // "" when the clock ended it, or while it is current
+	Due        *time.Time // an ask's: when it should be answered by
 }
 
 // AttentionView is an open Attention item.
@@ -195,6 +196,7 @@ func (p plan) waitView(ctx context.Context, r store.Reader, w store.Wait) (WaitV
 	v := WaitView{
 		ID: w.ID, Flavor: w.Flavor, WaitingOn: w.WaitingOn, Until: w.Until, Prompt: w.Prompt, Answer: w.Answer,
 		CreatedBy: p.handles[w.CreatedBy], CreatedAt: w.CreatedAt, ResolvedAt: w.ResolvedAt, ResolvedBy: p.handles[w.ResolvedBy],
+		Due: w.Due,
 	}
 	if w.Flavor != FlavorAsk {
 		return v, nil

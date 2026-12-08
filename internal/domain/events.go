@@ -141,8 +141,11 @@ func eventOf(e Entry) (Event, bool) {
 		}
 		return Event{Type: EventStepWaiting, Members: nonEmpty(owner), Reason: reason}, true
 	case "step.overdue":
-		return Event{Type: EventStepOverdue, Members: dataStrs(d, "told"),
-			Reason: "past its due, " + shortTime(dataStr(d, "due"))}, true
+		reason := "past its due, " + shortTime(dataStr(d, "due"))
+		if dataStr(d, "wait_flavor") == FlavorAsk {
+			reason = fmt.Sprintf("the ask to %s is past its due, %s", strings.Join(dataStrs(d, "to"), ", "), shortTime(dataStr(d, "due")))
+		}
+		return Event{Type: EventStepOverdue, Members: dataStrs(d, "told"), Reason: reason}, true
 	case "task.state_changed":
 		return Event{Type: EventTaskStateChanged, Members: nonEmpty(dataStr(d, "driver")),
 			Reason: fmt.Sprintf("changed from %s to %s", stateWord(dataStr(d, "from")), stateWord(dataStr(d, "to")))}, true

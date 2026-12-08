@@ -68,7 +68,7 @@ anna> GET /api/v1/me/since
 200
 {
   "cursor": 63,
-  "last_id": 69,
+  "last_id": 78,
   "more": false,
   "tasks": [
     {
@@ -76,7 +76,85 @@ anna> GET /api/v1/me/since
       "title": "Paint the house",
       "entries": [
         {
-          "id": 67,
+          "id": 66,
+          "at": "2027-03-06T09:09:00Z",
+          "kind": "step.overdue",
+          "step": "house/paint-the-house/budget",
+          "text": "the ask to victor on house/paint-the-house/budget is past its due, 2027-03-03T09:03:00Z (told victor, pm)",
+          "data": {
+            "board": "house",
+            "due": "2027-03-03T09:03:00.000000000Z",
+            "kind": "work",
+            "owner": "pm",
+            "step": "house/paint-the-house/budget",
+            "step_title": "Set a budget",
+            "task": "house/paint-the-house",
+            "task_title": "Paint the house",
+            "to": [
+              "victor"
+            ],
+            "told": [
+              "victor",
+              "pm"
+            ],
+            "wait_flavor": "ask",
+            "wait_id": 3
+          }
+        },
+        {
+          "id": 68,
+          "at": "2027-03-06T09:09:00Z",
+          "kind": "step.overdue",
+          "step": "house/paint-the-house/permit",
+          "text": "the ask to human on house/paint-the-house/permit is past its due, 2027-03-03T09:04:00Z (told human, pm)",
+          "data": {
+            "board": "house",
+            "due": "2027-03-03T09:04:00.000000000Z",
+            "kind": "work",
+            "owner": "pm",
+            "step": "house/paint-the-house/permit",
+            "step_title": "Check the permit",
+            "task": "house/paint-the-house",
+            "task_title": "Paint the house",
+            "to": [
+              "human"
+            ],
+            "told": [
+              "human",
+              "pm"
+            ],
+            "wait_flavor": "ask",
+            "wait_id": 4
+          }
+        },
+        {
+          "id": 70,
+          "at": "2027-03-06T09:09:00Z",
+          "kind": "step.overdue",
+          "step": "house/paint-the-house/scaffold",
+          "text": "the ask to dev on house/paint-the-house/scaffold is past its due, 2027-03-03T09:05:00Z (told dev, pm)",
+          "data": {
+            "board": "house",
+            "due": "2027-03-03T09:05:00.000000000Z",
+            "kind": "work",
+            "owner": "victor",
+            "step": "house/paint-the-house/scaffold",
+            "step_title": "Find a scaffold",
+            "task": "house/paint-the-house",
+            "task_title": "Paint the house",
+            "to": [
+              "dev"
+            ],
+            "told": [
+              "dev",
+              "pm"
+            ],
+            "wait_flavor": "ask",
+            "wait_id": 5
+          }
+        },
+        {
+          "id": 73,
           "at": "2027-03-06T09:09:00Z",
           "kind": "step.completed",
           "actor": "pm",
@@ -98,7 +176,7 @@ anna> GET /api/v1/me/since
           }
         },
         {
-          "id": 69,
+          "id": 78,
           "at": "2027-03-06T09:09:00Z",
           "kind": "step.edited",
           "actor": "pm",

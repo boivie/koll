@@ -55,7 +55,7 @@ event types, which the web app does not.
 | `task.state_changed`       | A task becomes active, on hold, done or abandoned                                                                                                                                        | The task's driver                                                         |
 | `step.human_owned_changed` | An agent adds, edits, sets a field of, completes or drops a step owned by a person or by `human`                                                                                         | The step's human owners                                                   |
 | `step.waiting`             | A wait step or timer starts waiting on its turn, or `koll wait` adds a wait step: a watcher learns what to watch                                                                         | The wait step's owner; none for a timer                                   |
-| `step.overdue`             | A wait step passes its due and has not happened, once per due                                                                                                                            | Its owner, and the task's driver when the owner is not a person           |
+| `step.overdue`             | A wait step passes its due and has not happened, once per due; or an ask passes its due unanswered                                                                                       | A wait step's owner or those asked, and the driver when told              |
 
 `members` holds handles and the pools `human` and `agent` as Koll wrote
 them; Koll does not expand a pool to the board's members. Other changes,

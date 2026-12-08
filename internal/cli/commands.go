@@ -1094,15 +1094,18 @@ func (a *app) askCmd() *cobra.Command {
 moves to waiting and your claim is released. Ask a member by handle, or
 human or agent for anyone of that kind on the board. When one of them answers
 (koll answer), the step opens again for its owner, who turns the answer into
-fields, Decisions or plan changes.`,
+fields, Decisions or plan changes. An ask is due in two days unless --due
+says otherwise; past it, the ask is shown late, and the task's driver is
+told unless they were asked.`,
 		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPost, "/ask", in, func(w io.Writer, s types.Step) {
-				fmt.Fprintf(w, "%s is waiting for an answer from %s\n", s.Path, strings.Join(s.Wait.To, ", "))
+				fmt.Fprintf(w, "%s is %s\n", s.Path, waitWords(s.Kind, *s.Wait))
 			})
 		},
 	}
 	f := cmd.Flags()
+	f.StringVar(&in.Due, "due", "", "when it should be answered by, such as +4h, fri 09:00 or 2027-03-01; two days from now when left out")
 	f.StringSliceVar(&in.To, "to", nil, "whom to ask: handles, human or agent (comma-separated or repeated) (required)")
 	f.StringVar(&in.Prompt, "prompt", "", "the question or request (required)")
 	_ = cmd.MarkFlagRequired("to")

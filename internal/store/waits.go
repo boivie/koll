@@ -19,7 +19,9 @@ type Wait struct {
 	CreatedBy  int64
 	CreatedAt  time.Time
 	ResolvedAt *time.Time
-	ResolvedBy int64 // 0 when the clock resolved it, or while it is current
+	ResolvedBy int64      // 0 when the clock resolved it, or while it is current
+	Due        *time.Time // an ask's: when it should be answered by
+	OverdueAt  *time.Time // when an ask was reported past its due
 }
 
 // WaitTarget is a row of wait_targets: a member, or a pool, an ask is for.
@@ -29,16 +31,16 @@ type WaitTarget struct {
 }
 
 const waitCols = `w.id, w.step_id, w.flavor, w.waiting_on, w.until, w.prompt, w.answer, w.created_by, w.created_at,
-	w.resolved_at, COALESCE(w.resolved_by, 0)`
+	w.resolved_at, COALESCE(w.resolved_by, 0), w.due, w.overdue_at`
 
 func scanWait(sc scanner) (Wait, error) {
 	var w Wait
-	var until, resolved NullTime
+	var until, resolved, due, overdue NullTime
 	var created Time
 	var answer sql.Null[string]
 	err := sc.Scan(&w.ID, &w.StepID, &w.Flavor, &w.WaitingOn, &until, &w.Prompt, &answer, &w.CreatedBy, &created,
-		&resolved, &w.ResolvedBy)
-	w.Until, w.CreatedAt, w.ResolvedAt = ptr(until), created.Time, ptr(resolved)
+		&resolved, &w.ResolvedBy, &due, &overdue)
+	w.Until, w.CreatedAt, w.ResolvedAt, w.Due, w.OverdueAt = ptr(until), created.Time, ptr(resolved), ptr(due), ptr(overdue)
 	if answer.Valid {
 		a := answer.V
 		w.Answer = &a
@@ -102,9 +104,9 @@ func (r Reader) WaitTargets(ctx context.Context, waitID int64) ([]WaitTarget, er
 // InsertWait starts a wait, with its targets, and answers its id.
 func (tx *Tx) InsertWait(ctx context.Context, w Wait, targets []WaitTarget) (int64, error) {
 	res, err := tx.tx.ExecContext(ctx, `
-		INSERT INTO waits (step_id, flavor, waiting_on, until, prompt, created_by, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		w.StepID, w.Flavor, w.WaitingOn, null(w.Until), w.Prompt, w.CreatedBy, T(w.CreatedAt))
+		INSERT INTO waits (step_id, flavor, waiting_on, until, prompt, created_by, created_at, due)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		w.StepID, w.Flavor, w.WaitingOn, null(w.Until), w.Prompt, w.CreatedBy, T(w.CreatedAt), null(w.Due))
 	if err != nil {
 		return 0, fmt.Errorf("insert wait: %w", err)
 	}
@@ -175,6 +177,35 @@ func (r Reader) RecentComments(ctx context.Context, taskID int64, limit int) ([]
 			SELECT id, task_id, COALESCE(step_id, 0) AS step_id, author_id, body, created_at
 			FROM comments WHERE task_id = ? ORDER BY id DESC LIMIT ?
 		) ORDER BY id`, taskID, limit)
+}
+
+// SetWaitOverdue records when an ask was reported past its due.
+func (tx *Tx) SetWaitOverdue(ctx context.Context, id int64, at time.Time) error {
+	return tx.exec(ctx, "set wait overdue", `UPDATE waits SET overdue_at = ? WHERE id = ?`, T(at), id)
+}
+
+// askDueFrom is the current asks on active tasks not yet reported past
+// their due (the waits_ask_due index).
+const askDueFrom = `FROM waits w JOIN steps s ON s.id = w.step_id JOIN tasks t ON t.id = s.task_id
+	WHERE w.resolved_at IS NULL AND w.overdue_at IS NULL AND w.due IS NOT NULL AND t.state = 'active'`
+
+// NextAskDue is the earliest due of a current ask not yet reported past it,
+// on an active task, or nil when there is none.
+func (r Reader) NextAskDue(ctx context.Context) (*time.Time, error) {
+	var t NullTime
+	if err := r.q.QueryRowContext(ctx, `SELECT MIN(w.due) `+askDueFrom).Scan(&t); err != nil {
+		return nil, fmt.Errorf("read next ask due: %w", err)
+	}
+	return ptr(t), nil
+}
+
+// OverdueAskTasks lists the tasks with a current ask whose due is at or
+// before now and has not been reported.
+func (r Reader) OverdueAskTasks(ctx context.Context, now time.Time) ([]int64, error) {
+	return list(ctx, r.q, "tasks", func(sc scanner) (int64, error) {
+		var id int64
+		return id, sc.Scan(&id)
+	}, `SELECT DISTINCT s.task_id `+askDueFrom+` AND w.due <= ? ORDER BY s.task_id`, T(now))
 }
 
 // SetWaitUntil moves a current wait's until, as when the due of the wait

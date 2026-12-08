@@ -135,7 +135,7 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, ref TaskRef, nc N
 			}
 		}
 		if nc.PauseAsAsk {
-			if err := c.startAsk(pc, st, out.Mentioned, nc.Body, map[string]any{"comment_id": id}); err != nil {
+			if err := c.startAsk(pc, st, out.Mentioned, nc.Body, "", map[string]any{"comment_id": id}); err != nil {
 				return err
 			}
 			out.Asked = true

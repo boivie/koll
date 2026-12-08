@@ -110,6 +110,20 @@ ALTER TABLE attention_new RENAME TO attention;
 CREATE INDEX attention_open_task ON attention(task_id) WHERE cleared_at IS NULL;
 CREATE INDEX attention_open_member ON attention(member_id, task_id) WHERE cleared_at IS NULL;
 `},
+	{Version: 6, Name: "asks have dues", Go: asksHaveDues},
+}
+
+// asksHaveDues is migration 6: asks get a due, reported once when it
+// passes. The asks current at the upgrade are due two days after it, so an
+// upgrade does not make every old ask overdue at once.
+func asksHaveDues(ctx context.Context, tx *sql.Tx, now time.Time) error {
+	_, err := tx.ExecContext(ctx, `
+ALTER TABLE waits ADD COLUMN due TEXT CHECK (flavor = 'ask' OR due IS NULL);
+ALTER TABLE waits ADD COLUMN overdue_at TEXT;
+CREATE INDEX waits_ask_due ON waits(due) WHERE resolved_at IS NULL AND overdue_at IS NULL AND due IS NOT NULL;
+UPDATE waits SET due = ? WHERE flavor = 'ask' AND resolved_at IS NULL;
+`, now.UTC().Add(48*time.Hour).Format(TimeLayout))
+	return err
 }
 
 // SchemaVersion is the version a database is at once every migration has run,

@@ -231,6 +231,7 @@ type Wait struct {
 	Prompt     string     `json:"prompt,omitempty" doc:"An ask's question; left out of a task's compact step list."`
 	Note       string     `json:"note,omitempty" doc:"A wait's note; left out of a task's compact step list."`
 	Answer     *string    `json:"answer,omitempty" doc:"An ask's answer, verbatim."`
+	Due        *time.Time `json:"due,omitempty" doc:"When an ask should be answered by."`
 	CreatedBy  string     `json:"created_by"`
 	CreatedAt  time.Time  `json:"created_at"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty" doc:"When the wait ended; absent while it is current."`
@@ -471,6 +472,7 @@ type ReopenStep struct {
 type AskStep struct {
 	To     []string `json:"to" doc:"Whom to ask: board members' handles, human (any human) or agent (any agent)."`
 	Prompt string   `json:"prompt" doc:"The question or request, from one line to a phone script."`
+	Due    string   `json:"due,omitempty" doc:"When it should be answered by, such as +4h, fri 09:00 or 2027-03-01, read in your time zone; two days from now when left out."`
 }
 
 // AnswerStep is POST /boards/{board}/tasks/{task}/steps/{step}/answer.
@@ -528,7 +530,7 @@ type QueueItem struct {
 	Title         string     `json:"title" doc:"The step's title, or the task's."`
 	StepKind      string     `json:"step_kind,omitempty" enum:"work,wait" doc:"ready: wait when it is a wait step's turn to be looked at: complete it if it happened, else koll wait (not yet)."`
 	Reason        string     `json:"reason" doc:"Why it is yours, in a few words."`
-	Due           *time.Time `json:"due,omitempty" doc:"The step's due, else the task's."`
+	Due           *time.Time `json:"due,omitempty" doc:"An ask's due; else the step's, else the task's."`
 	Overdue       bool       `json:"overdue,omitempty"`
 	Since         time.Time  `json:"since" doc:"When it became yours: claimed, created, asked or added."`
 	Owner         string     `json:"owner,omitempty" doc:"ready: the step's owner (you, human, agent), or empty for nobody."`
@@ -554,7 +556,7 @@ type WaitingItem struct {
 	Task      string     `json:"task" doc:"The task's path."`
 	TaskTitle string     `json:"task_title"`
 	Title     string     `json:"title"`
-	Due       *time.Time `json:"due,omitempty" doc:"The step's due, else the task's."`
+	Due       *time.Time `json:"due,omitempty" doc:"An ask's due; else the step's, else the task's."`
 	Overdue   bool       `json:"overdue,omitempty"`
 	Since     time.Time  `json:"since" doc:"When the wait or the claim began."`
 	WaitID    int64      `json:"wait_id,omitempty"`
@@ -567,7 +569,7 @@ type WaitingItem struct {
 }
 
 // Waiting is GET /me/waiting: wait steps and timers by next look, then asks
-// for others, then steps others hold.
+// for others by due, then steps others hold.
 type Waiting struct {
 	Items []WaitingItem `json:"items"`
 }

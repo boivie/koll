@@ -119,6 +119,10 @@ func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 		case QueueAsk:
 			it.AskedBy, it.Prompt, it.WaitID = q.handles[r.Wait.CreatedBy], r.Wait.Prompt, r.Wait.ID
 			it.Reason = "asked by " + it.AskedBy
+			if r.Wait.Due != nil {
+				// An ask is due when it should be answered by.
+				it.Due, it.Overdue = r.Wait.Due, q.overdue(r.Wait.Due)
+			}
 		case QueueAttention:
 			a := r.Attention
 			it.AttentionID, it.AttentionKind, it.AttentionText = a.ID, a.ReasonKind, a.ReasonText
@@ -196,7 +200,7 @@ type WaitingItem struct {
 
 // Waiting is the radar across the caller's boards: the waiting wait steps
 // and timers, by next look, then the asks for neither the caller nor their
-// pool, then the steps others hold, each oldest first, all on active tasks.
+// pool, by due, then the steps others hold, oldest first, all on active tasks.
 // What is the caller's own turn is in Queue instead. With mine it is only
 // the waiting wait steps the caller owns: what a watcher reads when it
 // starts.
@@ -233,6 +237,9 @@ func (s *Service) Waiting(ctx context.Context, actor Actor, mine bool) ([]Waitin
 					return nil, err
 				}
 				it.To = targetNames(ts, q.handles)
+				if r.Wait.Due != nil {
+					it.Due, it.Overdue = r.Wait.Due, q.overdue(r.Wait.Due)
+				}
 			}
 		case QueueRunning:
 			it.ClaimedBy = q.handles[r.ClaimedBy]
@@ -244,7 +251,7 @@ func (s *Service) Waiting(ctx context.Context, actor Actor, mine bool) ([]Waitin
 		if c := cmp.Compare(group[a.Kind], group[b.Kind]); c != 0 {
 			return c
 		}
-		if c := cmpDue(a.Until, b.Until); c != 0 {
+		if c := cmpDue(a.when(), b.when()); c != 0 {
 			return c
 		}
 		if c := a.Since.Compare(b.Since); c != 0 {
@@ -253,6 +260,18 @@ func (s *Service) Waiting(ctx context.Context, actor Actor, mine bool) ([]Waitin
 		return cmp.Compare(a.Board+"/"+a.Task+"/"+a.Step, b.Board+"/"+b.Task+"/"+b.Step)
 	})
 	return out, nil
+}
+
+// when is what Waiting orders an item by within its group: a wait's next
+// look, an ask's due; a held step by age alone.
+func (it WaitingItem) when() *time.Time {
+	switch it.Kind {
+	case QueueWait:
+		return it.Until
+	case QueueAsk:
+		return it.Due
+	}
+	return nil
 }
 
 func targetNames(ts []store.WaitTarget, handles map[int64]string) []string {
