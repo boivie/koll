@@ -1,29 +1,40 @@
+import { useId } from 'react';
 import { splitPath } from '../../api/client';
 import { useHandle } from '../../api/me';
 import { useMember, type StepSummary } from '../../api/task';
+import { useNow } from '../../now';
 import { doer, kindOf, yourTurn, type Kind } from '../../task/logic';
+import { dueFraction, waitPhase, watches } from '../../task/waits';
 
 type StepLike = Pick<
   StepSummary,
   | 'path'
+  | 'kind'
   | 'state'
   | 'ready'
   | 'owner'
   | 'claimed_by'
   | 'claimed_at'
   | 'finished_by'
+  | 'started_at'
+  | 'due'
   | 'wait'
 >;
 
-// The mark at the start of a step. Its shape says who does the work: a
-// circle for a person, a rounded square for an agent. What is drawn in it
-// says where the step stands: an outline is ready, a dashed one not yet, a
-// dot is under way, bars are paused, dots wait on an answer, a check is
-// done, a cross dropped. A new state is a new thing drawn in the shape.
+// The mark at the start of a step. Its shape says what the step needs: a
+// circle is a person's work, a rounded square an agent's, and a diamond a
+// wait step or a timer, whoever watches it, so watching never reads as
+// work. What is drawn in the shape says where the step stands: an outline
+// is ready, a dashed one not yet, a dot is under way, dots wait on an
+// answer, a check is done, a cross dropped. A diamond fills from the bottom
+// as its due draws near and is full once it is late; a timer's has clock
+// hands. A new state is a new thing drawn in the shape.
 //
-// Colour is spent on what matters now: iris when it is the member's turn,
-// the doer's own colour (clay for people, teal for agents) while the work
-// is theirs, a soft green once it is done. The rest stays ink.
+// Colour is spent on what matters now: iris when it is the member's turn
+// (their own look at a wait too), the doer's own colour (clay for people,
+// teal for agents) while the work is theirs or it is their look, red once
+// a wait is past its due, a soft green once it is done. The rest, waiting
+// included, stays ink.
 export function StateIcon({
   step,
   size = 18,
@@ -32,9 +43,54 @@ export function StateIcon({
   size?: number;
 }) {
   const me = useHandle();
+  const now = useNow();
   const member = useMember(splitPath(step.path).board);
   const who = doer(step);
   const kind = kindOf(who, member(who));
+  if (watches(step)) {
+    const owner = kindOf(step.owner ?? '', member(step.owner));
+    const timer = step.kind === 'timer';
+    const fill = timer ? 0 : dueFraction(step, now);
+    const mine = yourTurn(step, me);
+    let state: MarkState;
+    let tone: MarkTone = 'quiet';
+    switch (waitPhase(step, now)) {
+      case 'before':
+        state = 'blocked';
+        break;
+      case 'waiting':
+        state = 'waiting';
+        break;
+      case 'look':
+        state = 'ready';
+        tone = mine ? 'mine' : owner;
+        break;
+      case 'overdue':
+        state = 'late';
+        tone = 'late';
+        break;
+      case 'asked':
+        state = 'asked';
+        tone = mine ? 'mine' : 'quiet';
+        break;
+      case 'done':
+        state = 'done';
+        tone = 'done';
+        break;
+      case 'dropped':
+        state = 'dropped';
+    }
+    return (
+      <StepMark
+        state={state}
+        kind="wait"
+        tone={tone}
+        fill={fill}
+        clock={timer}
+        size={size}
+      />
+    );
+  }
   return (
     <StepMark
       state={markState(step)}
@@ -45,12 +101,17 @@ export function StateIcon({
   );
 }
 
+// A mark's shape: whose work it is, or a wait.
+export type Shape = Kind | 'wait';
+
 export type MarkState =
   | 'blocked'
   | 'ready'
   | 'running'
   | 'paused'
   | 'asked'
+  | 'waiting' // a wait filling towards its due
+  | 'late' // a wait past its due: full
   | 'done'
   | 'dropped';
 
@@ -65,7 +126,7 @@ function markState(step: StepLike): MarkState {
   }
 }
 
-export type MarkTone = 'mine' | 'human' | 'agent' | 'quiet' | 'done';
+export type MarkTone = 'mine' | 'human' | 'agent' | 'quiet' | 'late' | 'done';
 
 function tone(step: StepLike, kind: Kind, me: string | undefined): MarkTone {
   if (yourTurn(step, me)) return 'mine';
@@ -81,6 +142,7 @@ const toneCls: Record<MarkTone, string> = {
   human: 'text-human',
   agent: 'text-agent',
   quiet: 'text-ink-3',
+  late: 'text-err',
   done: 'text-ok',
 };
 
@@ -90,23 +152,42 @@ const label: Record<MarkState, string> = {
   running: 'Running',
   paused: 'Waiting',
   asked: 'Asked',
+  waiting: 'Waiting',
+  late: 'Late',
   done: 'Done',
   dropped: 'Dropped',
 };
 
+const waitLabel: Partial<Record<MarkState, string>> = {
+  blocked: 'Not started',
+  ready: 'Did it happen?',
+};
+
+// The diamond, drawn and filled.
+const DIAMOND = 'M8 1.5 14.5 8 8 14.5 1.5 8Z';
+const DIAMOND_FILL = 'M8 .6 15.4 8 8 15.4 .6 8Z';
+
 // StepMark draws the mark on a 16-unit grid. pathLength makes the dashes of
-// a step that is not ready fall the same on a circle and a square.
+// a step that is not ready fall the same on a circle, a square and a
+// diamond. `fill` (0 to 1) is how far a wait has got towards its due, drawn
+// from the bottom up; `clock` puts a timer's hands in it.
 export function StepMark({
   state,
   kind,
   tone = 'quiet',
   size = 18,
+  fill = 0,
+  clock,
 }: {
   state: MarkState;
-  kind: Kind;
+  kind: Shape;
   tone?: MarkTone;
   size?: number;
+  fill?: number;
+  clock?: boolean;
 }) {
+  // An id fit for url(#…): useId's has characters that are not.
+  const clip = `mk${useId().replace(/[^\w-]/g, '')}`;
   const filled = state === 'done' || state === 'dropped';
   const outline =
     kind === 'agent' ? (
@@ -118,22 +199,32 @@ export function StepMark({
         rx={3}
         pathLength={24}
       />
+    ) : kind === 'wait' ? (
+      <path d={DIAMOND} pathLength={24} />
     ) : (
       <circle cx={8} cy={8} r={6.25} pathLength={24} />
     );
-  const fill =
+  const solid =
     kind === 'agent' ? (
       <rect x={1} y={1} width={14} height={14} rx={3.4} />
+    ) : kind === 'wait' ? (
+      <path d={DIAMOND_FILL} />
     ) : (
       <circle cx={8} cy={8} r={7} />
     );
+  const level =
+    state === 'late' ? 1 : state === 'waiting' || state === 'ready' ? fill : 0;
+  const name =
+    kind === 'wait'
+      ? `${(clock && state !== 'done' && state !== 'dropped' ? 'Timer, ' : '') + (waitLabel[state] ?? label[state])}`
+      : `${label[state]}${kind === 'agent' ? ', an agent’s step' : ''}`;
   return (
     <svg
       width={size}
       height={size}
       viewBox="0 0 16 16"
       role="img"
-      aria-label={`${label[state]}${kind === 'agent' ? ', an agent’s step' : ''}`}
+      aria-label={name}
       className={`shrink-0 ${toneCls[tone]}`}
       fill="none"
       stroke="currentColor"
@@ -141,13 +232,32 @@ export function StepMark({
       strokeLinecap="round"
       strokeLinejoin="round"
     >
+      {level > 0 && (
+        <>
+          <defs>
+            <clipPath id={clip}>
+              <path d={DIAMOND} />
+            </clipPath>
+          </defs>
+          <rect
+            x={0}
+            y={(14.5 - level * 13).toFixed(2)}
+            width={16}
+            height={16}
+            clipPath={`url(#${clip})`}
+            fill="currentColor"
+            stroke="none"
+            opacity={state === 'late' ? 0.3 : 0.26}
+          />
+        </>
+      )}
       {filled ? (
         <g
           stroke="none"
           fill="currentColor"
           opacity={state === 'done' ? 0.2 : 0.12}
         >
-          {fill}
+          {solid}
         </g>
       ) : (
         <g strokeDasharray={state === 'blocked' ? '1.55 1.45' : undefined}>
@@ -176,6 +286,7 @@ export function StepMark({
           <circle cx={10.7} cy={8} r={0.95} />
         </g>
       )}
+      {clock && !filled && <path d="M8 5.3V8l1.9 1.3" strokeWidth={1.4} />}
       {state === 'done' && (
         <path d="M5 8.3 7.1 10.4 11.1 6" strokeWidth={1.8} />
       )}

@@ -3,6 +3,7 @@ import {
   IconArrowBackUp,
   IconCheck,
   IconClockPause,
+  IconEye,
   IconHandStop,
   IconPlayerPlay,
   IconTrash,
@@ -11,13 +12,18 @@ import { $api, errCode, splitPath, type ApiError } from '../../api/client';
 import { useAfterWrite, type Step } from '../../api/task';
 import { actions, type Action } from '../../task/logic';
 import { Button, ErrorLine, inputCls } from '../../ui';
+import { useHandle } from '../../api/me';
+import { useNow } from '../../now';
+import { durationWords, waitOverdue } from '../../task/waits';
+import { OwnerSelect } from '../plan/inputs';
 import type { Drafts } from './Fields';
 
-type Form = 'wait' | 'drop' | 'reopen' | undefined;
+type Form = 'wait' | 'notyet' | 'drop' | 'reopen' | undefined;
 
 // What a person can do to a step: finish it (sending the fields they
-// filled in), take it or let it go, pause it on the outside world or the
-// clock, resume it, drop it, or reopen it.
+// filled in), take it or let it go, put a wait in front of it, resume it,
+// drop it, or reopen it. A wait step is finished with "It happened" and
+// put off with "Not yet"; a timer can be ended early.
 export function StepActions({
   step,
   drafts,
@@ -100,6 +106,12 @@ export function StepActions({
   // With the answer box above it, finishing an asked step is not the main
   // thing to do; everywhere else it is.
   const doneIsPrimary = has('complete') && !has('answer');
+  const doneLabel =
+    step.kind === 'wait'
+      ? 'It happened'
+      : step.kind === 'timer'
+        ? 'End it now'
+        : 'Mark done';
 
   return (
     <div>
@@ -112,14 +124,14 @@ export function StepActions({
           onClick={markDone}
         >
           <IconCheck size={18} aria-hidden />
-          {complete.isPending ? 'Saving…' : 'Mark done'}
+          {complete.isPending ? 'Saving…' : doneLabel}
         </Button>
       )}
 
       <div className="mt-2 flex flex-wrap gap-2">
         {has('complete') && !doneIsPrimary && (
           <Button disabled={busy} onClick={markDone}>
-            <IconCheck size={16} aria-hidden /> Mark done
+            <IconCheck size={16} aria-hidden /> {doneLabel}
           </Button>
         )}
         {has('claim') && (
@@ -143,15 +155,31 @@ export function StepActions({
             disabled={busy}
             onClick={() => resume.mutate({ params: { path } })}
           >
-            <IconPlayerPlay size={16} aria-hidden /> Resume
+            {step.wait?.flavor === 'wait' ? (
+              <>
+                <IconEye size={16} aria-hidden /> Look now
+              </>
+            ) : (
+              <>
+                <IconPlayerPlay size={16} aria-hidden /> Resume
+              </>
+            )}
           </Button>
+        )}
+        {has('notyet') && (
+          <Toggle
+            open={form === 'notyet'}
+            onClick={() => setForm(form === 'notyet' ? undefined : 'notyet')}
+          >
+            <IconClockPause size={16} aria-hidden /> Not yet
+          </Toggle>
         )}
         {has('wait') && (
           <Toggle
             open={form === 'wait'}
             onClick={() => setForm(form === 'wait' ? undefined : 'wait')}
           >
-            <IconClockPause size={16} aria-hidden /> Wait
+            <IconClockPause size={16} aria-hidden /> Wait on something
           </Toggle>
         )}
         {has('reopen') && (
@@ -186,6 +214,9 @@ export function StepActions({
       )}
 
       {form === 'wait' && <WaitForm path={path} onDone={opts.onSuccess} />}
+      {form === 'notyet' && (
+        <NotYetForm step={step} path={path} onDone={opts.onSuccess} />
+      )}
       {form === 'drop' && <DropForm path={path} onDone={opts.onSuccess} />}
       {form === 'reopen' && <ReopenForm path={path} onDone={opts.onSuccess} />}
     </div>
@@ -220,12 +251,79 @@ function Panel({ children }: { children: ReactNode }) {
 
 // Times the server reads in the member's own zone; the common ones are a
 // tap away.
-const untilChips = ['+1h', 'tomorrow 09:00', 'mon 09:00', '+1w'];
+const lookChips = ['+1h', 'tomorrow 09:00', 'mon 09:00', '+1w'];
 
+function Chips({
+  chips,
+  value,
+  onChange,
+}: {
+  chips: string[];
+  value: string;
+  onChange: (v: string) => void;
+}) {
+  return (
+    <div className="mt-1.5 flex flex-wrap gap-1.5">
+      {chips.map((c) => (
+        <button
+          key={c}
+          type="button"
+          onClick={() => onChange(c)}
+          className={`rounded-full px-2.5 py-1 text-xs font-medium ${value === c ? 'bg-ink text-surface' : 'bg-surface text-ink-2 shadow-card hover:text-ink'}`}
+        >
+          {c}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function TextRow({
+  label,
+  value,
+  onChange,
+  placeholder,
+  hint,
+  chips,
+  autoFocus,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  placeholder?: string;
+  hint?: string;
+  chips?: string[];
+  autoFocus?: boolean;
+}) {
+  return (
+    <div>
+      <label className="block">
+        <span className="text-sm font-medium text-ink-2">{label}</span>
+        <input
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={placeholder}
+          className={`${inputCls} mt-1`}
+          autoFocus={autoFocus}
+        />
+      </label>
+      {chips && <Chips chips={chips} value={value} onChange={onChange} />}
+      {hint && <p className="mt-1 text-xs text-ink-3">{hint}</p>}
+    </div>
+  );
+}
+
+// A work step turned out to need something to happen first: a wait step
+// for it goes just before this one, which is let go and is ready again
+// once the wait is done. Its owner (the member by default) looks at the
+// time given; its due is that time unless another is given.
 function WaitForm({ path, onDone }: { path: StepPath; onDone: () => void }) {
+  const me = useHandle();
   const afterWrite = useAfterWrite(path.board, path.task);
   const [on, setOn] = useState('');
   const [until, setUntil] = useState('');
+  const [due, setDue] = useState('');
+  const [owner, setOwner] = useState<string>();
   const [note, setNote] = useState('');
   const wait = $api.useMutation(
     'post',
@@ -243,62 +341,134 @@ function WaitForm({ path, onDone }: { path: StepPath; onDone: () => void }) {
             body: {
               waiting_on: on.trim(),
               until: until.trim(),
+              due: due.trim(),
+              owner: owner ?? me ?? '',
               note: note.trim(),
             },
           });
         }}
       >
+        <p className="text-sm text-ink-2">
+          Adds a wait step in front of this one. This step is ready again once
+          the wait is done.
+        </p>
+        <TextRow
+          label="What has to happen"
+          value={on}
+          onChange={setOn}
+          placeholder="CI on #212 green"
+          autoFocus
+        />
+        <TextRow
+          label="Look again"
+          value={until}
+          onChange={setUntil}
+          placeholder="fri 09:00, +3d or 2027-03-01"
+          chips={lookChips}
+        />
+        <TextRow
+          label="Due"
+          value={due}
+          onChange={setDue}
+          placeholder="When it should have happened"
+          hint="Left empty, it is due when you look again."
+        />
         <label className="block">
-          <span className="text-sm font-medium text-ink-2">Waiting on</span>
-          <input
-            value={on}
-            onChange={(e) => setOn(e.target.value)}
-            placeholder="3 painters for quotes"
-            className={`${inputCls} mt-1`}
+          <span className="text-sm font-medium text-ink-2">Who looks</span>
+          <OwnerSelect
+            board={path.board}
+            value={owner ?? me ?? ''}
+            onChange={setOwner}
+            className="mt-1"
           />
         </label>
-        <div>
-          <label className="block">
-            <span className="text-sm font-medium text-ink-2">Until</span>
-            <input
-              value={until}
-              onChange={(e) => setUntil(e.target.value)}
-              placeholder="fri 09:00, +3d or 2027-03-01"
-              className={`${inputCls} mt-1`}
-            />
-          </label>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            {untilChips.map((c) => (
-              <button
-                key={c}
-                type="button"
-                onClick={() => setUntil(c)}
-                className={`rounded-full px-2.5 py-1 text-xs font-medium ${until === c ? 'bg-primary text-white' : 'bg-surface text-ink-2 ring-1 ring-hairline'}`}
-              >
-                {c}
-              </button>
-            ))}
-          </div>
-          <p className="mt-1 text-xs text-ink-3">
-            The step opens again by itself then. Leave it empty to wait until
-            someone resumes it.
-          </p>
-        </div>
-        <label className="block">
-          <span className="text-sm font-medium text-ink-2">Note</span>
-          <input
-            value={note}
-            onChange={(e) => setNote(e.target.value)}
-            placeholder="Optional"
-            className={`${inputCls} mt-1`}
-          />
-        </label>
+        <TextRow
+          label="Note"
+          value={note}
+          onChange={setNote}
+          placeholder="Optional"
+        />
         <Button
           type="submit"
           tone="primary"
-          disabled={(!on.trim() && !until.trim()) || wait.isPending}
+          disabled={!until.trim() || wait.isPending}
         >
-          <IconClockPause size={16} aria-hidden /> Pause the step
+          <IconClockPause size={16} aria-hidden /> Add the wait
+        </Button>
+        <ErrorLine error={wait.error} />
+      </form>
+    </Panel>
+  );
+}
+
+// "Not yet" on a wait step: it waits again until the next look given, or
+// else its next every or its due. What was seen goes in the note. Past its
+// due it needs a new one: a wait never goes on past its due unless someone
+// moves it.
+function NotYetForm({
+  step,
+  path,
+  onDone,
+}: {
+  step: Step;
+  path: StepPath;
+  onDone: () => void;
+}) {
+  const now = useNow();
+  const afterWrite = useAfterWrite(path.board, path.task);
+  const late = waitOverdue(step, now);
+  const [until, setUntil] = useState('');
+  const [due, setDue] = useState('');
+  const [note, setNote] = useState('');
+  const wait = $api.useMutation(
+    'post',
+    '/api/v1/boards/{board}/tasks/{task}/steps/{step}/wait',
+    { onSuccess: onDone, onSettled: () => afterWrite() }
+  );
+  return (
+    <Panel>
+      <form
+        className="space-y-2.5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          wait.mutate({
+            params: { path },
+            body: { until: until.trim(), due: due.trim(), note: note.trim() },
+          });
+        }}
+      >
+        <TextRow
+          label="What did you see?"
+          value={note}
+          onChange={setNote}
+          placeholder="2 of 3 quotes in"
+          autoFocus
+        />
+        <TextRow
+          label="Look again"
+          value={until}
+          onChange={setUntil}
+          placeholder="fri 09:00, +3d or 2027-03-01"
+          chips={lookChips}
+          hint={
+            step.every
+              ? `Left empty, in ${durationWords(step.every)} or at its due.`
+              : 'Left empty, at its due.'
+          }
+        />
+        <TextRow
+          label={late ? 'New due' : 'Move the due'}
+          value={due}
+          onChange={setDue}
+          placeholder={late ? 'Required: it is past its due' : 'Optional'}
+          chips={['+1d', '+3d', '+1w']}
+        />
+        <Button
+          type="submit"
+          tone="primary"
+          disabled={(late && !due.trim()) || wait.isPending}
+        >
+          <IconClockPause size={16} aria-hidden /> Not yet
         </Button>
         <ErrorLine error={wait.error} />
       </form>

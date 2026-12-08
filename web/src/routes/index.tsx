@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router';
 import {
   IconAt,
   IconCircleCheck,
+  IconClockExclamation,
   IconEye,
   IconMessage,
   IconFlag,
@@ -11,7 +12,7 @@ import {
 import { $api, splitPath, type schemas } from '../api/client';
 import { useTimeZone } from '../api/me';
 import { useNow } from '../now';
-import { ago } from '../time';
+import { ago, readableTimes } from '../time';
 import { plainText } from '../text';
 import { ItemLink } from '../components/ItemLink';
 import { Who } from '../components/Avatar';
@@ -96,6 +97,7 @@ const attention: Record<string, { label: string; icon: Icon }> = {
   unattended: { label: 'Nothing is moving', icon: IconFlag },
   driver: { label: 'You drive it', icon: IconSteeringWheel },
   manual: { label: 'Asked to look', icon: IconEye },
+  overdue: { label: 'Late', icon: IconClockExclamation },
 };
 
 // sentence starts a line of text with a capital, as the server's reasons
@@ -109,9 +111,11 @@ const markOf: Record<Exclude<Item['kind'], 'attention'>, MarkState> = {
 };
 
 // A line of the queue: the step's mark (every one here is the member's
-// turn, so all are drawn in iris), its title, and under it the question
-// asked, then the task and when it is due. How long it has waited is on
-// the right.
+// turn, so all are drawn in iris; a wait step to look at is its diamond,
+// red once it is late), its title, and under it the question asked, then
+// the task and when it is due. How long it has waited is on the right. An
+// overdue Attention item (a watcher's wait or someone's answer is late) is
+// marked in red, the one place Look at spends colour.
 function QueueRow({ item }: { item: Item }) {
   const tz = useTimeZone();
   const now = useNow();
@@ -128,8 +132,9 @@ function QueueRow({ item }: { item: Item }) {
     item.kind === 'ask'
       ? item.prompt
       : item.kind === 'attention'
-        ? item.attention_text
+        ? item.attention_text && readableTimes(item.attention_text, now, tz)
         : undefined;
+  const looking = item.kind === 'ready' && item.step_kind === 'wait';
 
   return (
     <li>
@@ -140,8 +145,18 @@ function QueueRow({ item }: { item: Item }) {
               <look.icon
                 size={17}
                 stroke={1.75}
-                className="text-ink-3"
+                className={
+                  item.attention_reason === 'overdue'
+                    ? 'text-err'
+                    : 'text-ink-3'
+                }
                 aria-label={look.label}
+              />
+            ) : looking ? (
+              <StepMark
+                state={item.overdue ? 'late' : 'ready'}
+                kind="wait"
+                tone={item.overdue ? 'late' : 'mine'}
               />
             ) : (
               <StepMark
@@ -170,6 +185,9 @@ function QueueRow({ item }: { item: Item }) {
               </>
             )}
             {look && !text && look.label}
+            {looking && !item.overdue && (
+              <span className="font-medium text-primary">Did it happen?</span>
+            )}
             {item.kind === 'ready' && item.owner === 'human' && 'Any human'}
             {item.due && <DueNote due={item.due} overdue={item.overdue} />}
             {!onTask && item.task_title}

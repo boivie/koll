@@ -15,6 +15,7 @@ import { $api, splitPath } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
 import {
   useAfterWrite,
+  useMember,
   useStep,
   type Section,
   type StepSummary,
@@ -31,6 +32,18 @@ import {
   status,
   yourTurn,
 } from '../../task/logic';
+import {
+  askOverdue,
+  dayOf,
+  durationWords,
+  lastLook,
+  lateWords,
+  lookedWords,
+  tookWords,
+  untilWords,
+  waitPhase,
+  watches,
+} from '../../task/waits';
 import { copyText } from '../../clipboard';
 import { dueText, moment, shortDate } from '../../time';
 import {
@@ -42,7 +55,7 @@ import {
   HeadingAction,
   inputCls,
 } from '../../ui';
-import { Who } from '../Avatar';
+import { Avatar, Who } from '../Avatar';
 import { AddStep } from '../plan/AddStep';
 import { StepEditor } from '../plan/StepEditor';
 import { StepBody } from '../step/StepBody';
@@ -348,11 +361,13 @@ function StepRow({
 
 // StepMeta is the little the line says on its right: the step's due date
 // while it is due, then who it is with or what it waits on. Only the
-// member's own turn is in colour, and an overdue date.
+// member's own turn is in colour, and an overdue date. A wait step or a
+// timer says how its wait goes instead (see WatchMeta).
 function StepMeta({ step }: { step: StepSummary }) {
   const me = useHandle();
   const tz = useTimeZone();
   const now = useNow();
+  if (watches(step)) return <WatchMeta step={step} />;
   const done = finished(step.state);
   const overdue = !!step.due && !done && new Date(step.due) < now;
   const mine = yourTurn(step, me);
@@ -361,15 +376,15 @@ function StepMeta({ step }: { step: StepSummary }) {
   switch (step.state) {
     case 'waiting':
       what =
-        step.wait?.flavor === 'ask'
-          ? mine
-            ? 'Asked you'
-            : `Asked ${(step.wait.to ?? []).map((t) => ownerText(t, me)).join(', ')}`
-          : step.wait?.until
-            ? `Until ${shortDate(new Date(step.wait.until), now, tz)}`
-            : step.wait?.waiting_on
-              ? `On ${step.wait.waiting_on}`
-              : 'Waiting';
+        step.wait?.flavor === 'ask' ? (
+          <AskMeta step={step} />
+        ) : step.wait?.until ? (
+          `Until ${shortDate(new Date(step.wait.until), now, tz)}`
+        ) : step.wait?.waiting_on ? (
+          `On ${step.wait.waiting_on}`
+        ) : (
+          'Waiting'
+        );
       break;
     case 'running':
       what = mine ? 'You’re on it' : <Who who={doer(step)} board={board} />;
@@ -383,7 +398,7 @@ function StepMeta({ step }: { step: StepSummary }) {
       ) : null;
   }
   return (
-    <span className="flex max-w-[45%] shrink-0 items-center gap-2.5 text-[13px] text-ink-3">
+    <MetaBox>
       {step.due && !done && (
         <span className={overdue ? 'font-medium text-err' : ''}>
           {overdue
@@ -398,8 +413,135 @@ function StepMeta({ step }: { step: StepSummary }) {
           {what}
         </span>
       )}
+    </MetaBox>
+  );
+}
+
+function MetaBox({ children }: { children: ReactNode }) {
+  return (
+    <span className="flex max-w-[50%] shrink-0 items-center gap-2 text-[13px] text-ink-3">
+      {children}
     </span>
   );
+}
+
+// AskMeta: whom a step is asked of, and by when; red once that has passed.
+function AskMeta({ step }: { step: StepSummary }) {
+  const me = useHandle();
+  const tz = useTimeZone();
+  const now = useNow();
+  const to = (step.wait?.to ?? []).map((t) => ownerText(t, me)).join(', ');
+  const due = step.wait?.due;
+  return (
+    <span className={askOverdue(step, now) ? 'font-medium text-err' : ''}>
+      Asked {to}
+      {due && ` · due ${shortDate(new Date(due), now, tz)}`}
+    </span>
+  );
+}
+
+// WatchMeta is a wait step's or a timer's meta: who will say it happened
+// (the owner's avatar) and how its wait goes. Before its turn, how long it
+// should take; while it waits, which day of how many and when its owner
+// last looked; at a look, the owner, or "Did it happen?" in iris when that
+// is the member; once late, how late, in red; once done, how long it took.
+// A timer says when it ends.
+function WatchMeta({ step }: { step: StepSummary }) {
+  const me = useHandle();
+  const tz = useTimeZone();
+  const now = useNow();
+  const board = splitPath(step.path).board;
+  const member = useMember(board);
+  const timer = step.kind === 'timer';
+  const owner =
+    !timer && step.owner ? (
+      <Avatar who={step.owner} member={member(step.owner)} size={18} />
+    ) : null;
+  const text = (t: ReactNode, cls = '') => (
+    <span className={`min-w-0 truncate ${cls}`}>{t}</span>
+  );
+  const phase = waitPhase(step, now);
+  switch (phase) {
+    case 'before':
+      return (
+        <MetaBox>
+          {owner}
+          {timer
+            ? text(
+                step.for
+                  ? durationWords(step.for)
+                  : step.due && untilWords(step.due, now, tz)
+              )
+            : text(
+                step.within
+                  ? `~${durationWords(step.within)}`
+                  : step.due && `Due ${shortDate(new Date(step.due), now, tz)}`
+              )}
+        </MetaBox>
+      );
+    case 'waiting': {
+      if (timer) {
+        const until = step.wait?.until ?? step.due;
+        return <MetaBox>{until && text(untilWords(until, now, tz))}</MetaBox>;
+      }
+      const looked = lastLook(step);
+      const days =
+        (step.started_at &&
+          step.due &&
+          dayOf(step.started_at, step.due, now, tz)) ||
+        (step.due && `Due ${moment(new Date(step.due), now, tz)}`);
+      // On a phone the row has room for the days alone.
+      return (
+        <MetaBox>
+          {owner}
+          {text(
+            <>
+              {days}
+              {looked && (
+                <span className="max-sm:hidden">
+                  {days && ' · '}
+                  {lookedWords(looked, now, tz)}
+                </span>
+              )}
+            </>
+          )}
+        </MetaBox>
+      );
+    }
+    case 'look':
+      return yourTurn(step, me) ? (
+        <MetaBox>{text('Did it happen?', 'font-medium text-primary')}</MetaBox>
+      ) : (
+        <MetaBox>
+          {step.owner ? text(<Who who={step.owner} board={board} />) : null}
+        </MetaBox>
+      );
+    case 'overdue':
+      return (
+        <MetaBox>
+          {owner}
+          {text(lateWords(step.due!, now), 'font-medium text-err')}
+        </MetaBox>
+      );
+    case 'asked':
+      return <MetaBox>{text(<AskMeta step={step} />)}</MetaBox>;
+    case 'done':
+      return (
+        <MetaBox>
+          {text(
+            tookWords(step.started_at, step.finished_at) ??
+              (step.finished_by && <Who who={step.finished_by} board={board} />)
+          )}
+        </MetaBox>
+      );
+    default:
+      return (
+        <MetaBox>
+          {step.finished_by &&
+            text(<Who who={step.finished_by} board={board} />)}
+        </MetaBox>
+      );
+  }
 }
 
 function OpenStep({ path, sections }: { path: string; sections: Section[] }) {

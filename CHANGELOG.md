@@ -43,9 +43,24 @@ into `backups/` in the data directory.
 - `koll waiting --mine` lists the waiting wait steps you own: what a
   watcher reads when it starts. `koll waiting` and a task's turn show wait
   steps and timers with their owner, next look and due.
+- The web app draws every wait step and timer as a diamond, whoever owns
+  it, so watching never reads as work: dashed before its turn, filling as
+  its due draws near, in its owner's colour (iris if yours) at a look, red
+  once late, with clock hands for a timer. Its row says how the wait goes
+  ("Day 3 of 5 · looked today", "Did it happen?", "2 days late", "Until Thu
+  14:00", "Took 6 days"), and an ask says whom and by when. An open wait
+  step shows who looks, when it started, its due, its next look and the
+  looks so far with their notes, with It happened, Not yet (next look,
+  note, a new due) and Drop. Needs me draws a look as its diamond and an
+  overdue item in red, and times in Attention texts are read in your zone.
 
 ### Changed
 
+- The web app's Wait on a work step adds a wait step in front of it, as
+  `koll wait` does: what has to happen, when to look again, an optional
+  due and who looks.
+- `npm run gen:api` formats the client it generates, so regenerating it
+  shows only what the API changed.
 - `koll wait` on a work step adds a wait step just before it, titled
   `--on`, owned by `--owner` or you, waiting until `--until` (now required)
   with its due at `--due`; the work step comes after it, is released, and

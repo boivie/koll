@@ -15,7 +15,7 @@ import { $api, errCode } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
 import { useAfterWrite, type Task } from '../../api/task';
 import { useNow } from '../../now';
-import { ago } from '../../time';
+import { ago, readableTimes } from '../../time';
 import {
   Button,
   Card,
@@ -545,7 +545,7 @@ export function AttentionCard({ task }: { task: Task }) {
           <ul className="mt-1.5 space-y-1 text-[15px] text-ink">
             {mine.map((a) => (
               <li key={a.id}>
-                {a.reason_text || a.reason}
+                {attentionText(a, task, now, tz)}
                 <span className="ml-1.5 text-xs text-ink-3">
                   {ago(new Date(a.created_at), now, tz)}
                 </span>
@@ -588,11 +588,27 @@ export function AttentionCard({ task }: { task: Task }) {
             <span key={a.id}>
               {i > 0 && ', '}
               <span className="font-medium text-ink-2">{a.member}</span>
-              {a.reason_text ? ` (${a.reason_text})` : ''}
+              {a.reason_text ? ` (${attentionText(a, task, now, tz)})` : ''}
             </span>
           ))}
         </p>
       )}
     </div>
   );
+}
+
+// attentionText is an Attention item's reason as the member reads it: its
+// times in their zone, and an overdue item names the step it is about.
+function attentionText(
+  a: Task['attention'][number],
+  task: Task,
+  now: Date,
+  tz: string
+): string {
+  const text = readableTimes(a.reason_text || a.reason, now, tz);
+  if (a.reason !== 'overdue' || !a.step) return text;
+  const step = task.sections
+    .flatMap((s) => s.steps)
+    .find((s) => s.path === a.step);
+  return step ? `${step.title}: ${text}` : text;
 }

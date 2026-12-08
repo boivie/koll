@@ -3,6 +3,7 @@
 // tested under node.
 
 import { moment } from '../time.ts';
+import type { StepKind } from './waits.ts';
 
 export type StepState = 'open' | 'running' | 'waiting' | 'done' | 'dropped';
 
@@ -113,8 +114,10 @@ export function matchMembers<M extends MemberLike>(
 }
 
 type StepLike = {
+  kind?: StepKind;
   state: StepState;
   claimed_by?: string;
+  started_at?: string;
   wait?: { flavor: 'ask' | 'wait' } | null;
 };
 
@@ -123,15 +126,32 @@ export type Action =
   | 'claim'
   | 'release'
   | 'complete'
-  | 'wait'
+  | 'wait' // work: add a wait step in front of it
+  | 'notyet' // a wait step: it has not happened yet
   | 'resume'
   | 'drop'
   | 'reopen';
 
 // actions are what a human can do to a step in its state. A human may
 // answer any ask, release anyone's claim and complete or drop a step
-// another member holds; the server has the last word either way.
+// another member holds; the server has the last word either way. Waits
+// and timers are never claimed: a wait step is completed when it happened
+// or told "not yet" once its turn has come, and a timer can only be ended
+// early (its due moves in the editor).
 export function actions(step: StepLike): Action[] {
+  if (step.kind === 'timer' && !finished(step.state)) {
+    return ['complete', 'drop'];
+  }
+  if (step.kind === 'wait') {
+    if (step.state === 'open') {
+      return step.started_at
+        ? ['complete', 'notyet', 'drop']
+        : ['complete', 'drop'];
+    }
+    if (step.state === 'waiting' && step.wait?.flavor !== 'ask') {
+      return ['complete', 'notyet', 'resume', 'drop'];
+    }
+  }
   switch (step.state) {
     case 'open':
       return ['complete', 'claim', 'wait', 'drop'];
@@ -218,6 +238,9 @@ export function yourTurn(
 }
 
 type StatusLike = {
+  kind?: StepKind;
+  started_at?: string;
+  due?: string;
   state: StepState;
   ready: boolean;
   owner?: string;
@@ -240,6 +263,13 @@ export function status(
   tz: string
 ): { text: string; tone: 'primary' | 'ok' | 'neutral' } {
   const w = step.wait;
+  if (
+    (step.kind === 'wait' || step.kind === 'timer') &&
+    !finished(step.state) &&
+    w?.flavor !== 'ask'
+  ) {
+    return watchStatus(step, me, now, tz);
+  }
   switch (step.state) {
     case 'done':
       return { text: 'Done', tone: 'ok' };
@@ -278,6 +308,39 @@ export function status(
       return { text: `Ready · ${owner}`, tone: mine ? 'primary' : 'neutral' };
     }
   }
+}
+
+// watchStatus is status for a wait step or a timer that is neither finished
+// nor paused on an ask.
+function watchStatus(
+  step: StatusLike,
+  me: string | undefined,
+  now: Date,
+  tz: string
+): { text: string; tone: 'primary' | 'ok' | 'neutral' } {
+  const owner = ownerText(step.owner, me);
+  const until = step.wait?.until ?? step.due;
+  if (step.kind === 'timer') {
+    return {
+      text: step.started_at
+        ? `Timer${until ? ` · until ${moment(new Date(until), now, tz)}` : ''}`
+        : 'Timer · starts after the steps before it',
+      tone: 'neutral',
+    };
+  }
+  if (!step.started_at) {
+    return { text: `Not started · ${owner} will look`, tone: 'neutral' };
+  }
+  if (step.state === 'waiting') {
+    return {
+      text: `Waiting${until ? ` · next look ${moment(new Date(until), now, tz)}` : ''}`,
+      tone: 'neutral',
+    };
+  }
+  const mine = step.owner === me || step.owner === 'human';
+  return mine
+    ? { text: 'Your look: did it happen?', tone: 'primary' }
+    : { text: `Look · ${owner}`, tone: 'neutral' };
 }
 
 type AfterLike = { path: string; after: string[] };

@@ -107,6 +107,42 @@ test('actions follow the step state', () => {
   assert.ok(actions({ state: 'running' }).includes('release'));
 });
 
+test('wait steps are said to have happened or not yet; timers only end', () => {
+  assert.deepEqual(actions({ kind: 'wait', state: 'open' }), [
+    'complete',
+    'drop',
+  ]);
+  assert.deepEqual(
+    actions({ kind: 'wait', state: 'open', started_at: '2027-03-01' }),
+    ['complete', 'notyet', 'drop']
+  );
+  assert.deepEqual(
+    actions({ kind: 'wait', state: 'waiting', wait: { flavor: 'wait' } }),
+    ['complete', 'notyet', 'resume', 'drop']
+  );
+  assert.deepEqual(actions({ kind: 'timer', state: 'waiting' }), [
+    'complete',
+    'drop',
+  ]);
+  assert.ok(actions({ kind: 'work', state: 'open' }).includes('wait'));
+});
+
+test('a wait step at its look is its owner’s turn', () => {
+  const now = new Date('2027-03-03T09:00:00Z');
+  const step = {
+    kind: 'wait' as const,
+    state: 'open' as const,
+    ready: true,
+    owner: 'victor',
+    started_at: '2027-03-01T09:00:00Z',
+  };
+  assert.deepEqual(status(step, 'victor', now, 'UTC'), {
+    text: 'Your look: did it happen?',
+    tone: 'primary',
+  });
+  assert.equal(status(step, 'pm', now, 'UTC').text, 'Look · victor');
+});
+
 test('a comment may pause an open or running step on a member it mentions', () => {
   assert.equal(canPause('open', 'hey @victor', ['victor']), true);
   assert.equal(canPause('open', 'hey @nobody', ['victor']), false);

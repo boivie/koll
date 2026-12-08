@@ -17,7 +17,7 @@ function parts(d: Date, tz: string) {
 
 // dayIndex numbers calendar days in tz, so two times can be compared by the
 // days between them rather than by 24-hour spans.
-function dayIndex(d: Date, tz: string): number {
+export function dayIndex(d: Date, tz: string): number {
   const p = parts(d, tz);
   return Math.round(Date.UTC(p.y, p.m - 1, p.d) / DAY);
 }
@@ -79,4 +79,17 @@ export function inputTime(when: Date, tz: string): string {
   const p = parts(when, tz);
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${p.y}-${pad(p.m)}-${pad(p.d)} ${clock(when, tz)}`;
+}
+
+// readableTimes puts the member's own reading of each RFC 3339 time in a
+// text the server wrote for every reader ("due 2027-03-01T08:00:00Z and
+// not done"): "due Mon 09:00 and not done".
+export function readableTimes(text: string, now: Date, tz: string): string {
+  return text.replace(
+    /\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)/g,
+    (t) => {
+      const d = new Date(t);
+      return Number.isNaN(d.getTime()) ? t : moment(d, now, tz);
+    }
+  );
 }

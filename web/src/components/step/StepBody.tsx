@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import { useState, type ReactNode } from 'react';
-import { IconClockPause, IconDots, IconMessagePlus } from '@tabler/icons-react';
+import { IconDots, IconMessagePlus } from '@tabler/icons-react';
 import { splitPath } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
 import type { Step, Wait } from '../../api/task';
@@ -15,6 +15,8 @@ import { AnswerCard } from './AnswerCard';
 import { Fields, type Drafts } from './Fields';
 import { StateIcon } from './StepState';
 import { StepActions } from './StepActions';
+import { WaitCard } from './WaitCard';
+import { watches } from '../../task/waits';
 
 // A step's working surface: the question it waits on (to answer), what to
 // do, its fields and the actions. In full (the step's own page) it also
@@ -45,6 +47,11 @@ export function StepBody({
       return next;
     });
   const wait = step.wait;
+  // A wait step's own waits are its looks, shown with it: only its asks
+  // are earlier questions.
+  const earlier = watches(step)
+    ? step.past_waits.filter((w) => w.flavor === 'ask')
+    : step.past_waits;
 
   return (
     <div className="space-y-4">
@@ -58,7 +65,7 @@ export function StepBody({
           me={me}
         />
       )}
-      {wait?.flavor === 'wait' && <CurrentWait wait={wait} />}
+      {watches(step) && <WaitCard step={step} />}
 
       {step.description && (
         <Markdown className="text-[15px] text-ink">{step.description}</Markdown>
@@ -95,9 +102,7 @@ export function StepBody({
       />
 
       {full && <After step={step} />}
-      {full && step.past_waits.length > 0 && (
-        <PastWaits waits={step.past_waits} />
-      )}
+      {full && earlier.length > 0 && <PastWaits waits={earlier} />}
       {full ? (
         <CaseFile
           title="Files and notes"
@@ -174,34 +179,6 @@ function StepFoot({
 
 const footBtn =
   'inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-ink-3 hover:bg-sunken hover:text-ink';
-
-function CurrentWait({ wait }: { wait: Wait }) {
-  const tz = useTimeZone();
-  const now = useNow();
-  return (
-    <div className="flex items-start gap-3 rounded-2xl bg-sunken p-4">
-      <IconClockPause
-        size={20}
-        className="mt-0.5 shrink-0 text-ink-2"
-        aria-hidden
-      />
-      <div className="min-w-0 text-[15px]">
-        <p className="font-medium">
-          {wait.waiting_on ? `Waiting on ${wait.waiting_on}` : 'Waiting'}
-        </p>
-        {wait.until && (
-          <p className="text-sm text-ink-2">
-            Opens again {moment(new Date(wait.until), now, tz)}
-          </p>
-        )}
-        {wait.note && <p className="mt-1 text-sm text-ink-2">{wait.note}</p>}
-        <p className="mt-1 text-xs text-ink-3">
-          {wait.created_by} · {moment(new Date(wait.created_at), now, tz)}
-        </p>
-      </div>
-    </div>
-  );
-}
 
 // The steps this one comes after, with what they produced: their state
 // and their field values, which are often what this step needs.

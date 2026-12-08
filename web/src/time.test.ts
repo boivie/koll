@@ -1,6 +1,13 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, dueText, inputTime, moment, shortDate } from './time.ts';
+import {
+  ago,
+  dueText,
+  inputTime,
+  moment,
+  readableTimes,
+  shortDate,
+} from './time.ts';
 
 const tz = 'Europe/Stockholm';
 // A Wednesday, 10:00 in Stockholm.
@@ -59,4 +66,11 @@ test('inputTime writes a time in the zone it is read back in', () => {
     '2027-03-04 00:30'
   );
   assert.equal(inputTime(now, 'UTC'), '2027-03-03 09:00');
+});
+
+test('readableTimes reads the server’s times in the member’s zone', () => {
+  assert.equal(
+    readableTimes('due 2027-03-05T08:00:00Z and not done', now, tz),
+    'due Fri 09:00 and not done'
+  );
 });

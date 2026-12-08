@@ -911,7 +911,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** End a step's wait early: the step is open again */
+    /** End a step's wait early: the step is open again; on a waiting wait step, look now */
     post: operations['resume-step'];
     delete?: never;
     options?: never;
@@ -928,7 +928,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** Pause a step on something outside Koll, or until a time */
+    /** On a wait step, not yet: it waits until its next look. On a work step, add a wait step in front of it. Answers the step that now waits */
     post: operations['wait-step'];
     delete?: never;
     options?: never;
@@ -1116,7 +1116,7 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    /** What is in flight outside your hands: waits, asks for others, steps others hold */
+    /** What is in flight outside your hands: wait steps and timers waiting, asks for others, steps others hold */
     get: operations['get-waiting'];
     put?: never;
     post?: never;
@@ -1255,6 +1255,8 @@ export interface components {
       artifacts: components['schemas']['Artifact'][] | null;
     };
     AskStep: {
+      /** @description When it should be answered by, such as +4h, fri 09:00 or 2027-03-01, read in your time zone; two days from now when left out. */
+      due?: string;
       /** @description The question or request, from one line to a phone script. */
       prompt: string;
       /** @description Whom to ask: board members' handles, human (any human) or agent (any agent). */
@@ -1267,7 +1269,8 @@ export interface components {
       id: number;
       member: string;
       /** @enum {string} */
-      reason: 'mention' | 'steering' | 'unattended' | 'driver' | 'manual';
+      reason:
+        'mention' | 'steering' | 'unattended' | 'driver' | 'manual' | 'overdue';
       reason_text?: string;
       /** @description The path of the step it is about, if any. */
       step?: string;
@@ -1392,8 +1395,18 @@ export interface components {
       /** @description Slugs of the steps of this task it comes after. */
       after?: string[] | null;
       description?: string;
+      /** @description A wait step's due, unless within is given. */
       due?: string;
+      /** @description A wait step's owner looks this often until its due, such as 2d. */
+      every?: string;
       fields?: components['schemas']['FieldDef'][] | null;
+      /** @description A timer waits this long from its turn, such as 2d. */
+      for?: string;
+      /**
+       * @description work when left out. A wait step needs due or within; a timer for or until, and has no owner or fields.
+       * @enum {string}
+       */
+      kind?: 'work' | 'wait' | 'timer';
       /** @description A board member's handle, human or agent; left out, nobody. */
       owner?: string;
       /**
@@ -1408,8 +1421,10 @@ export interface components {
       /** @description Generated from the title when left out. */
       slug?: string;
       title: string;
-      /** @description Create the step waiting, such as until a date it should not start before. */
-      wait?: components['schemas']['WaitStep'];
+      /** @description A timer waits until this time, such as 2027-05-01. */
+      until?: string;
+      /** @description A wait step's due, counted from its turn, such as 5d. */
+      within?: string;
     };
     CreateWebhook: {
       /** @description Board slugs to limit it to; leave out for every board. */
@@ -1661,15 +1676,11 @@ export interface components {
       attention_id?: number;
       /** @enum {string} */
       attention_reason?:
-        | 'mention'
-        | 'steering'
-        | 'unattended'
-        | 'driver'
-        | 'manual';
+        'mention' | 'steering' | 'unattended' | 'driver' | 'manual' | 'overdue';
       attention_text?: string;
       /**
        * Format: date-time
-       * @description The step's due, else the task's.
+       * @description An ask's due; else the step's, else the task's.
        */
       due?: string;
       /**
@@ -1691,6 +1702,11 @@ export interface components {
        * @description When it became yours: claimed, created, asked or added.
        */
       since: string;
+      /**
+       * @description ready: wait when it is a wait step's turn to be looked at: complete it if it happened, else koll wait (not yet).
+       * @enum {string}
+       */
+      step_kind?: 'work' | 'wait';
       /** @description The task's path. */
       task: string;
       task_title: string;
@@ -1826,11 +1842,20 @@ export interface components {
       drop_reason?: string;
       /** Format: date-time */
       due?: string;
+      /** @description How often a wait step's owner looks, such as 2d. */
+      every?: string;
       fields: components['schemas']['Field'][] | null;
       /** Format: date-time */
       finished_at?: string;
       /** @description Who completed or dropped the step, while it is done or dropped. */
       finished_by?: string;
+      /** @description How long a timer waits from its turn, such as 2d. */
+      for?: string;
+      /**
+       * @description work: something a member does. wait: something outside Koll happens; its owner completes it. timer: time passes; the clock completes it.
+       * @enum {string}
+       */
+      kind: 'work' | 'wait' | 'timer';
       owner?: string;
       /** @description The waits the step had before, oldest first, with any answers. */
       past_waits: components['schemas']['Wait'][] | null;
@@ -1839,6 +1864,11 @@ export interface components {
       ready: boolean;
       section: string;
       slug: string;
+      /**
+       * Format: date-time
+       * @description When the step's turn first came: the steps it comes after were finished. Reopening clears it.
+       */
+      started_at?: string;
       /** @enum {string} */
       state: 'open' | 'running' | 'waiting' | 'done' | 'dropped';
       /** @description The task's path, board/task. */
@@ -1856,6 +1886,8 @@ export interface components {
       version: number;
       /** @description While the step is waiting: what on. */
       wait?: components['schemas']['Wait'];
+      /** @description A wait step's due, counted from its turn, such as 5d. */
+      within?: string;
     };
     StepSummary: {
       /** @description Paths of the steps this one comes after. */
@@ -1863,13 +1895,25 @@ export interface components {
       /** Format: date-time */
       claimed_at?: string;
       claimed_by?: string;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description A wait step's or timer's is fixed at its turn when it is counted from it.
+       */
       due?: string;
+      /** @description How often a wait step's owner looks, such as 2d. */
+      every?: string;
       fields: components['schemas']['Field'][] | null;
       /** Format: date-time */
       finished_at?: string;
       /** @description Who completed or dropped the step, while it is done or dropped. */
       finished_by?: string;
+      /** @description How long a timer waits from its turn, such as 2d. */
+      for?: string;
+      /**
+       * @description work: something a member does. wait: something outside Koll happens; its owner completes it. timer: time passes; the clock completes it.
+       * @enum {string}
+       */
+      kind: 'work' | 'wait' | 'timer';
       /** @description A member's handle, human or agent (any of them), or empty for nobody. */
       owner?: string;
       /** @description board/task/step: how to refer to the step. */
@@ -1879,6 +1923,11 @@ export interface components {
       /** @description The slug of the step's section. */
       section: string;
       slug: string;
+      /**
+       * Format: date-time
+       * @description When the step's turn first came: the steps it comes after were finished. Reopening clears it.
+       */
+      started_at?: string;
       /** @enum {string} */
       state: 'open' | 'running' | 'waiting' | 'done' | 'dropped';
       title: string;
@@ -1889,6 +1938,8 @@ export interface components {
       version: number;
       /** @description While the step is waiting: what on, without the prompt or note. */
       wait?: components['schemas']['Wait'];
+      /** @description A wait step's due, counted from its turn, such as 5d. */
+      within?: string;
     };
     Task: {
       /** @description The case file: artifacts on the task and on its steps, oldest first, without a note's text. */
@@ -1954,7 +2005,7 @@ export interface components {
       running: components['schemas']['TurnRunning'][] | null;
       /** @description Nothing is running, waiting or ready: it is the driver's turn. */
       unattended: boolean;
-      /** @description Steps waiting on something outside Koll or on the clock. */
+      /** @description Wait steps and timers waiting. */
       waiting: components['schemas']['TurnWaiting'][] | null;
       /** @description Why the task is unattended. */
       why?: string;
@@ -1973,9 +2024,18 @@ export interface components {
       step: string;
     };
     TurnWaiting: {
+      /** Format: date-time */
+      due?: string;
+      /** @description A wait step's owner: whoever will say it happened. */
+      owner?: string;
       /** @description The step's path. */
       step: string;
-      /** Format: date-time */
+      /** @enum {string} */
+      step_kind: 'wait' | 'timer';
+      /**
+       * Format: date-time
+       * @description The next look, or a timer's due.
+       */
       until?: string;
       waiting_on?: string;
     };
@@ -2016,20 +2076,31 @@ export interface components {
       description?: string;
       /** @description Empty clears it. */
       due?: string;
+      /** @description How often a wait step's owner looks; empty stops the looks. */
+      every?: string;
       /** @description Replaces the definitions; a field whose key stays keeps its value. */
       fields?: components['schemas']['FieldDef'][];
+      /** @description How long a timer waits from its turn; only before its turn. */
+      for?: string;
+      /**
+       * @description Only before the step's first turn.
+       * @enum {string}
+       */
+      kind?: 'work' | 'wait' | 'timer';
       /** @description Empty unassigns the step. */
       owner?: string;
       /** @description Required from agents. */
       reason?: string;
       title?: string;
+      /** @description A timer's due. */
+      until?: string;
       /**
        * Format: int64
        * @description The step's version you last read: required to change the description, checked whenever given.
        */
       version?: number;
-      /** @description Put an open or running step into waiting, as POST …/wait does. */
-      wait?: components['schemas']['WaitStep'];
+      /** @description A wait step's due counted from its turn; only before its turn. */
+      within?: string;
     };
     UpdateTask: {
       description?: string;
@@ -2069,6 +2140,11 @@ export interface components {
       created_at: string;
       created_by: string;
       /**
+       * Format: date-time
+       * @description When an ask should be answered by.
+       */
+      due?: string;
+      /**
        * @description ask: waiting on members to answer; wait: on something outside Koll, or on the clock.
        * @enum {string}
        */
@@ -2097,10 +2173,15 @@ export interface components {
       waiting_on?: string;
     };
     WaitStep: {
+      /** @description A wait step: its new due. A work step: the added wait step's due; until when left out. */
+      due?: string;
+      /** @description What was seen, such as 2 of 3 quotes in. */
       note?: string;
-      /** @description When the step opens again by itself, such as +1h, fri 09:00 or 2027-03-01, read in your time zone. */
+      /** @description A work step: who owns the added wait step (a handle, human or agent); you when left out. */
+      owner?: string;
+      /** @description The next look, such as +1h, fri 09:00 or 2027-03-01, read in your time zone. On a wait step, the next every or the due when left out. */
       until?: string;
-      /** @description What the step waits on, outside Koll, such as 3 painters for quotes. */
+      /** @description A work step: the title of the wait step added in front of it, the event waited for, such as CI on #212 green. */
       waiting_on?: string;
     };
     Waiting: {
@@ -2112,11 +2193,11 @@ export interface components {
       claimed_by?: string;
       /**
        * Format: date-time
-       * @description The step's due, else the task's.
+       * @description An ask's due; else the step's, else the task's.
        */
       due?: string;
       /**
-       * @description wait: waiting on something outside Koll or on the clock; ask: a question for someone else; running: someone else holds the step.
+       * @description wait: a wait step or timer waiting; ask: a question for someone else; running: someone else holds the step.
        * @enum {string}
        */
       kind: 'wait' | 'ask' | 'running';
@@ -2130,13 +2211,21 @@ export interface components {
        * @description When the wait or the claim began.
        */
       since: string;
+      /**
+       * @description wait and ask: the step's kind.
+       * @enum {string}
+       */
+      step_kind?: 'work' | 'wait' | 'timer';
       /** @description The task's path. */
       task: string;
       task_title: string;
       title: string;
       /** @description ask: whom it is for. */
       to?: string[] | null;
-      /** Format: date-time */
+      /**
+       * Format: date-time
+       * @description wait: the next look, or a timer's due.
+       */
       until?: string;
       /** Format: int64 */
       wait_id?: number;
@@ -3313,9 +3402,11 @@ export interface operations {
               after?: string[];
               /** @description Markdown: what to do and, by convention, when it is done (Done when: …). */
               description?: string;
-              /** @description Such as 2027-06-01, fri 09:00 or +3d. */
+              /** @description Such as 2027-06-01, fri 09:00 or +3d. A wait step's due, when within is left out. */
               due?: string;
-              /** @description Structured outputs filled when the step is completed. */
+              /** @description A wait step's owner looks this often until its due, such as 2d. */
+              every?: string;
+              /** @description Structured outputs filled when the step is completed. A timer has none. */
               fields?: {
                 /** @description snake_case, such as call_notes. */
                 key: string;
@@ -3323,19 +3414,22 @@ export interface operations {
                 /** @description Fields are required unless optional. */
                 optional?: boolean;
               }[];
+              /** @description A timer waits this long from its turn, such as 2d. */
+              for?: string;
+              /**
+               * @description work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until. Plan a wait as a step of its own, named by what happens (PR merged), not as text in another step.
+               * @enum {string}
+               */
+              kind?: 'work' | 'wait' | 'timer';
               /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
               owner?: string;
               /** @description Unique among the task's sections and steps; give one to name the step in after. Generated from the title when left out. */
               slug?: string;
               title: string;
-              /** @description Create the step waiting: on something outside Koll, until a time, or both. */
-              wait?: {
-                note?: string;
-                /** @description When the step opens by itself, such as 2027-02-12T09:00. */
-                until?: string;
-                /** @description Such as 3 painters for quotes. */
-                waiting_on?: string;
-              };
+              /** @description A timer waits until this time, such as 2027-05-01. */
+              until?: string;
+              /** @description A wait step's due, counted from its turn (when the steps it comes after are finished), such as 5d. Required on a wait step without due. */
+              within?: string;
             }[];
             /** @description Required for a new section; may be left out when appending to a section the task has. */
             title?: string;
@@ -3903,9 +3997,11 @@ export interface operations {
               after?: string[];
               /** @description Markdown: what to do and, by convention, when it is done (Done when: …). */
               description?: string;
-              /** @description Such as 2027-06-01, fri 09:00 or +3d. */
+              /** @description Such as 2027-06-01, fri 09:00 or +3d. A wait step's due, when within is left out. */
               due?: string;
-              /** @description Structured outputs filled when the step is completed. */
+              /** @description A wait step's owner looks this often until its due, such as 2d. */
+              every?: string;
+              /** @description Structured outputs filled when the step is completed. A timer has none. */
               fields?: {
                 /** @description snake_case, such as call_notes. */
                 key: string;
@@ -3913,19 +4009,22 @@ export interface operations {
                 /** @description Fields are required unless optional. */
                 optional?: boolean;
               }[];
+              /** @description A timer waits this long from its turn, such as 2d. */
+              for?: string;
+              /**
+               * @description work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until. Plan a wait as a step of its own, named by what happens (PR merged), not as text in another step.
+               * @enum {string}
+               */
+              kind?: 'work' | 'wait' | 'timer';
               /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
               owner?: string;
               /** @description Unique among the task's sections and steps; give one to name the step in after. Generated from the title when left out. */
               slug?: string;
               title: string;
-              /** @description Create the step waiting: on something outside Koll, until a time, or both. */
-              wait?: {
-                note?: string;
-                /** @description When the step opens by itself, such as 2027-02-12T09:00. */
-                until?: string;
-                /** @description Such as 3 painters for quotes. */
-                waiting_on?: string;
-              };
+              /** @description A timer waits until this time, such as 2027-05-01. */
+              until?: string;
+              /** @description A wait step's due, counted from its turn (when the steps it comes after are finished), such as 5d. Required on a wait step without due. */
+              within?: string;
             }[];
             /** @description Required for a new section; may be left out when appending to a section the task has. */
             title?: string;
@@ -5102,7 +5201,10 @@ export interface operations {
   };
   'get-waiting': {
     parameters: {
-      query?: never;
+      query?: {
+        /** @description Only the waiting wait steps you own: what a watcher reads when it starts. */
+        mine?: boolean;
+      };
       header?: never;
       path?: never;
       cookie?: never;
