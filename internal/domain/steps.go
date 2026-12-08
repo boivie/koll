@@ -413,6 +413,9 @@ func (s *Service) ReopenStep(ctx context.Context, actor Actor, ref SectionRef, r
 		if err := c.tx.UpdateStep(c.ctx, st); err != nil {
 			return err
 		}
+		if err := c.tx.SetStepOverdue(c.ctx, st.ID, nil); err != nil {
+			return err
+		}
 		data, err := c.stepData(pc.taskCtx, st)
 		if err != nil {
 			return err

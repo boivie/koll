@@ -193,7 +193,7 @@ func toWaitSpec(w *types.WaitStep) *domain.WaitSpec {
 	if w == nil {
 		return nil
 	}
-	return &domain.WaitSpec{On: w.WaitingOn, Until: w.Until, Note: w.Note}
+	return &domain.WaitSpec{On: w.WaitingOn, Until: w.Until, Due: w.Due, Owner: w.Owner, Note: w.Note}
 }
 
 func toFieldDefs(in []types.FieldDef) []domain.FieldDef {
@@ -423,12 +423,16 @@ func (s *server) registerTasks(a huma.API) {
 			return s.step(ctx, in.ref(), s.svc.AnswerStep(ctx, actor(ctx), in.ref(), in.Body.Answer))
 		})
 
-	huma.Register(a, taskOp("wait-step", http.MethodPost, "/steps/{step}/wait", "Pause a step on something outside Koll, or until a time"),
+	huma.Register(a, taskOp("wait-step", http.MethodPost, "/steps/{step}/wait",
+		"On a wait step, not yet: it waits until its next look. On a work step, add a wait step in front of it. Answers the step that now waits"),
 		func(ctx context.Context, in *stepInput[types.WaitStep]) (*body[types.Step], error) {
-			return s.step(ctx, in.ref(), s.svc.WaitStep(ctx, actor(ctx), in.ref(), *toWaitSpec(&in.Body)))
+			ref := in.ref()
+			sl, err := s.svc.WaitStep(ctx, actor(ctx), ref, *toWaitSpec(&in.Body))
+			ref.Name = sl
+			return s.step(ctx, ref, err)
 		})
 
-	huma.Register(a, taskOp("resume-step", http.MethodPost, "/steps/{step}/resume", "End a step's wait early: the step is open again"),
+	huma.Register(a, taskOp("resume-step", http.MethodPost, "/steps/{step}/resume", "End a step's wait early: the step is open again; on a waiting wait step, look now"),
 		func(ctx context.Context, in *stepPath) (*body[types.Step], error) {
 			return s.step(ctx, in.ref(), s.svc.ResumeStep(ctx, actor(ctx), in.ref()))
 		})

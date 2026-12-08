@@ -589,7 +589,7 @@ func TestHistory_EveryChangeIsAttributedAndTimed(t *testing.T) {
 		{"release", w.victor, false, func() error { return w.s.ReleaseStep(w.ctx, w.victor, call) }},
 		{"ask", w.pm, false, func() error { return w.s.AskStep(w.ctx, w.pm, call, Ask{To: []string{"victor"}, Prompt: "Number?"}) }},
 		{"answer", w.victor, false, func() error { return w.s.AnswerStep(w.ctx, w.victor, call, "555-1234") }},
-		{"wait", w.pm, false, func() error { return w.s.WaitStep(w.ctx, w.pm, call, WaitSpec{On: "callback", Until: "+1h"}) }},
+		{"wait", w.pm, false, func() error { return w.waitStep(w.pm, call, WaitSpec{On: "callback", Until: "+1h"}) }},
 		{"the wait ends", Actor{}, true, func() error {
 			w.clock.Advance(time.Hour)
 			n, err := w.s.ExpireDueWaits(w.ctx)

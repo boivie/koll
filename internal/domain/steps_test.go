@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/boivie/koll/internal/store"
 )
 
 var (
@@ -467,6 +469,18 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 		}
 		return out
 	}
+	// waitStepsOf lists a task's wait steps, so not yet mostly hits one.
+	waitStepsOf := func(ref TaskRef) []string {
+		var out []string
+		for _, sec := range w.view(ref).Sections {
+			for _, st := range sec.Steps {
+				if st.Step.Kind == StepKindWait {
+					out = append(out, st.Step.Slug)
+				}
+			}
+		}
+		return out
+	}
 	pick := func(list []string) string {
 		if len(list) == 0 {
 			return "none"
@@ -547,12 +561,26 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 			}
 			err = w.s.AnswerStep(w.ctx, as, step, "a")
 		case 14:
+			// On a work step it adds a wait step in front; on a wait step
+			// it is not yet.
 			op = "wait"
-			spec := WaitSpec{On: "x"}
+			spec := WaitSpec{}
 			if rng.IntN(2) == 0 {
+				spec.On = "x"
+			}
+			if rng.IntN(4) > 0 {
 				spec.Until = fmt.Sprintf("+%dm", 1+rng.IntN(120))
 			}
-			err = w.s.WaitStep(w.ctx, as, step, spec)
+			if rng.IntN(3) == 0 {
+				spec.Due = fmt.Sprintf("+%dm", 60+rng.IntN(120))
+			}
+			if rng.IntN(3) == 0 {
+				spec.Owner = pick(handles)
+			}
+			if ws := waitStepsOf(ref); len(ws) > 0 && rng.IntN(2) == 0 {
+				step.Name, spec.On, spec.Owner = pick(ws), "", ""
+			}
+			err = w.waitStep(as, step, spec)
 		case 15:
 			op = "resume"
 			if ws := waitingOf(ref); len(ws) > 0 {
@@ -575,7 +603,9 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 		case 18:
 			op = "time passes"
 			w.clock.Advance(time.Duration(rng.IntN(90)) * time.Minute)
-			_, err = w.s.ExpireDueWaits(w.ctx)
+			if _, err = w.s.ExpireDueWaits(w.ctx); err == nil {
+				_, err = w.s.ReportOverdue(w.ctx)
+			}
 		case 19:
 			op = "add a wait step or timer"
 			ns := NewStep{Title: fmt.Sprintf("Later %d", i), After: after, Reason: "r", Kind: StepKindTimer,
@@ -677,5 +707,27 @@ func (w *world) checkTurn(ref TaskRef, when string) {
 	}
 	if items > 1 {
 		w.t.Fatalf("%s: %s has %d unattended items", when, ref.Task, items)
+	}
+	// An overdue item is about a wait step still past its due and reported.
+	byID := map[int64]store.Step{}
+	for _, s := range rows {
+		byID[s.ID] = s
+	}
+	now := w.clock.Now()
+	open, err := w.st.OpenAttention(w.ctx, task.ID)
+	w.must(err)
+	for _, a := range open {
+		if a.ReasonKind != AttentionOverdue {
+			continue
+		}
+		if st := byID[a.StepID]; !overdue(st, now) || st.OverdueAt == nil {
+			w.t.Fatalf("%s: %s has an overdue item on %s, which is %s, due %v, reported %v", when, ref.Task, st.Slug, st.State, st.Due, st.OverdueAt)
+		}
+	}
+	// A wait step of an active task past its due has been reported.
+	for _, s := range rows {
+		if task.State == TaskActive && overdue(s, now) && s.OverdueAt == nil {
+			w.t.Fatalf("%s: %s/%s is past its due %v and not reported", when, ref.Task, s.Slug, s.Due)
+		}
 	}
 }

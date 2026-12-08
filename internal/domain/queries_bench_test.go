@@ -71,7 +71,8 @@ func BenchmarkQueue(b *testing.B) {
 			must(s.ClaimStep(ctx, actors["dev"], step(2)))
 			must(s.AskStep(ctx, actors["victor"], step(4), Ask{To: []string{"pm"}, Prompt: "?"}))
 			must(s.AskStep(ctx, actors["pm"], step(6), Ask{To: []string{"human"}, Prompt: "?"}))
-			must(s.WaitStep(ctx, actors["pm"], step(8), WaitSpec{On: "x", Until: "+3d"}))
+			_, err = s.WaitStep(ctx, actors["pm"], step(8), WaitSpec{On: "x", Until: "+3d"})
+			must(err)
 			must(s.DropStep(ctx, actors["victor"], step(10), "no"))
 			if ti%5 == 0 {
 				must(s.ClaimStep(ctx, actors["pm"], step(12)))

@@ -91,6 +91,7 @@ func (c *cmd) takeTurns(tc *taskCtx) ([]store.Step, map[int64]bool, error) {
 // becomes ready gets a step.ready history entry, which is what tells its
 // owner it is their turn. A task that becomes unattended puts its driver in
 // Attention; one that has a turn again, or leaves active, clears that item.
+// Wait steps past their due are reported (reconcileOverdue).
 // It acts only on a change, so a driver who acked the item is not asked
 // again until the task has had a turn in between. Every command that changes
 // a task calls it last, so the derived state is right whichever command ran.
@@ -120,6 +121,9 @@ func (c *cmd) reconcile(tc *taskCtx) error {
 
 	items, err := c.tx.OpenAttention(c.ctx, tc.task.ID)
 	if err != nil {
+		return err
+	}
+	if err := c.reconcileOverdue(tc, steps, items); err != nil {
 		return err
 	}
 	// The unattended item belongs to whoever drives the task now.

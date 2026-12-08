@@ -501,3 +501,40 @@ INSERT INTO wait_targets (wait_id, member_id) VALUES (4, 1);
 		}
 	}
 }
+
+// Migration 5 rebuilds attention to take the overdue reason, keeping every
+// item, open and cleared, and adds the column that reports a wait step past
+// its due once.
+func TestMigration5_WaitsAreReportedPastTheirDue(t *testing.T) {
+	const at = "2027-01-04T09:00:00.000000000Z"
+	db := migrateFrom(t, migrations, 4, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`
+INSERT INTO members (id, handle, display_name, kind, created_at) VALUES (1, 'ada', 'Ada', 'human', '` + at + `');
+INSERT INTO boards (id, slug, name, created_at) VALUES (1, 'home', 'Home', '` + at + `');
+INSERT INTO tasks (id, board_id, slug, title, state, driver_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'paint', 'Paint the house', 'active', 1, 1, '` + at + `', '` + at + `');
+INSERT INTO sections (id, task_id, slug, title, position) VALUES (1, 1, 'main', '', 1);
+INSERT INTO steps (id, task_id, slug, section_id, position, title, kind, due, created_by, created_at, updated_at) VALUES
+  (1, 1, 'quotes', 1, 1, 'Quotes in', 'wait', '` + at + `', 1, '` + at + `', '` + at + `');
+INSERT INTO history (id, board_id, task_id, actor_id, at, kind) VALUES (1, 1, 1, 1, '` + at + `', 'attention.added');
+INSERT INTO attention (id, task_id, member_id, step_id, reason_kind, reason_text, source_history_id, created_at, cleared_at, cleared_by) VALUES
+  (1, 1, 1, NULL, 'mention', 'look', 1, '` + at + `', NULL, NULL),
+  (2, 1, 1, 1, 'manual', 'chase', 1, '` + at + `', '` + at + `', 1);
+`); err != nil {
+			t.Fatal(err)
+		}
+	}, 5)
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM attention WHERE (id = 1 AND cleared_at IS NULL AND reason_text = 'look')
+		OR (id = 2 AND step_id = 1 AND cleared_by = 1)`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("kept %d items, %v", n, err)
+	}
+	if _, err := db.Exec(`INSERT INTO attention (task_id, member_id, step_id, reason_kind, source_history_id, created_at)
+		VALUES (1, 1, 1, 'overdue', 1, '` + at + `')`); err != nil {
+		t.Fatalf("an overdue item: %v", err)
+	}
+	var overdue sql.NullString
+	if err := db.QueryRow(`SELECT overdue_at FROM steps WHERE id = 1`).Scan(&overdue); err != nil || overdue.Valid {
+		t.Fatalf("overdue_at %v, %v", overdue, err)
+	}
+}

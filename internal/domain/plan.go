@@ -769,6 +769,12 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 		if err := c.retime(st, dueBefore); err != nil {
 			return err
 		}
+		if !sameTime(dueBefore, st.Due) {
+			// A new due is reported past on its own.
+			if err := c.tx.SetStepOverdue(c.ctx, st.ID, nil); err != nil {
+				return err
+			}
+		}
 		if err := c.tx.TouchTask(c.ctx, pc.task.ID, c.now); err != nil {
 			return err
 		}

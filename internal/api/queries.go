@@ -32,7 +32,7 @@ func toQueue(items []domain.QueueItem) types.Queue {
 		out.Items = append(out.Items, types.QueueItem{
 			Kind: it.Kind, Path: itemPath(it.Board, it.Task, it.Step), Task: itemPath(it.Board, it.Task, ""),
 			TaskTitle: it.TaskTitle, Title: title, Reason: it.Reason, Due: it.Due, Overdue: it.Overdue, Since: it.Since,
-			Owner: it.Owner, AskedBy: it.AskedBy, Prompt: it.Prompt, WaitID: it.WaitID,
+			StepKind: it.StepKind, Owner: it.Owner, AskedBy: it.AskedBy, Prompt: it.Prompt, WaitID: it.WaitID,
 			AttentionID: it.AttentionID, AttentionKind: it.AttentionKind, AttentionText: it.AttentionText,
 		})
 	}
@@ -46,7 +46,7 @@ func toWaiting(items []domain.WaitingItem) types.Waiting {
 			Kind: it.Kind, Path: itemPath(it.Board, it.Task, it.Step), Task: itemPath(it.Board, it.Task, ""),
 			TaskTitle: it.TaskTitle, Title: it.StepTitle, Due: it.Due, Overdue: it.Overdue, Since: it.Since,
 			WaitID: it.WaitID, WaitingOn: it.WaitingOn, Until: it.Until, To: it.To, AskedBy: it.AskedBy, ClaimedBy: it.ClaimedBy,
-			Owner: it.Owner,
+			Owner: it.Owner, StepKind: it.StepKind,
 		})
 	}
 	return out
@@ -75,7 +75,8 @@ func toTurn(taskPath string, t *domain.Turn) *types.Turn {
 		out.Running = append(out.Running, types.TurnRunning{Step: taskPath + "/" + r.Step, Member: r.Member, Since: r.Since})
 	}
 	for _, w := range t.Waiting {
-		out.Waiting = append(out.Waiting, types.TurnWaiting{Step: taskPath + "/" + w.Step, WaitingOn: w.WaitingOn, Until: w.Until})
+		out.Waiting = append(out.Waiting, types.TurnWaiting{Step: taskPath + "/" + w.Step, StepKind: w.StepKind,
+			WaitingOn: w.WaitingOn, Owner: w.Owner, Until: w.Until, Due: w.Due})
 	}
 	return out
 }
@@ -94,9 +95,11 @@ func (s *server) registerQueries(a huma.API) {
 		"Needs me: the same queue as /me/next, under the web UI's name"), queue)
 
 	huma.Register(a, meOp("get-waiting", http.MethodGet, "/waiting",
-		"What is in flight outside your hands: waits, asks for others, steps others hold"),
-		func(ctx context.Context, _ *struct{}) (*body[types.Waiting], error) {
-			items, err := s.svc.Waiting(ctx, actor(ctx))
+		"What is in flight outside your hands: wait steps and timers waiting, asks for others, steps others hold"),
+		func(ctx context.Context, in *struct {
+			Mine bool `query:"mine" doc:"Only the waiting wait steps you own: what a watcher reads when it starts."`
+		}) (*body[types.Waiting], error) {
+			items, err := s.svc.Waiting(ctx, actor(ctx), in.Mine)
 			if err != nil {
 				return nil, s.fail(err)
 			}

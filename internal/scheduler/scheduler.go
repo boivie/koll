@@ -1,5 +1,6 @@
 // Package scheduler does Koll's work that no request does: one goroutine
-// ends waits whose until has passed and prunes what has expired, and another
+// ends waits whose until has passed, reports wait steps past their due and
+// prunes what has expired, and another
 // hands outbox deliveries to a small pool of workers.
 package scheduler
 
@@ -51,13 +52,22 @@ func New(svc *domain.Service, clock clockwork.Clock, log *zap.Logger) *Scheduler
 			s.WakeDelivery()
 		}
 		for _, e := range c.Entries {
-			if e.Kind == "step.wait_started" && e.Data["until"] != nil {
+			if wakesOn[e.Kind] {
 				s.Wake()
 				return
 			}
 		}
 	})
 	return s
+}
+
+// wakesOn are the history entries after which the earliest until or due
+// may be sooner than the one the scheduler sleeps until: a wait started or
+// moved, a due moved, a wait step open again with its due ahead, a task
+// active again.
+var wakesOn = map[string]bool{
+	"step.wait_started": true, "step.looked": true, "step.edited": true, "step.resumed": true,
+	"step.answered": true, "step.reopened": true, "task.state_changed": true,
 }
 
 // WakeDelivery makes the delivery loop look for due deliveries. It never
@@ -126,6 +136,14 @@ func (s *Scheduler) expire(ctx context.Context) time.Duration {
 	if err != nil {
 		if ctx.Err() == nil {
 			s.log.Error("expire waits", zap.Error(err))
+		}
+		return retryAfter
+	}
+	// After the expiry, so a wait step whose look is its due is open when
+	// it is reported.
+	if _, err := s.svc.ReportOverdue(ctx); err != nil {
+		if ctx.Err() == nil {
+			s.log.Error("report waits past their due", zap.Error(err))
 		}
 		return retryAfter
 	}

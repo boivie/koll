@@ -60,7 +60,7 @@ completed work/csv-export/verify
 
 webhook| step.ready work/csv-export/deploy for implementer by victor: ready, for implementer
 
-# The implementer merges, then waits for the deploy instead of holding the step.
+# The implementer merges, then puts the deploy in the plan as a wait instead of holding the step.
 
 implementer$ koll next
 work/csv-export/deploy · Merge and deploy to production · ready, yours
@@ -68,40 +68,48 @@ work/csv-export/deploy · Merge and deploy to production · ready, yours
 implementer$ koll claim work/csv-export/deploy
 work/csv-export/deploy is running, claimed by implementer since 2027-03-01T09:00:00Z
 
-implementer$ koll wait work/csv-export/deploy --on "production deploy" --until +1h
-work/csv-export/deploy is waiting on production deploy until 2027-03-01T10:00:00Z
+implementer$ koll wait work/csv-export/deploy --on "Production serves the release" --until +1h --due +1d
+added wait step work/csv-export/production-serves-the-release before work/csv-export/deploy · owner implementer · next look 2027-03-01T10:00:00Z · due 2027-03-02T09:00:00Z
+work/csv-export/deploy comes after it, and is ready again for its owner once it is done
+
+webhook| step.waiting work/csv-export/production-serves-the-release for implementer by implementer: waiting, next look 2027-03-01T10:00:00Z, due 2027-03-02T09:00:00Z
 
 implementer$ koll next
 nothing needs you now
 
+implementer$ koll waiting --mine
+work/csv-export/production-serves-the-release · Production serves the release · wait step · waiting, next look 2027-03-01T10:00:00Z · owner implementer · due 2027-03-02T09:00:00Z
+
 victor$ koll waiting
-work/csv-export/deploy · Merge and deploy to production · waiting on production deploy until 2027-03-01T10:00:00Z
+work/csv-export/production-serves-the-release · Production serves the release · wait step · waiting, next look 2027-03-01T10:00:00Z · owner implementer · due 2027-03-02T09:00:00Z
 
 victor$ koll board work
 work · Work
 members: implementer (agent), victor (human)
 active:
   work/csv-export · Export reports as CSV · driver victor
-    waiting work/csv-export/deploy · on production deploy until 2027-03-01T10:00:00Z
+    waiting work/csv-export/production-serves-the-release · wait step · owner implementer · next look 2027-03-01T10:00:00Z · due 2027-03-02T09:00:00Z
 
-# 1h later (the deploy check is due), now 2027-03-01T10:00:00Z: the scheduler ended 1 wait(s)
+# 1h later (the implementer's look is due), now 2027-03-01T10:00:00Z: the scheduler ended 1 wait(s)
 
-webhook| step.ready work/csv-export/deploy for implementer by the clock: ready, for implementer
+webhook| step.ready work/csv-export/production-serves-the-release for implementer by the clock: ready, for implementer
 
 implementer$ koll next
-work/csv-export/deploy · Merge and deploy to production · ready, yours
+work/csv-export/production-serves-the-release · Production serves the release · look, yours: did it happen? · due 2027-03-02T09:00:00Z
 
-implementer$ koll claim work/csv-export/deploy
-work/csv-export/deploy is running, claimed by implementer since 2027-03-01T10:00:00Z
+# Production still serves the old release: not yet, look again in an hour.
 
-# Production still serves the old release: check again in an hour.
+implementer$ koll wait work/csv-export/production-serves-the-release --until +1h --note "still v2.13.2"
+not yet: work/csv-export/production-serves-the-release waits until its next look, 2027-03-01T11:00:00Z · due 2027-03-02T09:00:00Z
 
-implementer$ koll wait work/csv-export/deploy --on "production deploy" --until +1h
-work/csv-export/deploy is waiting on production deploy until 2027-03-01T11:00:00Z
+# 1h later (the second look is due), now 2027-03-01T11:00:00Z: the scheduler ended 1 wait(s)
 
-# 1h later (the second check is due), now 2027-03-01T11:00:00Z: the scheduler ended 1 wait(s)
+webhook| step.ready work/csv-export/production-serves-the-release for implementer by the clock: ready, for implementer
 
-webhook| step.ready work/csv-export/deploy for implementer by the clock: ready, for implementer
+implementer$ koll complete work/csv-export/production-serves-the-release
+completed work/csv-export/production-serves-the-release
+
+webhook| step.ready work/csv-export/deploy for implementer by implementer: ready, for implementer
 
 implementer$ koll claim work/csv-export/deploy
 work/csv-export/deploy is running, claimed by implementer since 2027-03-01T11:00:00Z
@@ -128,19 +136,17 @@ webhook| task.state_changed work/csv-export for victor by victor: changed from a
 victor$ koll show work/csv-export/deploy
 work/csv-export/deploy · Merge and deploy to production
 task work/csv-export · Export reports as CSV (done)
-state done · section ship · owner implementer · version 2
+state done · section ship · owner implementer · version 3
 after:
   work/csv-export/verify · Verify on staging · done · owner victor · after work/csv-export/implement
     verdict: Opens in Numbers and Excel; columns right.
+  work/csv-export/production-serves-the-release · Production serves the release · wait step · done · owner implementer · due 2027-03-02T09:00:00Z
 fields:
   release (The release that has it) (filled by implementer at 2027-03-01T11:00:00Z):
     v2.14.0
 description:
   Merge the PR and wait for the production deploy.
   Done when: production serves the CSV export.
-past waits:
-  waited on production deploy until 2027-03-01T10:00:00Z by implementer at 2027-03-01T09:00:00Z; its time came at 2027-03-01T10:00:00Z
-  waited on production deploy until 2027-03-01T11:00:00Z by implementer at 2027-03-01T10:00:00Z; its time came at 2027-03-01T11:00:00Z
 
 victor$ koll show work/csv-export
 work/csv-export · Export reports as CSV
@@ -157,7 +163,8 @@ section work/csv-export/build · Build
   work/csv-export/verify · Verify on staging · done · owner victor · after work/csv-export/implement
     verdict: Opens in Numbers and Excel; columns right.
 section work/csv-export/ship · Ship
-  work/csv-export/deploy · Merge and deploy to production · done · owner implementer · after work/csv-export/verify
+  work/csv-export/production-serves-the-release · Production serves the release · wait step · done · owner implementer · due 2027-03-02T09:00:00Z
+  work/csv-export/deploy · Merge and deploy to production · done · owner implementer · after work/csv-export/verify, work/csv-export/production-serves-the-release
     release: v2.14.0
 
 victor$ koll needs

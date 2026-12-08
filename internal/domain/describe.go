@@ -90,6 +90,12 @@ func describe(kind string, d map[string]any) string {
 	case "step.answered":
 		return fmt.Sprintf("answered %s on %s: %s", str("asked_by"), step, oneLine(str("answer")))
 	case "step.wait_started":
+		switch str("kind") {
+		case StepKindWait:
+			return fmt.Sprintf("%s started waiting: next look %s, due %s", step, shortTime(str("until")), shortTime(str("due")))
+		case StepKindTimer:
+			return fmt.Sprintf("%s started waiting until %s", step, shortTime(str("until")))
+		}
 		out := "paused " + step + ": waiting"
 		if on := str("waiting_on"); on != "" {
 			out += " on " + on
@@ -98,9 +104,26 @@ func describe(kind string, d map[string]any) string {
 			out += " until " + shortTime(until)
 		}
 		return out
+	case "step.looked":
+		out := fmt.Sprintf("not yet on %s: next look %s", step, shortTime(str("until")))
+		if str("due_before") != "" {
+			out += ", due moved to " + shortTime(str("due"))
+		}
+		if n := str("note"); n != "" {
+			out += ": " + oneLine(n)
+		}
+		return out
+	case "step.overdue":
+		return fmt.Sprintf("%s is past its due, %s (told %s)", step, shortTime(str("due")), list("told"))
 	case "step.resumed":
+		if str("kind") == StepKindWait {
+			return "time to look at " + step + " now"
+		}
 		return "ended the wait on " + step
 	case "step.wait_expired":
+		if str("kind") == StepKindWait {
+			return "time to look at " + step + ": did it happen?"
+		}
 		return "the wait on " + step + " ended: its time came"
 	case "comment.added":
 		about := ""

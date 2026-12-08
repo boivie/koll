@@ -50,7 +50,7 @@ steps:
   house/paint-the-house/colour · Pick a colour · waiting · owner pm · waiting for an answer from victor, human
   house/paint-the-house/quotes · Get quotes · open, ready · owner pm
     to fill: quotes
-  house/paint-the-house/spring · Not before spring · timer · waiting · due 2027-05-01T00:00:00Z · waiting until 2027-05-01T00:00:00Z
+  house/paint-the-house/spring · Not before spring · timer · waiting · due 2027-05-01T00:00:00Z · until 2027-05-01T00:00:00Z
   house/paint-the-house/paint · Paint · open · after house/paint-the-house/colour, house/paint-the-house/quotes, house/paint-the-house/spring
   house/paint-the-house/date · Painters confirm a date · wait step · open · owner victor · after house/paint-the-house/quotes
 
@@ -70,50 +70,69 @@ past waits:
       Barn red; at most 45000 SEK.
 
 pm$ koll wait paint-the-house/quotes
-stderr| error (invalid): say what the step waits on (--on), until when (--until), or both
+stderr| error (invalid): say when to look again (--until): koll wait adds a wait step in front of house/paint-the-house/quotes, and its owner looks then
 [exit 2]
 
 pm$ koll wait paint-the-house/quotes --until yesterday
 stderr| error (invalid): cannot read "yesterday" as a time; use one of: 2027-03-01, 2027-03-01 09:00, 2027-03-01T09:00:00Z, +2h, +3d, +1w, today 17:00, tomorrow, fri, fri 09:00
 [exit 2]
 
-pm$ koll wait paint-the-house/quotes --on "3 painters for quotes" --until +2d --note "Chase them on Friday."
-house/paint-the-house/quotes is waiting on 3 painters for quotes until 2027-03-03T09:00:00Z
+pm$ koll claim paint-the-house/quotes
+house/paint-the-house/quotes is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll wait paint-the-house/quotes --on "3 painters send quotes" --until +2d --due +5d --note "Chase them on Friday."
+added wait step house/paint-the-house/3-painters-send-quotes before house/paint-the-house/quotes · owner pm · next look 2027-03-03T09:00:00Z · due 2027-03-06T09:00:00Z
+house/paint-the-house/quotes comes after it, and is ready again for its owner once it is done
 
 pm$ koll show paint-the-house/quotes
 house/paint-the-house/quotes · Get quotes
 task house/paint-the-house · Paint the house (active)
-state waiting · section steps · owner pm · version 1
-waiting on 3 painters for quotes until 2027-03-03T09:00:00Z (since 2027-03-01T09:00:00Z, by pm)
+state open · section steps · owner pm · version 2
+after:
+  house/paint-the-house/3-painters-send-quotes · 3 painters send quotes · wait step · waiting · owner pm · due 2027-03-06T09:00:00Z · next look 2027-03-03T09:00:00Z
+fields:
+  quotes: empty, required
+description: none
+
+pm$ koll show paint-the-house/3-painters-send-quotes
+house/paint-the-house/3-painters-send-quotes · 3 painters send quotes · wait step
+task house/paint-the-house · Paint the house (active)
+state waiting · section steps · owner pm · due 2027-03-06T09:00:00Z · started 2027-03-01T09:00:00Z · version 1
+waiting, next look 2027-03-03T09:00:00Z (since 2027-03-01T09:00:00Z, by pm)
 note:
   Chase them on Friday.
-fields:
-  quotes: empty, required
 description: none
 
-pm$ koll answer paint-the-house/quotes x
-stderr| error (conflict): step house/paint-the-house/quotes waits on 3 painters for quotes, not on an answer; end the wait with koll resume
+pm$ koll answer paint-the-house/3-painters-send-quotes x
+stderr| error (conflict): step house/paint-the-house/3-painters-send-quotes waits on 3 painters send quotes, not on an answer; end the wait with koll resume
 [exit 3]
 
-pm$ koll show paint-the-house/quotes
-house/paint-the-house/quotes · Get quotes
-task house/paint-the-house · Paint the house (active)
-state open, ready · section steps · owner pm · version 1
-fields:
-  quotes: empty, required
-description: none
-past waits:
-  waited on 3 painters for quotes until 2027-03-03T09:00:00Z by pm at 2027-03-01T09:00:00Z; its time came at 2027-03-03T10:00:00Z
+pm$ koll waiting --mine
+house/paint-the-house/3-painters-send-quotes · 3 painters send quotes · wait step · waiting, next look 2027-03-03T09:00:00Z · owner pm · due 2027-03-06T09:00:00Z
 
-pm$ koll wait paint-the-house/quotes --on "the last painter"
-house/paint-the-house/quotes is waiting on the last painter
+victor$ koll waiting --mine
+no wait steps of yours are waiting
 
-victor$ koll resume paint-the-house/quotes
-resumed house/paint-the-house/quotes (open, ready)
+pm$ koll next
+house/paint-the-house/3-painters-send-quotes · 3 painters send quotes · look, yours: did it happen? · due 2027-03-06T09:00:00Z
+house/paint-the-house/colour · Pick a colour · ready, yours
 
-victor$ koll resume paint-the-house/quotes
-stderr| error (conflict): step house/paint-the-house/quotes is open, not waiting: there is no wait to end
-[exit 3]
+pm$ koll wait paint-the-house/3-painters-send-quotes --on "the last painter"
+stderr| error (invalid): step house/paint-the-house/3-painters-send-quotes is a wait step: koll wait on it says not yet (--until, --due, --note); --on and --owner add a wait in front of a work step
+[exit 2]
+
+pm$ koll wait paint-the-house/3-painters-send-quotes --until +4d
+stderr| error (invalid): --until 2027-03-07T10:00:00Z is after the step's due, 2027-03-06T09:00:00Z: the next look is never later than the due; move the due too (--due)
+[exit 2]
+
+pm$ koll wait paint-the-house/3-painters-send-quotes --until +1d --note "2 of 3 in"
+not yet: house/paint-the-house/3-painters-send-quotes waits until its next look, 2027-03-04T10:00:00Z · due 2027-03-06T09:00:00Z
+
+victor$ koll resume paint-the-house/3-painters-send-quotes
+house/paint-the-house/3-painters-send-quotes: look now (open, ready): complete it if it happened, else koll wait
+
+pm$ koll complete paint-the-house/3-painters-send-quotes
+completed house/paint-the-house/3-painters-send-quotes
 
 pm$ koll complete paint-the-house/quotes --field "quotes=3 quotes, 38-52k"
 completed house/paint-the-house/quotes
@@ -122,11 +141,42 @@ pm$ koll show paint-the-house/date
 house/paint-the-house/date · Painters confirm a date · wait step
 task house/paint-the-house · Paint the house (active)
 state waiting · section steps · owner victor · due 2027-03-08T10:00:00Z · within 5d · every 2d · started 2027-03-03T10:00:00Z · version 1
-waiting on Painters confirm a date until 2027-03-05T10:00:00Z (since 2027-03-03T10:00:00Z, by victor)
+waiting, next look 2027-03-05T10:00:00Z (since 2027-03-03T10:00:00Z, by victor)
 after:
-  house/paint-the-house/quotes · Get quotes · done · owner pm
+  house/paint-the-house/quotes · Get quotes · done · owner pm · after house/paint-the-house/3-painters-send-quotes
     quotes: 3 quotes, 38-52k
 description: none
+
+pm$ koll wait paint-the-house/spring --until +1d
+stderr| error (conflict): step house/paint-the-house/spring is a timer: move its due instead (koll step edit --until), or complete it to end it now
+[exit 3]
+
+victor$ koll step add paint-the-house "Paint delivered" --slug delivery --kind wait --owner agent --within 1d
+added step house/paint-the-house/delivery (waiting, next look 2027-03-04T10:00:00Z)
+
+pm$ koll next
+house/paint-the-house/delivery · Paint delivered · look, for any agent: did it happen? · due 2027-03-04T10:00:00Z, overdue
+house/paint-the-house/delivery · Paint delivered · attention (overdue): due 2027-03-04T10:00:00Z and not done: complete it, move its due, or take it over · due 2027-03-04T10:00:00Z, overdue
+house/paint-the-house/colour · Pick a colour · ready, yours
+
+pm$ koll wait paint-the-house/delivery --note "not yet"
+stderr| error (conflict): step house/paint-the-house/delivery was due at 2027-03-04T10:00:00Z, which has passed: a wait goes on past its due only when someone moves it; give a new due (--due), or complete or drop the step
+[exit 3]
+
+pm$ koll wait paint-the-house/delivery --due +1d --note "the shop says tomorrow"
+not yet: house/paint-the-house/delivery waits until its next look, 2027-03-05T11:00:00Z · due 2027-03-05T11:00:00Z
+
+pm$ koll log paint-the-house --limit 8
+house/paint-the-house · Paint the house
+#29 2027-03-03T10:00:00Z victor: added step house/paint-the-house/delivery (owner agent)
+#30 2027-03-03T10:00:00Z victor: house/paint-the-house/delivery started waiting: next look 2027-03-04T10:00:00Z, due 2027-03-04T10:00:00Z
+#31 2027-03-04T11:00:00Z clock: time to look at house/paint-the-house/delivery: did it happen?
+#32 2027-03-04T11:00:00Z clock: house/paint-the-house/delivery became ready (owner agent)
+#33 2027-03-04T11:00:00Z clock: house/paint-the-house/delivery is past its due, 2027-03-04T10:00:00Z (told agent, pm)
+#34 2027-03-04T11:00:00Z clock: asked pm to look about house/paint-the-house/delivery (overdue: due 2027-03-04T10:00:00Z and not done: complete it, move its due, or take it over)
+#35 2027-03-04T11:00:00Z pm: not yet on house/paint-the-house/delivery: next look 2027-03-05T11:00:00Z, due moved to 2027-03-05T11:00:00Z: the shop says tomorrow
+#36 2027-03-04T11:00:00Z pm: cleared pm's Attention item (overdue)
+older entries: koll log house/paint-the-house --before 29
 
 pm$ koll step edit paint-the-house/spring --until 2027-04-15 --reason "an early spring"
 edited step house/paint-the-house/spring (version 2; waiting until 2027-04-15T00:00:00Z)
@@ -148,7 +198,7 @@ pm$ koll show paint-the-house --json
   "version": 1,
   "created_by": "victor",
   "created_at": "2027-03-01T09:00:00Z",
-  "updated_at": "2027-03-03T10:00:00Z",
+  "updated_at": "2027-03-04T11:00:00Z",
   "decisions": [],
   "sections": [
     {
@@ -170,6 +220,23 @@ pm$ koll show paint-the-house --json
           "version": 1
         },
         {
+          "path": "house/paint-the-house/3-painters-send-quotes",
+          "slug": "3-painters-send-quotes",
+          "title": "3 painters send quotes",
+          "section": "steps",
+          "kind": "wait",
+          "state": "done",
+          "ready": false,
+          "owner": "pm",
+          "due": "2027-03-06T09:00:00Z",
+          "started_at": "2027-03-01T09:00:00Z",
+          "finished_by": "pm",
+          "finished_at": "2027-03-03T10:00:00Z",
+          "after": [],
+          "fields": [],
+          "version": 1
+        },
+        {
           "path": "house/paint-the-house/quotes",
           "slug": "quotes",
           "title": "Get quotes",
@@ -180,7 +247,9 @@ pm$ koll show paint-the-house --json
           "owner": "pm",
           "finished_by": "pm",
           "finished_at": "2027-03-03T10:00:00Z",
-          "after": [],
+          "after": [
+            "house/paint-the-house/3-painters-send-quotes"
+          ],
           "fields": [
             {
               "key": "quotes",
@@ -190,7 +259,7 @@ pm$ koll show paint-the-house --json
               "filled_at": "2027-03-03T10:00:00Z"
             }
           ],
-          "version": 2
+          "version": 3
         },
         {
           "path": "house/paint-the-house/spring",
@@ -254,6 +323,30 @@ pm$ koll show paint-the-house --json
             "until": "2027-03-05T10:00:00Z",
             "created_by": "victor",
             "created_at": "2027-03-03T10:00:00Z"
+          }
+        },
+        {
+          "path": "house/paint-the-house/delivery",
+          "slug": "delivery",
+          "title": "Paint delivered",
+          "section": "steps",
+          "kind": "wait",
+          "state": "waiting",
+          "ready": false,
+          "owner": "agent",
+          "due": "2027-03-05T11:00:00Z",
+          "started_at": "2027-03-03T10:00:00Z",
+          "within": "1d",
+          "after": [],
+          "fields": [],
+          "version": 1,
+          "wait": {
+            "id": 7,
+            "flavor": "wait",
+            "waiting_on": "Paint delivered",
+            "until": "2027-03-05T11:00:00Z",
+            "created_by": "pm",
+            "created_at": "2027-03-04T11:00:00Z"
           }
         }
       ]

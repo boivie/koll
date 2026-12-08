@@ -108,7 +108,9 @@ func (a *app) showQueue(cmd *cobra.Command, use string, wait time.Duration) erro
 const queueLong = `List what is your turn now, across your boards, one line each: the steps
 you hold (resume them), ready steps you own or your pool (human, agent) owns
 (agents also get ready steps nobody owns), asks for you or your pool, and
-your Attention items. Dated items come first, earliest due first, then the
+your Attention items. A wait step is listed when it is your turn to look
+("look, yours: did it happen?"): complete it if it happened, else say not
+yet with koll wait. Dated items come first, earliest due first, then the
 oldest. Only active tasks count. "nothing needs you now" means there is
 nothing to do.`
 
@@ -137,43 +139,58 @@ func (a *app) needsCmd() *cobra.Command {
 }
 
 func (a *app) waitingCmd() *cobra.Command {
-	return &cobra.Command{
+	var mine bool
+	cmd := &cobra.Command{
 		Use:   "waiting",
-		Short: "What is in flight outside your hands: waits, asks for others, steps others hold",
-		Long: `List what is in flight across your boards that is not your turn: steps
-waiting on something outside Koll or on the clock (by until, undated ones
-last), asks for other members, and steps other members hold. Only active
-tasks count.`,
+		Short: "What is in flight outside your hands: wait steps and timers, asks for others, steps others hold",
+		Long: `List what is in flight across your boards that is not your turn: wait steps
+and timers waiting (by next look, with owner and due), asks for other
+members, and steps other members hold. Only active tasks count. --mine
+lists only the waiting wait steps you own: what a watcher reads when it
+starts. A wait step whose look has come is in koll next instead.`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.client()
 			if err != nil {
 				return err
 			}
+			var q url.Values
+			if mine {
+				q = url.Values{"mine": {"true"}}
+			}
 			var res types.Waiting
-			raw, err := c.do(cmd.Context(), http.MethodGet, "/me/waiting", nil, nil, &res)
+			raw, err := c.do(cmd.Context(), http.MethodGet, "/me/waiting", q, nil, &res)
 			if err != nil {
 				return err
 			}
 			return a.emit(raw, func(w io.Writer) {
 				if len(res.Items) == 0 {
-					fmt.Fprintln(w, "nothing in flight outside your hands")
+					if mine {
+						fmt.Fprintln(w, "no wait steps of yours are waiting")
+					} else {
+						fmt.Fprintln(w, "nothing in flight outside your hands")
+					}
 				}
 				for _, it := range res.Items {
-					var what string
+					var what, owner string
 					switch it.Kind {
 					case "wait":
-						what = waitWords(types.Wait{Flavor: "wait", WaitingOn: it.WaitingOn, Until: it.Until})
+						what = waitWords(it.StepKind, types.Wait{Flavor: "wait", WaitingOn: it.WaitingOn, Until: it.Until})
+						if it.StepKind == "wait" {
+							owner = "owner " + orNone(it.Owner)
+						}
 					case "ask":
 						what = fmt.Sprintf("asked %s by %s since %s", strings.Join(it.To, ", "), it.AskedBy, fmtTime(it.Since))
 					case "running":
 						what = fmt.Sprintf("running, claimed by %s since %s", it.ClaimedBy, fmtTime(it.Since))
 					}
-					fmt.Fprintln(w, joinParts(it.Path, it.Title, what, dueWords(it.Due, it.Overdue)))
+					fmt.Fprintln(w, joinParts(it.Path, it.Title, kindWords(it.StepKind), what, owner, dueWords(it.Due, it.Overdue)))
 				}
 			})
 		},
 	}
+	cmd.Flags().BoolVar(&mine, "mine", false, "only the waiting wait steps you own")
+	return cmd
 }
 
 // turnLines says whose turn an active task is, a line per fact.
@@ -193,7 +210,17 @@ func turnLines(t *types.Turn) []string {
 		out = append(out, fmt.Sprintf("running %s · %s since %s", r.Step, r.Member, fmtTime(r.Since)))
 	}
 	for _, wt := range t.Waiting {
-		out = append(out, "waiting "+wt.Step+" ·"+strings.TrimPrefix(waitWords(types.Wait{Flavor: "wait", WaitingOn: wt.WaitingOn, Until: wt.Until}), "waiting"))
+		parts := []string{"waiting " + wt.Step, kindWords(wt.StepKind)}
+		switch {
+		case wt.StepKind == "wait" && wt.Until != nil:
+			parts = append(parts, "owner "+orNone(wt.Owner), "next look "+fmtTime(*wt.Until))
+			if wt.Due != nil {
+				parts = append(parts, "due "+fmtTime(*wt.Due))
+			}
+		case wt.Until != nil:
+			parts = append(parts, "until "+fmtTime(*wt.Until))
+		}
+		out = append(out, joinParts(parts...))
 	}
 	if t.Unattended {
 		out = append(out, "unattended: the driver's turn ("+t.Why+")")

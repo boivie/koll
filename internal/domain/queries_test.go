@@ -3,6 +3,7 @@ package domain
 import (
 	"fmt"
 	"maps"
+	"slices"
 	"testing"
 	"time"
 )
@@ -183,26 +184,39 @@ func TestWaitingOwnerAndBoardProgress(t *testing.T) {
 	done := add("Tape", "victor")
 	dropped := add("Primer", "victor")
 	add("Paint", "human")
-	w.must(w.s.WaitStep(w.ctx, w.pm, quotes, WaitSpec{On: "painters"}))
+	w.must(w.waitStep(w.pm, quotes, WaitSpec{On: "Painters reply", Until: "+1d"}))
 	w.must(w.s.AskStep(w.ctx, w.victor, colour, Ask{To: []string{"pm"}, Prompt: "Which?"}))
-	w.must(w.s.WaitStep(w.ctx, w.victor, nobody, WaitSpec{On: "rain"}))
+	w.addStep(ref, NewStep{Title: "Rain stops", Kind: StepKindWait, Within: "2d", After: []string{nobody.Name}})
+	w.addStep(ref, NewStep{Title: "Dry", Kind: StepKindTimer, For: "3d"})
+	w.must(w.s.CompleteStep(w.ctx, w.victor, nobody, nil))
 	w.must(w.s.CompleteStep(w.ctx, w.victor, done, nil))
 	w.must(w.s.DropStep(w.ctx, w.victor, dropped, "had some"))
 
-	items, err := w.s.Waiting(w.ctx, w.victor)
+	items, err := w.s.Waiting(w.ctx, w.victor, false)
 	w.must(err)
 	owners := map[string]string{}
+	var order []string
 	for _, it := range items {
-		owners[it.Kind+" "+it.Step] = it.Owner
+		owners[it.Kind+" "+it.StepKind+" "+it.Step] = it.Owner
+		order = append(order, it.Step)
 	}
-	want := map[string]string{"wait quotes": "pm", "ask colour": "victor", "wait scrape": ""}
+	want := map[string]string{"wait wait painters-reply": "pm", "ask work colour": "victor", "wait wait rain-stops": "", "wait timer dry": ""}
 	if !maps.Equal(owners, want) {
 		t.Fatalf("owners %v, want %v", owners, want)
+	}
+	// Waits by next look, then asks.
+	if !slices.Equal(order, []string{"painters-reply", "rain-stops", "dry", "colour"}) {
+		t.Fatalf("order %v", order)
+	}
+	mine, err := w.s.Waiting(w.ctx, w.pm, true)
+	w.must(err)
+	if len(mine) != 1 || mine[0].Step != "painters-reply" {
+		t.Fatalf("pm's own waits %+v", mine)
 	}
 
 	v, err := w.s.BoardTasks(w.ctx, w.victor, "house")
 	w.must(err)
-	if len(v.Tasks) != 1 || v.Tasks[0].Progress != (Progress{Done: 1, Total: 5}) {
+	if len(v.Tasks) != 1 || v.Tasks[0].Progress != (Progress{Done: 2, Total: 8}) {
 		t.Fatalf("progress %+v", v.Tasks)
 	}
 }

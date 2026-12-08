@@ -14,6 +14,7 @@ const (
 	AttentionUnattended = "unattended"
 	AttentionDriver     = "driver"
 	AttentionManual     = "manual"
+	AttentionOverdue    = "overdue"
 )
 
 // Why reconcile says a task is unattended. The driver reads these in their

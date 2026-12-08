@@ -232,13 +232,24 @@ func TestWaitsAndComments(t *testing.T) {
 	if r.status != http.StatusCreated || decode[types.Step](t, r).Kind != "work" {
 		t.Fatalf("step: %d %s", r.status, r.body)
 	}
-	r = f.do("POST", base+"/steps/call/wait", req{token: victor, body: types.WaitStep{Until: "+1d"}})
-	if r.status != http.StatusOK || decode[types.Step](t, r).Wait == nil {
-		t.Fatalf("waiting step: %d %s", r.status, r.body)
+	// koll wait on a work step answers the wait step it added.
+	r = f.do("POST", base+"/steps/call/wait", req{token: victor, body: types.WaitStep{WaitingOn: "Line free", Until: "+1d", Due: "+2d"}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Path != "house/paint/line-free" || s.Kind != "wait" ||
+		s.Wait == nil || s.Due == nil || s.Owner != "victor" {
+		t.Fatalf("wait: %d %s", r.status, r.body)
 	}
-	r = f.do("POST", base+"/steps/call/resume", req{token: pm})
-	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "open" || len(s.PastWaits) != 1 {
+	// On the wait step it is not yet, and resume is look now.
+	r = f.do("POST", base+"/steps/line-free/wait", req{token: pm, body: types.WaitStep{Until: "+1h", Note: "busy"}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Path != "house/paint/line-free" || s.Wait.Note != "busy" || len(s.PastWaits) != 1 {
+		t.Fatalf("not yet: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/line-free/resume", req{token: pm})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "open" || len(s.PastWaits) != 2 {
 		t.Fatalf("resume: %d %s", r.status, r.body)
+	}
+	r = f.do("GET", "/api/v1/me/waiting?mine=true", req{token: victor})
+	if w := decode[types.Waiting](t, r); r.status != http.StatusOK || len(w.Items) != 0 {
+		t.Fatalf("waiting: %d %s", r.status, r.body)
 	}
 	r = f.do("POST", base+"/steps/call/ask", req{token: pm, body: types.AskStep{To: []string{"victor"}, Prompt: "Number?"}})
 	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Wait == nil || s.Wait.Prompt != "Number?" {
@@ -249,12 +260,12 @@ func TestWaitsAndComments(t *testing.T) {
 		t.Fatalf("answer by a non-member: %d %s", r.status, r.body)
 	}
 	r = f.do("POST", base+"/steps/call/answer", req{token: victor, body: types.AnswerStep{Answer: "555"}})
-	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "open" || *s.PastWaits[1].Answer != "555" {
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.State != "open" || *s.PastWaits[0].Answer != "555" {
 		t.Fatalf("answer: %d %s", r.status, r.body)
 	}
 	r = f.do("POST", base+"/steps/call/wait", req{token: pm, body: types.WaitStep{WaitingOn: "callback"}})
-	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Wait == nil || s.Wait.WaitingOn != "callback" {
-		t.Fatalf("wait: %d %s", r.status, r.body)
+	if r.status != http.StatusUnprocessableEntity && r.status != http.StatusBadRequest {
+		t.Fatalf("wait without until: %d %s", r.status, r.body)
 	}
 	r = f.do("POST", base+"/comments", req{token: victor, body: types.CreateComment{Body: "@pm call now", Step: "call"}})
 	if c := decode[types.Comment](t, r); r.status != http.StatusCreated || c.Step != "house/paint/call" || len(c.Mentioned) != 1 {

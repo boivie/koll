@@ -1,0 +1,115 @@
+package domain
+
+import (
+	"slices"
+	"testing"
+	"time"
+)
+
+// Past its due a wait step is open for its owner to look, shown late, and
+// reported once per due: step.overdue, and, when its owner is not a
+// person, an overdue Attention item for the driver, cleared when the due
+// moves later or the step finishes.
+func TestWaitStep_PastItsDue(t *testing.T) {
+	w := newWorld(t)
+	w.subscribe(nil, []string{EventStepWaiting, EventStepOverdue})
+	ref := w.task("Ship")
+	pr := w.addStep(ref, NewStep{Title: "PR merged", Kind: StepKindWait, Owner: "pm", Within: "3d"})
+	quotes := w.addStep(ref, NewStep{Title: "Quotes in", Kind: StepKindWait, Owner: "victor", Within: "3d"})
+	if evs := w.outbox(0); len(evs) != 2 || evs[0].events[0].Type != EventStepWaiting ||
+		!slices.Equal(evs[0].events[0].Members, []string{"pm"}) {
+		t.Fatalf("waiting events %+v", evs)
+	}
+	n := w.outboxLen()
+
+	w.clock.Advance(3*24*time.Hour + time.Minute)
+	if got, err := w.s.ExpireDueWaits(w.ctx); err != nil || got != 2 {
+		t.Fatalf("expired %d, %v", got, err)
+	}
+	hs := filterKind(w.history(ref), "step.overdue")
+	if len(hs) != 2 || hs[0].data["actor"] != nil || !slices.Equal(anyStrings(hs[0].data["told"]), []string{"pm", "victor"}) ||
+		!slices.Equal(anyStrings(hs[1].data["told"]), []string{"victor"}) {
+		t.Fatalf("overdue %+v", hs)
+	}
+	// The agent's wait puts it to the driver; the person's does not.
+	if got := w.openAttention(ref); !slices.Equal(got, []string{"victor:overdue"}) {
+		t.Fatalf("attention %v", got)
+	}
+	var evs []Event
+	for _, d := range w.outbox(n) {
+		evs = append(evs, d.events...)
+	}
+	if !slices.Equal(types(evs), []string{EventStepOverdue, EventStepOverdue}) {
+		t.Fatalf("events %v", types(evs))
+	}
+	q, err := w.s.Queue(w.ctx, w.victor)
+	w.must(err)
+	for _, it := range q {
+		if it.Kind == QueueReady && (it.Step != "quotes-in" || !it.Overdue) {
+			t.Fatalf("victor's look %+v", it)
+		}
+	}
+
+	// Once per due: nothing more however often it runs.
+	w.clock.Advance(time.Hour)
+	if got, err := w.s.ReportOverdue(w.ctx); err != nil || got != 0 {
+		t.Fatalf("reported %d again, %v", got, err)
+	}
+	wantCode(t, w.waitStep(w.pm, pr, WaitSpec{Note: "still in review"}), CodeConflict)
+
+	// Moving the due later clears the driver's item and arms it again.
+	w.must(w.waitStep(w.pm, pr, WaitSpec{Due: "+1d", Note: "review tomorrow"}))
+	if got := w.openAttention(ref); len(got) != 0 {
+		t.Fatalf("attention after the due moved %v", got)
+	}
+	w.clock.Advance(25 * time.Hour)
+	_, err = w.s.ExpireDueWaits(w.ctx)
+	w.must(err)
+	if got := w.openAttention(ref); !slices.Equal(got, []string{"victor:overdue"}) {
+		t.Fatalf("attention at the new due %v", got)
+	}
+	if hs := filterKind(w.history(ref), "step.overdue"); len(hs) != 3 {
+		t.Fatalf("%d overdue entries", len(hs))
+	}
+	// The watcher sees the event late and completes the step: the item goes.
+	w.must(w.s.CompleteStep(w.ctx, w.pm, pr, nil))
+	if got := w.openAttention(ref); len(got) != 0 {
+		t.Fatalf("attention after completing %v", got)
+	}
+	w.must(w.s.CompleteStep(w.ctx, w.victor, quotes, nil))
+}
+
+// A wait step on a task on hold is not reported; it is once the task is
+// active again. A due moved into the past through an edit is reported in
+// the same command.
+func TestWaitStep_OverdueOnActiveTasksOnly(t *testing.T) {
+	w := newWorld(t)
+	ref := w.task("Ship")
+	pr := w.addStep(ref, NewStep{Title: "PR merged", Kind: StepKindWait, Owner: "pm", Within: "1d"})
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, ""))
+	w.clock.Advance(2 * 24 * time.Hour)
+	_, err := w.s.ExpireDueWaits(w.ctx)
+	w.must(err)
+	if got, err := w.s.ReportOverdue(w.ctx); err != nil || got != 0 {
+		t.Fatalf("reported %d on hold, %v", got, err)
+	}
+	if _, ok, _ := w.s.NextWaitUntil(w.ctx); ok {
+		t.Fatal("the scheduler would wake for a task on hold")
+	}
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, ""))
+	if hs := filterKind(w.history(ref), "step.overdue"); len(hs) != 1 {
+		t.Fatalf("%d overdue entries", len(hs))
+	}
+	// The driver's write on the task clears the item.
+	_, err = w.s.AddComment(w.ctx, w.victor, ref, NewComment{Body: "looking"})
+	w.must(err)
+	if got := w.openAttention(ref); slices.Contains(got, "victor:overdue") {
+		t.Fatalf("attention %v", got)
+	}
+	// Reopened, it is reported again at its next due.
+	w.must(w.s.CompleteStep(w.ctx, w.pm, pr, nil))
+	w.must(w.s.ReopenStep(w.ctx, w.victor, pr, ""))
+	if sv := w.stepView(pr); sv.Step.State != StepWaiting || sv.Step.OverdueAt != nil {
+		t.Fatalf("reopened %+v", sv.Step)
+	}
+}

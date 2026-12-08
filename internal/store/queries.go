@@ -21,6 +21,7 @@ type QueueRow struct {
 	StepDue   *time.Time
 	Since     time.Time // when the item began: claimed, created, asked, added
 
+	StepKind      string // ready and wait: work, wait or timer
 	OwnerKind     string // ready, wait and ask
 	OwnerMemberID int64  // ready, wait and ask
 	ClaimedBy     int64  // running
@@ -70,13 +71,13 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 	// ready is set on open steps of active tasks only.
 	ready, err := list(ctx, r.q, "ready steps", func(sc scanner) (QueueRow, error) {
 		var at Time
-		var kind string
+		var kind, stepKind string
 		var owner int64
-		row, err := scanQueue("ready", sc, &kind, &owner, &at)
-		row.OwnerKind, row.OwnerMemberID, row.Since = kind, owner, at.Time
+		row, err := scanQueue("ready", sc, &kind, &owner, &at, &stepKind)
+		row.OwnerKind, row.OwnerMemberID, row.Since, row.StepKind = kind, owner, at.Time, stepKind
 		return row, err
 	}, `
-		SELECT `+queueCols+`, COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.created_at
+		SELECT `+queueCols+`, COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.created_at, s.kind
 		FROM steps s`+queueFrom+`
 		WHERE s.ready = 1
 		  AND (s.owner_member_id = ?1 OR s.owner_kind = ?2 OR (?3 AND s.owner_kind IS NULL))`,
@@ -128,29 +129,34 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 
 // Waiting lists what is in flight outside a member's hands on the active
 // tasks of their boards: the current waits, the current asks for neither
-// them nor their pool, and the steps others hold.
-func (r Reader) Waiting(ctx context.Context, memberID int64, pool string) ([]QueueRow, error) {
+// them nor their pool, and the steps others hold. With mine, it lists only
+// the waiting wait steps the member owns.
+func (r Reader) Waiting(ctx context.Context, memberID int64, pool string, mine bool) ([]QueueRow, error) {
 	var out []QueueRow
 	scanWaitRow := func(kind string) func(sc scanner) (QueueRow, error) {
 		return func(sc scanner) (QueueRow, error) {
 			var w Wait
 			var until NullTime
 			var created Time
-			var ownerKind string
+			var ownerKind, stepKind string
 			var owner int64
 			row, err := scanQueue(kind, sc, &w.ID, &w.StepID, &w.Flavor, &w.WaitingOn, &until, &w.Prompt, &w.CreatedBy, &created,
-				&ownerKind, &owner)
+				&ownerKind, &owner, &stepKind)
 			w.Until, w.CreatedAt = ptr(until), created.Time
 			row.Wait, row.Since = w, created.Time
-			row.OwnerKind, row.OwnerMemberID = ownerKind, owner
+			row.OwnerKind, row.OwnerMemberID, row.StepKind = ownerKind, owner, stepKind
 			return row, err
 		}
 	}
 	const waitSelect = `SELECT ` + queueCols + `, w.id, w.step_id, w.flavor, w.waiting_on, w.until, w.prompt, w.created_by, w.created_at,
-			COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0)
+			COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.kind
 		FROM waits w JOIN steps s ON s.id = w.step_id` + queueFrom + `
 		WHERE w.resolved_at IS NULL AND t.state = 'active'`
 
+	if mine {
+		return list(ctx, r.q, "waits", scanWaitRow("wait"), waitSelect+` AND w.flavor = 'wait'
+			AND s.kind = 'wait' AND s.owner_member_id = ?1`, memberID)
+	}
 	waits, err := list(ctx, r.q, "waits", scanWaitRow("wait"), waitSelect+` AND w.flavor = 'wait'`, memberID)
 	if err != nil {
 		return nil, err

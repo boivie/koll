@@ -58,6 +58,6 @@ koll task done <task>
 koll task edit <task> [--description string, --due string, --title string, --version int]
 koll task hold <task>
 koll version
-koll wait <step> [--note string, --on string, --until string]
-koll waiting
+koll wait <step> [--due string, --note string, --on string, --owner string, --until string]
+koll waiting [--mine bool]
 koll whoami

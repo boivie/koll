@@ -22,8 +22,29 @@ into `backups/` in the data directory.
   time. `koll step add|edit` take `--kind`, `--within`, `--every`, `--for`
   and `--until`, plan documents take the same keys, and steps carry `kind`,
   `started_at`, `within`, `every` and `for` in the API.
+- Looks. At its next look a waiting wait step is ready for its owner, and
+  `koll next` lists it as "look, yours: did it happen?". The owner
+  completes it, or says not yet with `koll wait <wait-step> [--until]
+  [--note] [--due]`: it waits again until the time given, its next `every`
+  or its due (`step.looked` in history). `koll resume` on a waiting wait
+  step is "look now".
+- Past its due a wait step is reported once per due: `step.overdue` in
+  history, and, when its owner is not a person, an `overdue` Attention item
+  for the task's driver, cleared when the step finishes or its due moves
+  later. Not yet past the due needs a new due.
+- Webhook events `step.waiting` (a wait step or timer starts waiting, so a
+  watcher learns what to watch) and `step.overdue`.
+- `koll waiting --mine` lists the waiting wait steps you own: what a
+  watcher reads when it starts. `koll waiting` and a task's turn show wait
+  steps and timers with their owner, next look and due.
 
 ### Changed
+
+- `koll wait` on a work step adds a wait step just before it, titled
+  `--on`, owned by `--owner` or you, waiting until `--until` (now required)
+  with its due at `--due`; the work step comes after it, is released, and
+  is ready again once the wait is done. It no longer pauses the step in
+  place; only asks do.
 
 - Waits on the outside world and on the clock are planned as steps rather
   than set on a step as it is made: `koll step add|edit` lose `--wait-on`

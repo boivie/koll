@@ -10,12 +10,13 @@ house/paint-the-house · Paint the house
   #11 step.added victor: added step house/paint-the-house/permit (owner pm) (reason: planning)
   #13 step.added victor: added step house/paint-the-house/ladder (owner dev) (reason: planning)
   #15 step.added victor: added step house/paint-the-house/spring (owner nobody) (reason: planning)
-  #17 step.wait_started victor: paused house/paint-the-house/spring: waiting on spring
-  #18 step.added victor: added step house/paint-the-house/availability (owner pm) (reason: planning)
-  #20 step.wait_started victor: paused house/paint-the-house/availability: waiting on painters until 2027-03-12T12:00:00Z
-  #21 step.added victor: added step house/paint-the-house/measure (owner victor) (reason: planning)
-  #23 step.added victor: added step house/paint-the-house/wash (owner nobody) (reason: planning)
-  #25 step.added victor: added step house/paint-the-house/brushes (owner nobody) (reason: planning)
+  #16 step.wait_started victor: house/paint-the-house/spring started waiting until 2027-04-01T00:00:00Z
+  #17 step.added victor: added step house/paint-the-house/book (owner pm) (reason: planning)
+  #19 step.added victor: added step house/paint-the-house/painters-say-when-they-can-come (owner pm)
+  #20 step.wait_started victor: house/paint-the-house/painters-say-when-they-can-come started waiting: next look 2027-03-12T12:00:00Z, due 2027-03-15T00:00:00Z
+  #21 step.edited victor: edited step house/paint-the-house/book: after
+  #22 step.added victor: added step house/paint-the-house/measure (owner victor) (reason: planning)
+  #24 step.added victor: added step house/paint-the-house/wash (owner nobody) (reason: planning)
 
 anna> POST /api/v1/me/since/seen
 200
@@ -24,32 +25,33 @@ anna> POST /api/v1/me/since/seen
 }
 
 anna> GET /api/v1/me/since
-200 · cursor 25 · last_id 62 · more false
+200 · cursor 25 · last_id 63 · more false
 house/paint-the-house · Paint the house
-  #27 step.added victor: added step house/paint-the-house/email (owner agent) (reason: planning)
-  #29 step.added victor: added step house/paint-the-house/scaffold (owner victor) (reason: planning)
-  #31 step.claimed pm: claimed house/paint-the-house/colour
-  #32 step.claimed dev: claimed house/paint-the-house/ladder
-  #33 step.asked pm: asked victor on house/paint-the-house/budget: What is the budget?…
-  #34 step.asked pm: asked human on house/paint-the-house/permit: Does anyone know if we need a permit?
-  #35 step.asked victor: asked dev on house/paint-the-house/scaffold: Can you find a scaffold to rent?
-  #36 step.completed victor: completed house/paint-the-house/measure
-  #37 step.dropped victor: dropped house/paint-the-house/wash (reason: The walls are clean.)
-  #38 comment.added victor: commented: Let's go with red. @anna, any objections?
-  #39 attention.added victor: asked anna to look (mention: victor mentioned you in a comment)
-  #40 attention.added victor: asked pm to look (steering: victor commented on the task)
-  #41 attention.added victor: asked dev to look (steering: victor commented on the task)
-  #42 attention.added pm: asked victor to look about house/paint-the-house/call (manual: the painters want a call back)
+  #26 step.added victor: added step house/paint-the-house/brushes (owner nobody) (reason: planning)
+  #28 step.added victor: added step house/paint-the-house/email (owner agent) (reason: planning)
+  #30 step.added victor: added step house/paint-the-house/scaffold (owner victor) (reason: planning)
+  #32 step.claimed pm: claimed house/paint-the-house/colour
+  #33 step.claimed dev: claimed house/paint-the-house/ladder
+  #34 step.asked pm: asked victor on house/paint-the-house/budget: What is the budget?…
+  #35 step.asked pm: asked human on house/paint-the-house/permit: Does anyone know if we need a permit?
+  #36 step.asked victor: asked dev on house/paint-the-house/scaffold: Can you find a scaffold to rent?
+  #37 step.completed victor: completed house/paint-the-house/measure
+  #38 step.dropped victor: dropped house/paint-the-house/wash (reason: The walls are clean.)
+  #39 comment.added victor: commented: Let's go with red. @anna, any objections?
+  #40 attention.added victor: asked anna to look (mention: victor mentioned you in a comment)
+  #41 attention.added victor: asked pm to look (steering: victor commented on the task)
+  #42 attention.added victor: asked dev to look (steering: victor commented on the task)
+  #43 attention.added pm: asked victor to look about house/paint-the-house/call (manual: the painters want a call back)
 house/internet-is-down · Internet is down
-  #44 task.created victor: created the task (on hold, driver pm)
+  #45 task.created victor: created the task (on hold, driver pm)
 house/fix-the-roof · Fix the roof
-  #45 task.created victor: created the task (active, driver victor)
-  #46 attention.added victor: the task is unattended (no steps yet): the driver victor's turn
+  #46 task.created victor: created the task (active, driver victor)
+  #47 attention.added victor: the task is unattended (no steps yet): the driver victor's turn
 
 anna> POST /api/v1/me/since/seen
 200
 {
-  "cursor": 62
+  "cursor": 63
 }
 
 anna$ koll comment paint-the-house "Red is fine."
@@ -65,8 +67,8 @@ edited step house/paint-the-house/quotes (version 2)
 anna> GET /api/v1/me/since
 200
 {
-  "cursor": 62,
-  "last_id": 68,
+  "cursor": 63,
+  "last_id": 69,
   "more": false,
   "tasks": [
     {
@@ -74,7 +76,7 @@ anna> GET /api/v1/me/since
       "title": "Paint the house",
       "entries": [
         {
-          "id": 66,
+          "id": 67,
           "at": "2027-03-06T09:09:00Z",
           "kind": "step.completed",
           "actor": "pm",
@@ -96,7 +98,7 @@ anna> GET /api/v1/me/since
           }
         },
         {
-          "id": 68,
+          "id": 69,
           "at": "2027-03-06T09:09:00Z",
           "kind": "step.edited",
           "actor": "pm",
@@ -133,7 +135,7 @@ anna> GET /api/v1/me/since
 anna> POST /api/v1/me/since/seen
 200
 {
-  "cursor": 62
+  "cursor": 63
 }
 
 anna> POST /api/v1/me/since/seen

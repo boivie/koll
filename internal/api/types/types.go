@@ -242,7 +242,7 @@ type Attention struct {
 	ID         int64     `json:"id"`
 	Member     string    `json:"member"`
 	Step       string    `json:"step,omitempty" doc:"The path of the step it is about, if any."`
-	Reason     string    `json:"reason" enum:"mention,steering,unattended,driver,manual"`
+	Reason     string    `json:"reason" enum:"mention,steering,unattended,driver,manual,overdue"`
 	ReasonText string    `json:"reason_text,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 }
@@ -478,12 +478,15 @@ type AnswerStep struct {
 	Answer string `json:"answer" doc:"Free text, kept verbatim."`
 }
 
-// WaitStep is POST /boards/{board}/tasks/{task}/steps/{step}/wait. At least
-// one of waiting_on and until is needed.
+// WaitStep is POST /boards/{board}/tasks/{task}/steps/{step}/wait. On a
+// wait step it says not yet; on a work step it adds a wait step in front of
+// it, and until is required.
 type WaitStep struct {
-	WaitingOn string `json:"waiting_on,omitempty" doc:"What the step waits on, outside Koll, such as 3 painters for quotes."`
-	Until     string `json:"until,omitempty" doc:"When the step opens again by itself, such as +1h, fri 09:00 or 2027-03-01, read in your time zone."`
-	Note      string `json:"note,omitempty"`
+	WaitingOn string `json:"waiting_on,omitempty" doc:"A work step: the title of the wait step added in front of it, the event waited for, such as CI on #212 green."`
+	Until     string `json:"until,omitempty" doc:"The next look, such as +1h, fri 09:00 or 2027-03-01, read in your time zone. On a wait step, the next every or the due when left out."`
+	Due       string `json:"due,omitempty" doc:"A wait step: its new due. A work step: the added wait step's due; until when left out."`
+	Owner     string `json:"owner,omitempty" doc:"A work step: who owns the added wait step (a handle, human or agent); you when left out."`
+	Note      string `json:"note,omitempty" doc:"What was seen, such as 2 of 3 quotes in."`
 }
 
 // CreateComment is POST /boards/{board}/tasks/{task}/comments.
@@ -523,6 +526,7 @@ type QueueItem struct {
 	Task          string     `json:"task" doc:"The task's path."`
 	TaskTitle     string     `json:"task_title"`
 	Title         string     `json:"title" doc:"The step's title, or the task's."`
+	StepKind      string     `json:"step_kind,omitempty" enum:"work,wait" doc:"ready: wait when it is a wait step's turn to be looked at: complete it if it happened, else koll wait (not yet)."`
 	Reason        string     `json:"reason" doc:"Why it is yours, in a few words."`
 	Due           *time.Time `json:"due,omitempty" doc:"The step's due, else the task's."`
 	Overdue       bool       `json:"overdue,omitempty"`
@@ -532,7 +536,7 @@ type QueueItem struct {
 	Prompt        string     `json:"prompt,omitempty" doc:"ask: the question."`
 	WaitID        int64      `json:"wait_id,omitempty"`
 	AttentionID   int64      `json:"attention_id,omitempty"`
-	AttentionKind string     `json:"attention_reason,omitempty" enum:"mention,steering,unattended,driver,manual"`
+	AttentionKind string     `json:"attention_reason,omitempty" enum:"mention,steering,unattended,driver,manual,overdue"`
 	AttentionText string     `json:"attention_text,omitempty"`
 }
 
@@ -544,7 +548,8 @@ type Queue struct {
 
 // WaitingItem is something in flight outside your hands.
 type WaitingItem struct {
-	Kind      string     `json:"kind" enum:"wait,ask,running" doc:"wait: waiting on something outside Koll or on the clock; ask: a question for someone else; running: someone else holds the step."`
+	Kind      string     `json:"kind" enum:"wait,ask,running" doc:"wait: a wait step or timer waiting; ask: a question for someone else; running: someone else holds the step."`
+	StepKind  string     `json:"step_kind,omitempty" enum:"work,wait,timer" doc:"wait and ask: the step's kind."`
 	Path      string     `json:"path" doc:"The step's path."`
 	Task      string     `json:"task" doc:"The task's path."`
 	TaskTitle string     `json:"task_title"`
@@ -554,15 +559,15 @@ type WaitingItem struct {
 	Since     time.Time  `json:"since" doc:"When the wait or the claim began."`
 	WaitID    int64      `json:"wait_id,omitempty"`
 	WaitingOn string     `json:"waiting_on,omitempty"`
-	Until     *time.Time `json:"until,omitempty"`
+	Until     *time.Time `json:"until,omitempty" doc:"wait: the next look, or a timer's due."`
 	To        []string   `json:"to,omitempty" doc:"ask: whom it is for."`
 	AskedBy   string     `json:"asked_by,omitempty" doc:"Who asked, or who started the wait."`
 	ClaimedBy string     `json:"claimed_by,omitempty"`
 	Owner     string     `json:"owner,omitempty" doc:"wait and ask: whom the step is for, a handle, human or agent; absent for nobody."`
 }
 
-// Waiting is GET /me/waiting: waits by until (undated last), then asks for
-// others, then steps others hold.
+// Waiting is GET /me/waiting: wait steps and timers by next look, then asks
+// for others, then steps others hold.
 type Waiting struct {
 	Items []WaitingItem `json:"items"`
 }
@@ -621,7 +626,7 @@ type TaskHistory struct {
 type Turn struct {
 	Needs      []TurnNeed    `json:"needs" doc:"Who the task needs and how many things of each: ready steps they own, asks for them, their Attention items."`
 	Running    []TurnRunning `json:"running" doc:"Steps someone holds."`
-	Waiting    []TurnWaiting `json:"waiting" doc:"Steps waiting on something outside Koll or on the clock."`
+	Waiting    []TurnWaiting `json:"waiting" doc:"Wait steps and timers waiting."`
 	Unattended bool          `json:"unattended" doc:"Nothing is running, waiting or ready: it is the driver's turn."`
 	Why        string        `json:"why,omitempty" doc:"Why the task is unattended."`
 }
@@ -639,11 +644,14 @@ type TurnRunning struct {
 	Since  time.Time `json:"since"`
 }
 
-// TurnWaiting is a step waiting on something outside Koll or on the clock.
+// TurnWaiting is a wait step or timer waiting.
 type TurnWaiting struct {
 	Step      string     `json:"step" doc:"The step's path."`
+	StepKind  string     `json:"step_kind" enum:"wait,timer"`
 	WaitingOn string     `json:"waiting_on,omitempty"`
-	Until     *time.Time `json:"until,omitempty"`
+	Owner     string     `json:"owner,omitempty" doc:"A wait step's owner: whoever will say it happened."`
+	Until     *time.Time `json:"until,omitempty" doc:"The next look, or a timer's due."`
+	Due       *time.Time `json:"due,omitempty"`
 }
 
 // BoardTask is a task in a board's task list.

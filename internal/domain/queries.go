@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/boivie/koll/internal/store"
@@ -19,6 +20,7 @@ type QueueItem struct {
 	TaskTitle string
 	Step      string // the step's slug; "" for an item about the task as a whole
 	StepTitle string
+	StepKind  string     // ready: work, or wait when it is the owner's turn to look
 	Due       *time.Time // the step's due, else the task's
 	Overdue   bool
 	Since     time.Time // when it became the member's: claimed, created, asked, added
@@ -100,7 +102,7 @@ func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 		case QueueRunning:
 			it.Reason = "running, claimed by you: resume it"
 		case QueueReady:
-			it.Owner = r.OwnerKind
+			it.Owner, it.StepKind = r.OwnerKind, r.StepKind
 			switch {
 			case r.OwnerKind == "member":
 				it.Owner = q.handles[r.OwnerMemberID]
@@ -109,6 +111,10 @@ func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 				it.Reason = "ready, unassigned"
 			default:
 				it.Reason = "ready, for any " + r.OwnerKind
+			}
+			if r.StepKind == StepKindWait {
+				// A ready wait step is its owner's turn to look.
+				it.Reason = "look, " + strings.TrimPrefix(it.Reason, "ready, ") + ": did it happen?"
 			}
 		case QueueAsk:
 			it.AskedBy, it.Prompt, it.WaitID = q.handles[r.Wait.CreatedBy], r.Wait.Prompt, r.Wait.ID
@@ -164,9 +170,9 @@ func cmpDue(a, b *time.Time) int {
 	return a.Compare(*b)
 }
 
-// WaitingItem is something in flight outside the caller's hands: a step
-// waiting on something outside Koll or on the clock, an ask for someone
-// else, or a step someone else holds.
+// WaitingItem is something in flight outside the caller's hands: a wait
+// step or timer waiting, an ask for someone else, or a step someone else
+// holds.
 type WaitingItem struct {
 	Kind      string // wait, ask, running
 	Board     string
@@ -174,6 +180,7 @@ type WaitingItem struct {
 	TaskTitle string
 	Step      string
 	StepTitle string
+	StepKind  string // wait: a wait step or a timer
 	Due       *time.Time
 	Overdue   bool
 	Since     time.Time // when the wait began, or the claim
@@ -181,22 +188,24 @@ type WaitingItem struct {
 
 	WaitID    int64      // wait and ask
 	WaitingOn string     // wait
-	Until     *time.Time // wait
+	Until     *time.Time // wait: the next look, or a timer's due
 	To        []string   // ask: handles and pools
 	AskedBy   string     // ask, and who started a wait
 	ClaimedBy string     // running
 }
 
-// Waiting is the radar across the caller's boards: the current waits (by
-// until, undated ones last), then the asks for neither the caller nor their
+// Waiting is the radar across the caller's boards: the waiting wait steps
+// and timers, by next look, then the asks for neither the caller nor their
 // pool, then the steps others hold, each oldest first, all on active tasks.
-// What is the caller's own turn is in Queue instead.
-func (s *Service) Waiting(ctx context.Context, actor Actor) ([]WaitingItem, error) {
+// What is the caller's own turn is in Queue instead. With mine it is only
+// the waiting wait steps the caller owns: what a watcher reads when it
+// starts.
+func (s *Service) Waiting(ctx context.Context, actor Actor, mine bool) ([]WaitingItem, error) {
 	q, err := s.queueReader(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.store.Waiting(ctx, q.me.ID, q.me.Kind)
+	rows, err := s.store.Waiting(ctx, q.me.ID, q.me.Kind, mine)
 	if err != nil {
 		return nil, err
 	}
@@ -212,6 +221,7 @@ func (s *Service) Waiting(ctx context.Context, actor Actor) ([]WaitingItem, erro
 		it.Overdue = q.overdue(it.Due)
 		switch r.Kind {
 		case QueueWait, QueueAsk:
+			it.StepKind = r.StepKind
 			it.WaitID, it.WaitingOn, it.Until, it.AskedBy = r.Wait.ID, r.Wait.WaitingOn, r.Wait.Until, q.handles[r.Wait.CreatedBy]
 			it.Owner = r.OwnerKind
 			if r.OwnerKind == "member" {

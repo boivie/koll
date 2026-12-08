@@ -55,13 +55,15 @@ func (f *fixture) must(err error) {
 	}
 }
 
-// waitingStep adds a step that waits until the given time.
+// waitingStep adds a step and a wait step in front of it, its look at the
+// given time, and answers the wait step.
 func (f *fixture) waitingStep(title, until string) domain.SectionRef {
 	f.t.Helper()
 	sl, err := f.svc.AddStep(f.ctx, f.pm, f.task, domain.NewStep{Title: title, Reason: "r"})
 	f.must(err)
 	ref := domain.SectionRef{Board: f.task.Board, Task: f.task.Task, Name: sl}
-	f.must(f.svc.WaitStep(f.ctx, f.pm, ref, domain.WaitSpec{On: "deploy", Until: until}))
+	ref.Name, err = f.svc.WaitStep(f.ctx, f.pm, ref, domain.WaitSpec{On: title + " deployed", Until: until, Due: "+30d"})
+	f.must(err)
 	return ref
 }
 

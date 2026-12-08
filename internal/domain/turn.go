@@ -39,11 +39,15 @@ type TurnRunning struct {
 	Since  time.Time
 }
 
-// TurnWaiting is a step waiting on something outside Koll or on the clock.
+// TurnWaiting is a wait step or timer waiting: until its next look, or a
+// timer until its due.
 type TurnWaiting struct {
 	Step      string // slug
+	StepKind  string // wait or timer
 	WaitingOn string
+	Owner     string // a handle, human, agent, or "" for nobody
 	Until     *time.Time
+	Due       *time.Time
 }
 
 // Unassigned is who a ready step with no owner needs, in a Turn.
@@ -86,9 +90,9 @@ func whoseTurn(t store.Task, steps []store.Step, links []store.After, waits []st
 	var out Turn
 	count := map[string]int{}
 	isReady := ready(t.State, steps, links)
-	slugOf := map[int64]string{}
+	stepOf := map[int64]store.Step{}
 	for _, st := range steps {
-		slugOf[st.ID] = st.Slug
+		stepOf[st.ID] = st
 		switch {
 		case isReady[st.ID]:
 			who := st.OwnerKind
@@ -114,7 +118,13 @@ func whoseTurn(t store.Task, steps []store.Step, links []store.After, waits []st
 			}
 			continue
 		}
-		out.Waiting = append(out.Waiting, TurnWaiting{Step: slugOf[w.StepID], WaitingOn: w.WaitingOn, Until: w.Until})
+		st := stepOf[w.StepID]
+		owner := st.OwnerKind
+		if owner == "member" {
+			owner = handles[st.OwnerMemberID]
+		}
+		out.Waiting = append(out.Waiting, TurnWaiting{Step: st.Slug, StepKind: kindOf(st), WaitingOn: w.WaitingOn,
+			Owner: owner, Until: w.Until, Due: st.Due})
 	}
 	for _, a := range items {
 		// Unattended is reported as such, not as one more thing the driver

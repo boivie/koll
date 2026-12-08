@@ -21,14 +21,6 @@ type Ask struct {
 	Prompt string
 }
 
-// WaitSpec is what WaitStep needs, and what puts a new or edited step
-// straight into waiting.
-type WaitSpec struct {
-	On    string // what the step waits on, outside Koll
-	Until string // when it opens again by itself, in any form when.Parse reads
-	Note  string
-}
-
 // pauseable refuses to pause a step that is not open or running, or that
 // an agent would take from the member holding it.
 func (c *cmd) pauseable(pc *planCtx, st store.Step, what string) error {
@@ -261,75 +253,9 @@ func waitLabel(w store.Wait) string {
 	return "something outside Koll"
 }
 
-// newWait checks a wait's spec and answers it as stored.
-func (c *cmd) newWait(tc *taskCtx, spec WaitSpec) (store.Wait, error) {
-	on := strings.TrimSpace(spec.On)
-	if on == "" && strings.TrimSpace(spec.Until) == "" {
-		return store.Wait{}, Errorf(CodeInvalid, "say what the step waits on (--on), until when (--until), or both")
-	}
-	if err := checkText("waiting on", on, maxTitleLen); err != nil {
-		return store.Wait{}, err
-	}
-	note := strings.TrimSpace(spec.Note)
-	if err := checkText("note", note, maxTextLen); err != nil {
-		return store.Wait{}, err
-	}
-	w := store.Wait{Flavor: FlavorWait, WaitingOn: on, Prompt: note}
-	if strings.TrimSpace(spec.Until) != "" {
-		t, err := c.parseTime(tc, spec.Until)
-		if err != nil {
-			return store.Wait{}, err
-		}
-		if !t.After(c.now) {
-			return store.Wait{}, Errorf(CodeInvalid, "until %s is not in the future", store.FormatTime(t))
-		}
-		w.Until = &t
-	}
-	return w, nil
-}
-
-// startWait pauses a step on w, which newWait made, and records
-// step.wait_started.
-func (c *cmd) startWait(pc *planCtx, st store.Step, w store.Wait, reason string) error {
-	data, err := c.pause(pc, &st, w, nil)
-	if err != nil {
-		return err
-	}
-	data["waiting_on"], data["until"], data["note"] = w.WaitingOn, dueData(w.Until), w.Prompt
-	c.recordTask(pc.taskCtx, st.ID, "step.wait_started", reason, data)
-	return nil
-}
-
-// WaitStep pauses a step on something outside Koll, or until a time: it is
-// waiting, its claim is released, and it leaves everyone's queue until it
-// is resumed, completed, or its until passes. Any member may; agents
-// cannot pause a step another member holds.
-func (s *Service) WaitStep(ctx context.Context, actor Actor, ref SectionRef, spec WaitSpec) error {
-	_, err := s.run(ctx, actor, func(c *cmd) error {
-		pc, st, err := c.openStep(ref)
-		if err != nil {
-			return err
-		}
-		if kindOf(st) == StepKindTimer {
-			return Errorf(CodeConflict, "step %s is a timer: move its due instead (koll step edit --until)", pc.itemPath(st.Slug))
-		}
-		if err := c.pauseable(pc, st, "pause"); err != nil {
-			return err
-		}
-		w, err := c.newWait(pc.taskCtx, spec)
-		if err != nil {
-			return err
-		}
-		if err := c.startWait(pc, st, w, ""); err != nil {
-			return err
-		}
-		return c.reconcile(pc.taskCtx)
-	})
-	return err
-}
-
 // ResumeStep ends a step's current wait early, an ask without an answer
-// included: the step is open again. Any member may.
+// included: the step is open again. On a waiting wait step it is "look
+// now": the step is ready for its owner at once. Any member may.
 func (s *Service) ResumeStep(ctx context.Context, actor Actor, ref SectionRef) error {
 	_, err := s.run(ctx, actor, func(c *cmd) error {
 		pc, st, err := c.openStep(ref)
@@ -370,7 +296,7 @@ func (c *cmd) waitData(tc *taskCtx, st store.Step, w store.Wait) (map[string]any
 	if err != nil {
 		return nil, err
 	}
-	data["wait_id"], data["wait_flavor"] = w.ID, w.Flavor
+	data["wait_id"], data["wait_flavor"], data["kind"] = w.ID, w.Flavor, kindOf(st)
 	if w.Flavor == FlavorAsk {
 		targets, err := c.tx.WaitTargets(c.ctx, w.ID)
 		if err != nil {
@@ -385,12 +311,23 @@ func (c *cmd) waitData(tc *taskCtx, st store.Step, w store.Wait) (map[string]any
 	return data, nil
 }
 
-// NextWaitUntil is the earliest until of any current wait, for the
-// scheduler to sleep until; false when no wait has one.
+// NextWaitUntil is when the scheduler next has something to do: the
+// earliest until of any current wait, or the earliest due of a wait step
+// not yet reported past it; false when there is neither.
 func (s *Service) NextWaitUntil(ctx context.Context) (time.Time, bool, error) {
 	t, err := s.store.NextUntil(ctx)
-	if err != nil || t == nil {
+	if err != nil {
 		return time.Time{}, false, err
+	}
+	due, err := s.store.NextWaitDue(ctx)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	if t == nil || (due != nil && due.Before(*t)) {
+		t = due
+	}
+	if t == nil {
+		return time.Time{}, false, nil
 	}
 	return *t, true, nil
 }

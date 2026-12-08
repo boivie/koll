@@ -759,7 +759,7 @@ func (a *app) stepAddCmd() *cobra.Command {
 			return a.emit(raw, func(w io.Writer) {
 				state := stepState(s.State, s.Ready)
 				if s.Wait != nil {
-					state = waitWords(*s.Wait)
+					state = waitWords(s.Kind, *s.Wait)
 				}
 				fmt.Fprintf(w, "added step %s (%s)\n", s.Path, state)
 			})
@@ -851,7 +851,7 @@ func (a *app) stepEditCmd() *cobra.Command {
 			}
 			return a.emit(raw, func(w io.Writer) {
 				if s.Wait != nil {
-					fmt.Fprintf(w, "edited step %s (version %d; %s)\n", s.Path, s.Version, waitWords(*s.Wait))
+					fmt.Fprintf(w, "edited step %s (version %d; %s)\n", s.Path, s.Version, waitWords(s.Kind, *s.Wait))
 					return
 				}
 				fmt.Fprintf(w, "edited step %s (version %d)\n", s.Path, s.Version)
@@ -1129,32 +1129,72 @@ func (a *app) waitCmd() *cobra.Command {
 	var in types.WaitStep
 	cmd := &cobra.Command{
 		Use:   "wait <step>",
-		Short: "Pause a step on something outside Koll, or until a time",
-		Long: `Pause a step on an outside party or condition (--on), until a time (--until),
-or both: it moves to waiting, your claim is released and it leaves everyone's
-queue. With --until it opens again by itself at that time, for its owner to
-check again; end it sooner with koll resume, or complete it.`,
+		Short: "Not yet, on a wait step; on a work step, add a wait step in front of it",
+		Long: `On a wait step whose look has come: it has not happened yet. The step
+waits again until --until, or else until its next every or its due,
+whichever is sooner; --note records what you saw, and --due moves the due.
+Once the due has passed, not yet needs a new due.
+
+On a work step: the work turned out to need something outside Koll first.
+A wait step titled --on (name the event, such as "CI on #212 green") is
+added just before the step, owned by --owner or you, waiting at once until
+--until (required), its due at --due or --until. The work step comes after
+it, your claim is released, and it is ready again for its owner once the
+wait step is done. On a timer, move its due instead (koll step edit
+--until).`,
 		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.onStep(cmd, args[0], http.MethodPost, "/wait", in, func(w io.Writer, s types.Step) {
-				fmt.Fprintf(w, "%s is %s\n", s.Path, waitWords(*s.Wait))
+			c, err := a.client()
+			if err != nil {
+				return err
+			}
+			r, err := a.resolve(cmd, c, args[0], "step")
+			if err != nil {
+				return err
+			}
+			var s types.Step
+			raw, err := c.do(cmd.Context(), http.MethodPost, stepURL(r)+"/wait", nil, in, &s)
+			if err != nil {
+				return err
+			}
+			return a.emit(raw, func(w io.Writer) {
+				look := ""
+				if s.Wait != nil && s.Wait.Until != nil {
+					look = fmtTime(*s.Wait.Until)
+				}
+				due := ""
+				if s.Due != nil {
+					due = fmtTime(*s.Due)
+				}
+				if s.Path == r.Path {
+					fmt.Fprintf(w, "not yet: %s waits until its next look, %s · due %s\n", s.Path, look, due)
+					return
+				}
+				fmt.Fprintf(w, "added wait step %s before %s · owner %s · next look %s · due %s\n", s.Path, r.Path, orNone(s.Owner), look, due)
+				fmt.Fprintf(w, "%s comes after it, and is ready again for its owner once it is done\n", r.Path)
 			})
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&in.WaitingOn, "on", "", "what it waits on, such as \"3 painters for quotes\"")
-	f.StringVar(&in.Until, "until", "", "when it opens again by itself, such as +1h, fri 09:00 or 2027-03-01")
-	f.StringVar(&in.Note, "note", "", "a note for whoever picks it up again")
+	f.StringVar(&in.Until, "until", "", "the next look, such as +1h, fri 09:00 or 2027-03-01; required on a work step")
+	f.StringVar(&in.Due, "due", "", "a wait step: its new due; a work step: the added wait step's due (--until when left out)")
+	f.StringVar(&in.WaitingOn, "on", "", `a work step: what it waits for, the added wait step's title, such as "CI on #212 green"`)
+	f.StringVar(&in.Owner, "owner", "", "a work step: who will say it happened, a handle, human or agent; you when left out")
+	f.StringVar(&in.Note, "note", "", "what you saw, such as \"2 of 3 quotes in\"")
 	return cmd
 }
 
 func (a *app) resumeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "resume <step>",
-		Short: "End a step's wait early (an ask too, unanswered); the step is open again",
+		Short: "End a step's wait early (an ask too, unanswered); on a wait step, look now",
 		Args:  exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPost, "/resume", struct{}{}, func(w io.Writer, s types.Step) {
+				if s.Kind == "wait" {
+					fmt.Fprintf(w, "%s: look now (%s): complete it if it happened, else koll wait\n", s.Path, stepState(s.State, s.Ready))
+					return
+				}
 				fmt.Fprintf(w, "resumed %s (%s)\n", s.Path, stepState(s.State, s.Ready))
 			})
 		},

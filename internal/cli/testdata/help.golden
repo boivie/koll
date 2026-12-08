@@ -31,10 +31,10 @@ Commands:
   next                    What is your turn now: steps you hold, ready steps, asks for you, Attention
   release <step>          Give up a claim: the step is open again for anyone
   reopen <step>           Put a done step (humans only) or a dropped step back to open
-  resume <step>           End a step's wait early (an ask too, unanswered); the step is open again
+  resume <step>           End a step's wait early (an ask too, unanswered); on a wait step, look now
   show <task-or-step>     Show a task (its brief and plan) or a step (in full)
-  wait <step>             Pause a step on something outside Koll, or until a time
-  waiting                 What is in flight outside your hands: waits, asks for others, steps others hold
+  wait <step>             Not yet, on a wait step; on a work step, add a wait step in front of it
+  waiting                 What is in flight outside your hands: wait steps and timers, asks for others, steps others hold
   whoami                  Who you are signed in as, and your boards
 
 Groups:
@@ -224,10 +224,10 @@ Commands:
   next                    What is your turn now: steps you hold, ready steps, asks for you, Attention
   release <step>          Give up a claim: the step is open again for anyone
   reopen <step>           Put a done step (humans only) or a dropped step back to open
-  resume <step>           End a step's wait early (an ask too, unanswered); the step is open again
+  resume <step>           End a step's wait early (an ask too, unanswered); on a wait step, look now
   show <task-or-step>     Show a task (its brief and plan) or a step (in full)
-  wait <step>             Pause a step on something outside Koll, or until a time
-  waiting                 What is in flight outside your hands: waits, asks for others, steps others hold
+  wait <step>             Not yet, on a wait step; on a work step, add a wait step in front of it
+  waiting                 What is in flight outside your hands: wait steps and timers, asks for others, steps others hold
   whoami                  Who you are signed in as, and your boards
 
 Groups:

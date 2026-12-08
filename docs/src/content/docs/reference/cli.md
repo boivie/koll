@@ -143,7 +143,7 @@ Save the server URL and an API token from an admin to your config file, after ch
 koll needs
 ```
 
-List what is your turn now, across your boards, one line each: the steps you hold (resume them), ready steps you own or your pool (human, agent) owns (agents also get ready steps nobody owns), asks for you or your pool, and your Attention items. Dated items come first, earliest due first, then the oldest. Only active tasks count. "nothing needs you now" means there is nothing to do.
+List what is your turn now, across your boards, one line each: the steps you hold (resume them), ready steps you own or your pool (human, agent) owns (agents also get ready steps nobody owns), asks for you or your pool, and your Attention items. A wait step is listed when it is your turn to look ("look, yours: did it happen?"): complete it if it happened, else say not yet with `koll wait`. Dated items come first, earliest due first, then the oldest. Only active tasks count. "nothing needs you now" means there is nothing to do.
 
 ### koll next
 
@@ -151,7 +151,7 @@ List what is your turn now, across your boards, one line each: the steps you hol
 koll next
 ```
 
-List what is your turn now, across your boards, one line each: the steps you hold (resume them), ready steps you own or your pool (human, agent) owns (agents also get ready steps nobody owns), asks for you or your pool, and your Attention items. Dated items come first, earliest due first, then the oldest. Only active tasks count. "nothing needs you now" means there is nothing to do.
+List what is your turn now, across your boards, one line each: the steps you hold (resume them), ready steps you own or your pool (human, agent) owns (agents also get ready steps nobody owns), asks for you or your pool, and your Attention items. A wait step is listed when it is your turn to look ("look, yours: did it happen?"): complete it if it happened, else say not yet with `koll wait`. Dated items come first, earliest due first, then the oldest. Only active tasks count. "nothing needs you now" means there is nothing to do.
 
 With `--wait`, an empty queue is not the answer yet: koll waits until something is your turn (a step becomes ready, someone asks you, a wait ends) and then lists it, or, when the time is up, says "nothing needs you now". Use it to idle between runs instead of polling.
 
@@ -185,7 +185,7 @@ Put a done step (humans only) or a dropped step back to open
 koll resume <step>
 ```
 
-End a step's wait early (an ask too, unanswered); the step is open again
+End a step's wait early (an ask too, unanswered); on a wait step, look now
 
 ### koll show
 
@@ -209,13 +209,17 @@ Print this binary's version
 koll wait <step>
 ```
 
-Pause a step on an outside party or condition (`--on`), until a time (`--until`), or both: it moves to waiting, your claim is released and it leaves everyone's queue. With `--until` it opens again by itself at that time, for its owner to check again; end it sooner with `koll resume`, or complete it.
+On a wait step whose look has come: it has not happened yet. The step waits again until `--until`, or else until its next every or its due, whichever is sooner; `--note` records what you saw, and `--due` moves the due. Once the due has passed, not yet needs a new due.
+
+On a work step: the work turned out to need something outside Koll first. A wait step titled `--on` (name the event, such as "CI on #212 green") is added just before the step, owned by `--owner` or you, waiting at once until `--until` (required), its due at `--due` or `--until`. The work step comes after it, your claim is released, and it is ready again for its owner once the wait step is done. On a timer, move its due instead (`koll step edit --until`).
 
 | Flag | Description |
 | ---- | ----------- |
-| `--note string` | a note for whoever picks it up again |
-| `--on string` | what it waits on, such as "3 painters for quotes" |
-| `--until string` | when it opens again by itself, such as +1h, fri 09:00 or 2027-03-01 |
+| `--due string` | a wait step: its new due; a work step: the added wait step's due (`--until` when left out) |
+| `--note string` | what you saw, such as "2 of 3 quotes in" |
+| `--on string` | a work step: what it waits for, the added wait step's title, such as "CI on #212 green" |
+| `--owner string` | a work step: who will say it happened, a handle, human or agent; you when left out |
+| `--until string` | the next look, such as +1h, fri 09:00 or 2027-03-01; required on a work step |
 
 ### koll waiting
 
@@ -223,7 +227,11 @@ Pause a step on an outside party or condition (`--on`), until a time (`--until`)
 koll waiting
 ```
 
-List what is in flight across your boards that is not your turn: steps waiting on something outside Koll or on the clock (by until, undated ones last), asks for other members, and steps other members hold. Only active tasks count.
+List what is in flight across your boards that is not your turn: wait steps and timers waiting (by next look, with owner and due), asks for other members, and steps other members hold. Only active tasks count. `--mine` lists only the waiting wait steps you own: what a watcher reads when it starts. A wait step whose look has come is in `koll next` instead.
+
+| Flag | Description |
+| ---- | ----------- |
+| `--mine` | only the waiting wait steps you own |
 
 ### koll whoami
 

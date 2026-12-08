@@ -68,10 +68,13 @@ type Step struct {
 	Within        string     // a wait step's due, or a timer's for, counted from its turn: 3d
 	Every         string     // how often a wait step's owner looks: 2d
 	TimeZone      string     // the zone Within and Every are read in
-	Version       int
-	CreatedBy     int64
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	// OverdueAt is when a wait step was reported past its current due. It
+	// is written only by SetStepOverdue, never by UpdateStep.
+	OverdueAt *time.Time
+	Version   int
+	CreatedBy int64
+	CreatedAt time.Time
+	UpdatedAt time.Time
 }
 
 // After is one row of step_after: Step comes after After.
@@ -263,16 +266,16 @@ func (r Reader) NameTaken(ctx context.Context, taskID int64, slug string) (bool,
 const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.description, s.state,
 	COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.due, COALESCE(s.claimed_by, 0), s.claimed_at,
 	COALESCE(s.finished_by, 0), s.finished_at, s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at,
-	s.kind, s.started_at, COALESCE(s.within, ''), COALESCE(s.every, ''), COALESCE(s.time_zone, '')`
+	s.kind, s.started_at, COALESCE(s.within, ''), COALESCE(s.every, ''), COALESCE(s.time_zone, ''), s.overdue_at`
 
 func scanStep(sc scanner) (Step, error) {
 	var s Step
-	var due, claimed, finished, started NullTime
+	var due, claimed, finished, started, overdue NullTime
 	var created, updated Time
 	err := sc.Scan(&s.ID, &s.TaskID, &s.Slug, &s.SectionID, &s.Position, &s.Title, &s.Description, &s.State,
 		&s.OwnerKind, &s.OwnerMemberID, &due, &s.ClaimedBy, &claimed, &s.FinishedBy, &finished, &s.DropReason, &s.Ready, &s.Version,
-		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone)
-	s.Due, s.ClaimedAt, s.FinishedAt, s.StartedAt = ptr(due), ptr(claimed), ptr(finished), ptr(started)
+		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone, &overdue)
+	s.Due, s.ClaimedAt, s.FinishedAt, s.StartedAt, s.OverdueAt = ptr(due), ptr(claimed), ptr(finished), ptr(started), ptr(overdue)
 	s.CreatedAt, s.UpdatedAt = created.Time, updated.Time
 	return s, err
 }
@@ -330,6 +333,37 @@ func kindOrWork(k string) string {
 		return "work"
 	}
 	return k
+}
+
+// SetStepOverdue records when a wait step was reported past its due, or
+// clears it (nil) so its next due is reported.
+func (tx *Tx) SetStepOverdue(ctx context.Context, id int64, at *time.Time) error {
+	return tx.exec(ctx, "set step overdue", `UPDATE steps SET overdue_at = ? WHERE id = ?`, null(at), id)
+}
+
+// waitDueFrom is the started, unfinished wait steps of active tasks not yet
+// reported past their due (the steps_wait_due index).
+const waitDueFrom = `FROM steps s JOIN tasks t ON t.id = s.task_id
+	WHERE s.kind = 'wait' AND s.overdue_at IS NULL AND s.started_at IS NOT NULL AND s.state IN ('open', 'waiting')
+	  AND s.due IS NOT NULL AND t.state = 'active'`
+
+// NextWaitDue is the earliest due of a wait step not yet reported past it,
+// on an active task, or nil when there is none.
+func (r Reader) NextWaitDue(ctx context.Context) (*time.Time, error) {
+	var t NullTime
+	if err := r.q.QueryRowContext(ctx, `SELECT MIN(s.due) `+waitDueFrom).Scan(&t); err != nil {
+		return nil, fmt.Errorf("read next wait due: %w", err)
+	}
+	return ptr(t), nil
+}
+
+// OverdueWaitTasks lists the tasks with a wait step whose due is at or
+// before now and has not been reported.
+func (r Reader) OverdueWaitTasks(ctx context.Context, now time.Time) ([]int64, error) {
+	return list(ctx, r.q, "tasks", func(sc scanner) (int64, error) {
+		var id int64
+		return id, sc.Scan(&id)
+	}, `SELECT DISTINCT s.task_id `+waitDueFrom+` AND s.due <= ? ORDER BY s.task_id`, T(now))
 }
 
 // SetStepReady records a step's readiness.

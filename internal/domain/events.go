@@ -14,12 +14,14 @@ const (
 	EventAttentionAdded        = "attention.added"
 	EventTaskStateChanged      = "task.state_changed"
 	EventStepHumanOwnedChanged = "step.human_owned_changed"
+	EventStepWaiting           = "step.waiting"
+	EventStepOverdue           = "step.overdue"
 )
 
 // EventTypes lists every event type, in the order the docs give them.
 var EventTypes = []string{
 	EventStepReady, EventStepAsked, EventStepAnswered, EventAttentionAdded,
-	EventTaskStateChanged, EventStepHumanOwnedChanged,
+	EventTaskStateChanged, EventStepHumanOwnedChanged, EventStepWaiting, EventStepOverdue,
 }
 
 // Event is one thing a receiver hears about. It names who and what is
@@ -125,6 +127,22 @@ func eventOf(e Entry) (Event, bool) {
 		// A moved item reaches its new member as an added one would.
 		return Event{Type: EventAttentionAdded, Members: nonEmpty(dataStr(d, "member")),
 			Reason: fmt.Sprintf("attention (%s): %s", dataStr(d, "reason_kind"), dataStr(d, "reason_text"))}, true
+	case "step.wait_started":
+		// A wait step or timer starting on its turn, so a watcher learns to
+		// watch without asking Koll.
+		kind := dataStr(d, "kind")
+		if on, _ := d["on_turn"].(bool); !on || (kind != StepKindWait && kind != StepKindTimer) {
+			break
+		}
+		owner := dataStr(d, "owner")
+		reason := "waiting until " + shortTime(dataStr(d, "until"))
+		if kind == StepKindWait {
+			reason = fmt.Sprintf("waiting, next look %s, due %s", shortTime(dataStr(d, "until")), shortTime(dataStr(d, "due")))
+		}
+		return Event{Type: EventStepWaiting, Members: nonEmpty(owner), Reason: reason}, true
+	case "step.overdue":
+		return Event{Type: EventStepOverdue, Members: dataStrs(d, "told"),
+			Reason: "past its due, " + shortTime(dataStr(d, "due"))}, true
 	case "task.state_changed":
 		return Event{Type: EventTaskStateChanged, Members: nonEmpty(dataStr(d, "driver")),
 			Reason: fmt.Sprintf("changed from %s to %s", stateWord(dataStr(d, "from")), stateWord(dataStr(d, "to")))}, true

@@ -144,7 +144,9 @@ CREATE TABLE sections (
 -- clears it. A wait step or timer has a due, or within (a wait step's due, a
 -- timer's for) to fix it from at its turn; every is how often a wait step's
 -- owner looks. within and every are durations as written (3d), read in
--- time_zone, the zone of whoever set them.
+-- time_zone, the zone of whoever set them. overdue_at is when a wait step
+-- was reported past its current due, so it is reported once per due; moving
+-- the due or reopening the step clears it.
 CREATE TABLE steps (
     id              INTEGER PRIMARY KEY,
     task_id         INTEGER NOT NULL REFERENCES tasks(id),
@@ -175,11 +177,16 @@ CREATE TABLE steps (
                     CHECK (kind = 'work' OR due IS NOT NULL OR within IS NOT NULL),
     every           TEXT    CHECK (kind = 'wait' OR every IS NULL),
     time_zone       TEXT,
+    overdue_at      TEXT,
     UNIQUE (task_id, slug),
     CHECK ((owner_kind = 'member') = (owner_member_id IS NOT NULL))
 ) STRICT;
 CREATE INDEX steps_section ON steps(section_id, position);
 CREATE INDEX steps_ready ON steps(ready, task_id) WHERE ready = 1;
+-- The scheduler also sleeps until the earliest due of a started wait step
+-- not yet reported past it.
+CREATE INDEX steps_wait_due ON steps(due)
+    WHERE kind = 'wait' AND overdue_at IS NULL AND started_at IS NOT NULL AND state IN ('open', 'waiting');
 
 -- after links are within one task; cycles are refused when they are written.
 CREATE TABLE step_after (
@@ -225,14 +232,16 @@ CREATE INDEX history_board ON history(board_id, id);
 -- Attention: who is asked to look at a task, and why. An item is open until
 -- cleared_at is set; cleared items stay as the record of what was asked.
 -- source_history_id is the attention.added entry that opened it. Items with
--- the reason 'unattended' are written by reconcile alone.
+-- the reason 'unattended' are written by reconcile alone; 'overdue' ones are
+-- added when a wait passes its due and cleared by reconcile once it is
+-- finished or its due moves later.
 CREATE TABLE attention (
     id                INTEGER PRIMARY KEY,
     task_id           INTEGER NOT NULL REFERENCES tasks(id),
     member_id         INTEGER NOT NULL REFERENCES members(id),
     step_id           INTEGER REFERENCES steps(id),
     reason_kind       TEXT    NOT NULL
-                      CHECK (reason_kind IN ('mention', 'steering', 'unattended', 'driver', 'manual')),
+                      CHECK (reason_kind IN ('mention', 'steering', 'unattended', 'driver', 'manual', 'overdue')),
     reason_text       TEXT    NOT NULL DEFAULT '',
     source_history_id INTEGER NOT NULL REFERENCES history(id),
     created_at        TEXT    NOT NULL,

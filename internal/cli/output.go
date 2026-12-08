@@ -48,14 +48,18 @@ func stepState(state string, ready bool) string {
 	return state
 }
 
-// waitWords says what a step waits on, in one line: "waiting on painters
-// until …" or "asked victor, human".
-func waitWords(wt types.Wait) string {
-	if wt.Flavor == "ask" {
+// waitWords says what a step of a kind waits on, in one line: "waiting,
+// next look …" (a wait step), "waiting until …" (a timer), or "waiting for
+// an answer from victor, human" (an ask).
+func waitWords(kind string, wt types.Wait) string {
+	switch {
+	case wt.Flavor == "ask":
 		return "waiting for an answer from " + strings.Join(wt.To, ", ")
+	case kind == "wait" && wt.Until != nil:
+		return "waiting, next look " + fmtTime(*wt.Until)
 	}
 	out := "waiting"
-	if wt.WaitingOn != "" {
+	if wt.WaitingOn != "" && kind != "timer" {
 		out += " on " + wt.WaitingOn
 	}
 	if wt.Until != nil {
@@ -65,18 +69,22 @@ func waitWords(wt types.Wait) string {
 }
 
 // pastWaitWords says what a past wait was and how it ended.
-func pastWaitWords(wt types.Wait) string {
+func pastWaitWords(kind string, wt types.Wait) string {
 	var out string
-	if wt.Flavor == "ask" {
+	switch {
+	case wt.Flavor == "ask":
 		out = "asked " + strings.Join(wt.To, ", ")
-	} else {
-		out = strings.TrimPrefix(waitWords(wt), "waiting")
-		out = "waited" + out
+	case wt.Until != nil && kind != "work":
+		out = "waited until " + fmtTime(*wt.Until)
+	default:
+		out = "waited" + strings.TrimPrefix(waitWords(kind, wt), "waiting")
 	}
 	out += " by " + wt.CreatedBy + " at " + fmtTime(wt.CreatedAt)
 	switch {
 	case wt.Answer != nil:
 		out += "; answered by " + wt.ResolvedBy
+	case wt.ResolvedBy == "" && kind == "wait":
+		out += "; its look came"
 	case wt.ResolvedBy == "":
 		out += "; its time came"
 	default:
@@ -186,8 +194,12 @@ func printStepLine(w io.Writer, s types.StepSummary, prefix string) {
 	if s.Due != nil {
 		parts = append(parts, "due "+fmtTime(*s.Due))
 	}
-	if s.Wait != nil {
-		parts = append(parts, waitWords(*s.Wait))
+	switch {
+	case s.Wait != nil && s.Wait.Flavor != "ask" && s.Kind != "work":
+		// The state already says it waits.
+		parts = append(parts, strings.TrimPrefix(strings.TrimPrefix(waitWords(s.Kind, *s.Wait), "waiting, "), "waiting "))
+	case s.Wait != nil:
+		parts = append(parts, waitWords(s.Kind, *s.Wait))
 	}
 	fmt.Fprintf(w, "%s%s\n", prefix, strings.Join(parts, " · "))
 	var empty []string
@@ -250,7 +262,7 @@ func printStep(w io.Writer, s types.Step) {
 		fmt.Fprintf(w, "dropped: %s\n", s.DropReason)
 	}
 	if wt := s.Wait; wt != nil {
-		fmt.Fprintf(w, "%s (since %s, by %s)\n", waitWords(*wt), fmtTime(wt.CreatedAt), wt.CreatedBy)
+		fmt.Fprintf(w, "%s (since %s, by %s)\n", waitWords(s.Kind, *wt), fmtTime(wt.CreatedAt), wt.CreatedBy)
 		if wt.Prompt != "" {
 			fmt.Fprintln(w, "prompt:")
 			indent(w, wt.Prompt, "  ")
@@ -299,10 +311,14 @@ func printStep(w io.Writer, s types.Step) {
 	if len(s.PastWaits) > 0 {
 		fmt.Fprintln(w, "past waits:")
 		for _, wt := range s.PastWaits {
-			fmt.Fprintf(w, "  %s\n", pastWaitWords(wt))
+			fmt.Fprintf(w, "  %s\n", pastWaitWords(s.Kind, wt))
 			if wt.Prompt != "" {
 				fmt.Fprintln(w, "    prompt:")
 				indent(w, wt.Prompt, "      ")
+			}
+			if wt.Note != "" {
+				fmt.Fprintln(w, "    note:")
+				indent(w, wt.Note, "      ")
 			}
 			if wt.Answer != nil {
 				fmt.Fprintln(w, "    answer:")

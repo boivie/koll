@@ -61,7 +61,7 @@ func TestTimer_PutsAStepOffUntilADate(t *testing.T) {
 	wantCode(t, w.s.ClaimStep(w.ctx, w.victor, timer), CodeConflict)
 	wantCode(t, w.s.ResumeStep(w.ctx, w.victor, timer), CodeConflict)
 	wantCode(t, w.s.AskStep(w.ctx, w.victor, timer, Ask{To: []string{"pm"}, Prompt: "?"}), CodeConflict)
-	wantCode(t, w.s.WaitStep(w.ctx, w.victor, timer, WaitSpec{On: "x"}), CodeConflict)
+	wantCode(t, w.waitStep(w.victor, timer, WaitSpec{On: "x"}), CodeConflict)
 
 	w.clock.Advance(61 * 24 * time.Hour)
 	if n, err := w.s.ExpireDueWaits(w.ctx); err != nil || n != 1 {

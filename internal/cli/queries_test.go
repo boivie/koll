@@ -74,10 +74,10 @@ func queryWorld(t *testing.T) *harness {
 	budget := step(paint, domain.NewStep{Title: "Set a budget", Slug: "budget", Owner: "pm"})
 	permit := step(paint, domain.NewStep{Title: "Check the permit", Slug: "permit", Owner: "pm"})
 	ladder := step(paint, domain.NewStep{Title: "Borrow a ladder", Slug: "ladder", Owner: "dev"})
-	must(h.svc.WaitStep(ctx, victor, step(paint, domain.NewStep{Title: "Wait for spring", Slug: "spring"}),
-		domain.WaitSpec{On: "spring"}))
-	must(h.svc.WaitStep(ctx, victor, step(paint, domain.NewStep{Title: "Painters' availability", Slug: "availability", Owner: "pm"}),
-		domain.WaitSpec{On: "painters", Until: "2027-03-12 12:00", Note: "Call them Thursday."}))
+	step(paint, domain.NewStep{Title: "Not before spring", Slug: "spring", Kind: domain.StepKindTimer, Until: "2027-04-01"})
+	_, err = h.svc.WaitStep(ctx, victor, step(paint, domain.NewStep{Title: "Book the painters", Slug: "book", Owner: "pm"}),
+		domain.WaitSpec{On: "Painters say when they can come", Owner: "pm", Until: "2027-03-12 12:00", Due: "2027-03-15", Note: "Call them Thursday."})
+	must(err)
 	old := step(paint, domain.NewStep{Title: "Measure the walls", Slug: "measure", Owner: "victor"})
 	skip := step(paint, domain.NewStep{Title: "Pressure wash", Slug: "wash"})
 	step(paint, domain.NewStep{Title: "Buy brushes", Slug: "brushes"})

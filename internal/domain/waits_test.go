@@ -39,7 +39,7 @@ func TestAskAndAnswer(t *testing.T) {
 	}
 	// A waiting step is not asked about again, waited on or claimed.
 	wantCode(t, w.s.AskStep(w.ctx, w.victor, step, Ask{To: []string{"pm"}, Prompt: "x"}), CodeConflict)
-	wantCode(t, w.s.WaitStep(w.ctx, w.victor, step, WaitSpec{On: "x"}), CodeConflict)
+	wantCode(t, w.waitStep(w.victor, step, WaitSpec{On: "x"}), CodeConflict)
 	if e := wantCode(t, w.s.ClaimStep(w.ctx, w.pm, step), CodeConflict); !strings.Contains(e.Message, "koll resume") {
 		t.Fatalf("claim message %q", e.Message)
 	}
@@ -78,37 +78,77 @@ func anyStrings(v any) []string {
 	return out
 }
 
-func TestWaitAndResume(t *testing.T) {
+// koll wait on a work step adds a wait step just before it, waiting at
+// once; the work step comes after it, is released, and is ready again once
+// the wait step is done. Resuming the wait step is "look now".
+func TestWait_OnAWorkStepAddsAWaitStepInFront(t *testing.T) {
 	w := newWorld(t)
 	ref := w.task("Paint")
+	scrape := w.step(ref, "Scrape")
 	step := w.step(ref, "Quotes")
-	wantCode(t, w.s.WaitStep(w.ctx, w.pm, step, WaitSpec{}), CodeInvalid)
-	wantCode(t, w.s.WaitStep(w.ctx, w.pm, step, WaitSpec{Until: "2027-02-01"}), CodeInvalid) // in the past
-	wantCode(t, w.s.WaitStep(w.ctx, w.pm, step, WaitSpec{Until: "soon"}), CodeInvalid)
+	wantCode(t, w.waitStep(w.pm, step, WaitSpec{On: "x"}), CodeInvalid)             // no until
+	wantCode(t, w.waitStep(w.pm, step, WaitSpec{Until: "2027-02-01"}), CodeInvalid) // in the past
+	wantCode(t, w.waitStep(w.pm, step, WaitSpec{Until: "soon"}), CodeInvalid)
+	wantCode(t, w.waitStep(w.pm, step, WaitSpec{Until: "+2d", Due: "+1d"}), CodeInvalid)   // due before the look
+	wantCode(t, w.waitStep(w.pm, step, WaitSpec{Until: "+2d", Owner: "eva"}), CodeInvalid) // not on the board
 	wantCode(t, w.s.ResumeStep(w.ctx, w.pm, step), CodeConflict)
 
 	w.must(w.s.ClaimStep(w.ctx, w.pm, step))
-	w.must(w.s.WaitStep(w.ctx, w.pm, step, WaitSpec{On: "3 painters", Until: "+2d", Note: "chase Friday"}))
-	sv := w.stepView(step)
-	until := w.clock.Now().Add(48 * time.Hour)
-	if sv.Step.State != StepWaiting || sv.ClaimedBy != "" || sv.Wait.WaitingOn != "3 painters" || !sv.Wait.Until.Equal(until) || sv.Wait.Prompt != "chase Friday" {
-		t.Fatalf("waiting %+v %+v", sv, sv.Wait)
+	n := len(w.history(ref))
+	sl, err := w.s.WaitStep(w.ctx, w.pm, step, WaitSpec{On: "3 painters reply", Until: "+2d", Due: "+5d", Note: "chase Friday"})
+	w.must(err)
+	wait := SectionRef{Board: ref.Board, Task: ref.Task, Name: sl}
+	now := w.clock.Now()
+	sv := w.stepView(wait)
+	if sl != "3-painters-reply" || sv.Step.Kind != StepKindWait || sv.Step.State != StepWaiting || sv.Owner != "pm" ||
+		!sv.Step.Due.Equal(now.AddDate(0, 0, 5)) || !sv.Wait.Until.Equal(now.AddDate(0, 0, 2)) ||
+		sv.Wait.Prompt != "chase Friday" || !sv.Step.StartedAt.Equal(now) {
+		t.Fatalf("wait step %+v %+v", sv.Step, sv.Wait)
 	}
-	h := lastOf(w.history(ref), "step.wait_started")
-	if h.data["waiting_on"] != "3 painters" || h.data["claimed_by"] != "pm" || h.data["note"] != "chase Friday" {
+	work := w.stepView(step)
+	if work.Step.State != StepOpen || work.Step.Ready || work.ClaimedBy != "" || !slices.Equal(work.After, []string{sl}) {
+		t.Fatalf("work step %+v", work)
+	}
+	var order []string
+	for _, st := range w.view(ref).Sections[0].Steps {
+		order = append(order, st.Step.Slug)
+	}
+	if !slices.Equal(order, []string{scrape.Name, sl, step.Name}) {
+		t.Fatalf("order %v", order)
+	}
+	if got := kinds(withoutAttention(w.history(ref)[n:])); !slices.Equal(got, []string{"step.added", "step.wait_started", "step.edited"}) {
+		t.Fatalf("history %v", got)
+	}
+	hs := w.history(ref)
+	if h := lastOf(hs, "step.edited"); h.data["claimed_by"] != "pm" || !slices.Equal(anyStrings(h.data["after"]), []string{"house/paint/" + sl}) {
 		t.Fatalf("history %+v", h.data)
 	}
-	wantCode(t, w.s.AnswerStep(w.ctx, w.victor, step, "x"), CodeConflict)
+	if h := lastOf(hs, "step.wait_started"); h.data["on_turn"] != true || h.data["kind"] != StepKindWait {
+		t.Fatalf("history %+v", h.data)
+	}
 	// A waiting step holds the task's turn.
 	if w.view(ref).Task.Unattended {
 		t.Fatal("unattended while a step waits")
 	}
-	w.must(w.s.ResumeStep(w.ctx, w.pm, step))
-	if sv := w.stepView(step); sv.Step.State != StepOpen || !sv.Step.Ready || sv.Wait != nil {
-		t.Fatalf("resumed %+v", sv)
+	// Without --on it is named for the step; --owner gives it away.
+	sl2, err := w.s.WaitStep(w.ctx, w.victor, scrape, WaitSpec{Until: "+1h", Owner: "pm"})
+	w.must(err)
+	if sv := w.stepView(SectionRef{Board: ref.Board, Task: ref.Task, Name: sl2}); sv.Step.Title != "Check back on Scrape" || sv.Owner != "pm" {
+		t.Fatalf("default wait step %+v", sv)
 	}
-	if h := lastOf(w.history(ref), "step.resumed"); h.data["wait_flavor"] != FlavorWait || h.data["waiting_on"] != "3 painters" {
+
+	// Resuming a waiting wait step is looking now.
+	w.must(w.s.ResumeStep(w.ctx, w.victor, wait))
+	if sv := w.stepView(wait); sv.Step.State != StepOpen || !sv.Step.Ready || sv.Wait != nil {
+		t.Fatalf("looked now %+v", sv)
+	}
+	if h := lastOf(w.history(ref), "step.resumed"); h.data["kind"] != StepKindWait {
 		t.Fatalf("history %+v", h.data)
+	}
+	// Once the wait step is done, the work step is ready again.
+	w.must(w.s.CompleteStep(w.ctx, w.pm, wait, nil))
+	if !w.stepView(step).Step.Ready {
+		t.Fatal("the work step is not ready after its wait")
 	}
 	// Resuming an unanswered ask withdraws it.
 	w.must(w.s.AskStep(w.ctx, w.pm, step, Ask{To: []string{"victor"}, Prompt: "?"}))
@@ -118,17 +158,84 @@ func TestWaitAndResume(t *testing.T) {
 	}
 }
 
+// Not yet: at a look, or while it waits, a wait step waits again until the
+// time given, the next every, or the due. Past its due it needs a new due.
+func TestWait_NotYetOnAWaitStep(t *testing.T) {
+	w := newWorld(t)
+	ref := w.task("Paint")
+	email := w.step(ref, "Email")
+	quotes := w.addStep(ref, NewStep{Title: "Painters send quotes", Kind: StepKindWait, Owner: "victor",
+		After: []string{email.Name}, Within: "5d", Every: "2d"})
+	wantCode(t, w.waitStep(w.victor, quotes, WaitSpec{Until: "+1d"}), CodeConflict) // before its turn
+	w.must(w.s.CompleteStep(w.ctx, w.victor, email, nil))
+	start := w.clock.Now()
+	wantCode(t, w.waitStep(w.victor, quotes, WaitSpec{On: "x", Until: "+1d"}), CodeInvalid)
+	wantCode(t, w.waitStep(w.victor, quotes, WaitSpec{Until: "+6d"}), CodeInvalid) // after the due
+
+	// At its first look it is ready; not yet without a time waits for the next every.
+	w.clock.Advance(48 * time.Hour)
+	if n, err := w.s.ExpireDueWaits(w.ctx); err != nil || n != 1 {
+		t.Fatalf("expired %d, %v", n, err)
+	}
+	if h := lastOf(w.history(ref), "step.wait_expired"); h.data["kind"] != StepKindWait {
+		t.Fatalf("history %+v", h.data)
+	}
+	q, err := w.s.Queue(w.ctx, w.victor)
+	w.must(err)
+	if len(q) != 1 || q[0].StepKind != StepKindWait || q[0].Reason != "look, yours: did it happen?" {
+		t.Fatalf("queue %+v", q)
+	}
+	w.must(w.waitStep(w.pm, quotes, WaitSpec{Note: "2 of 3 in"}))
+	sv := w.stepView(quotes)
+	if sv.Step.State != StepWaiting || !sv.Wait.Until.Equal(start.AddDate(0, 0, 4)) || sv.Wait.Prompt != "2 of 3 in" {
+		t.Fatalf("not yet %+v %+v", sv.Step, sv.Wait)
+	}
+	h := lastOf(w.history(ref), "step.looked")
+	if h.data["note"] != "2 of 3 in" || h.data["due_before"] != nil || h.data["actor"] != "pm" {
+		t.Fatalf("history %+v", h.data)
+	}
+	// While it waits: a time of its own, and a due moved later.
+	w.must(w.waitStep(w.victor, quotes, WaitSpec{Until: "+1d", Due: "+10d"}))
+	sv = w.stepView(quotes)
+	if !sv.Wait.Until.Equal(w.clock.Now().AddDate(0, 0, 1)) || !sv.Step.Due.Equal(w.clock.Now().AddDate(0, 0, 10)) {
+		t.Fatalf("not yet with times %+v %+v", sv.Step, sv.Wait)
+	}
+	if h := lastOf(w.history(ref), "step.looked"); h.data["due_before"] == nil {
+		t.Fatalf("history %+v", h.data)
+	}
+	d, err := w.s.StepDetail(w.ctx, w.victor, quotes)
+	w.must(err)
+	if len(d.Waits) != 3 || d.Waits[1].Prompt != "2 of 3 in" {
+		t.Fatalf("waits %+v", d.Waits)
+	}
+
+	// Past the due, not yet needs a new due.
+	w.clock.Advance(11 * 24 * time.Hour)
+	_, err = w.s.ExpireDueWaits(w.ctx)
+	w.must(err)
+	wantCode(t, w.waitStep(w.victor, quotes, WaitSpec{}), CodeConflict)
+	w.must(w.waitStep(w.victor, quotes, WaitSpec{Due: "+2d"}))
+	if sv := w.stepView(quotes); sv.Step.State != StepWaiting || !sv.Wait.Until.Equal(*sv.Step.Due) {
+		t.Fatalf("after a new due %+v %+v", sv.Step, sv.Wait)
+	}
+	// An ask on it is not said not yet to.
+	w.must(w.s.ResumeStep(w.ctx, w.victor, quotes))
+	w.must(w.s.AskStep(w.ctx, w.victor, quotes, Ask{To: []string{"pm"}, Prompt: "Any word?"}))
+	wantCode(t, w.waitStep(w.victor, quotes, WaitSpec{}), CodeConflict)
+}
+
 // TestWaitExpiresOnce: when until passes the clock opens the step, once,
 // however often expiry runs, including when it runs long after the time
 // (a server that was stopped).
 func TestWaitExpiresOnce(t *testing.T) {
 	w := newWorld(t)
 	ref := w.task("Paint")
-	step := w.step(ref, "Check deploy")
-	later := w.step(ref, "Announce", "check-deploy")
-	w.must(w.s.WaitStep(w.ctx, w.pm, step, WaitSpec{On: "deploy", Until: "+1h"}))
+	work := w.step(ref, "Announce")
 	other := w.step(ref, "Other")
-	w.must(w.s.WaitStep(w.ctx, w.pm, other, WaitSpec{Until: "+3h"}))
+	sl, err := w.s.WaitStep(w.ctx, w.pm, work, WaitSpec{On: "deploy", Until: "+1h", Due: "+5h"})
+	w.must(err)
+	step := SectionRef{Board: ref.Board, Task: ref.Task, Name: sl}
+	w.must(w.waitStep(w.pm, other, WaitSpec{Until: "+3h"}))
 
 	next, ok, err := w.s.NextWaitUntil(w.ctx)
 	w.must(err)
@@ -150,7 +257,7 @@ func TestWaitExpiresOnce(t *testing.T) {
 	if sv := w.stepView(step); sv.Step.State != StepOpen || !sv.Step.Ready || sv.Wait != nil {
 		t.Fatalf("expired %+v", sv)
 	}
-	if sv := w.stepView(later); sv.Step.Ready {
+	if sv := w.stepView(work); sv.Step.Ready {
 		t.Fatal("a step after an open one is ready")
 	}
 	hs := w.history(ref)
@@ -163,21 +270,32 @@ func TestWaitExpiresOnce(t *testing.T) {
 	if len(expired) != 1 || expired[0].data["actor"] != nil || expired[0].data["waiting_on"] != "deploy" {
 		t.Fatalf("expired entries %+v", expired)
 	}
-	if h := lastOf(hs, "step.ready"); h.data["step"] != "house/paint/check-deploy" {
+	if h := lastOf(hs, "step.ready"); h.data["step"] != "house/paint/deploy" {
 		t.Fatalf("ready %+v", h.data)
+	}
+	// The other wait comes before the open wait step's due.
+	if next, ok, _ := w.s.NextWaitUntil(w.ctx); !ok || !next.Equal(w.clock.Now().Add(2*time.Hour-time.Minute)) {
+		t.Fatalf("next %v %v", next, ok)
 	}
 	// Long after, both are past; only the one still waiting expires.
 	w.clock.Advance(24 * time.Hour)
 	if n, err := w.s.ExpireDueWaits(w.ctx); err != nil || n != 1 {
 		t.Fatalf("expired %d, %v", n, err)
 	}
+	// The expiry's reconcile reported both past their due.
+	if n, err := w.s.ReportOverdue(w.ctx); err != nil || n != 0 {
+		t.Fatalf("reported %d, %v", n, err)
+	}
+	if n := len(filterKind(w.history(ref), "step.overdue")); n != 2 {
+		t.Fatalf("%d step.overdue", n)
+	}
 	if _, ok, _ := w.s.NextWaitUntil(w.ctx); ok {
 		t.Fatal("a wait is still due")
 	}
 	// A wait ended by hand does not expire later.
-	w.must(w.s.WaitStep(w.ctx, w.pm, step, WaitSpec{Until: "+1h"}))
+	w.must(w.waitStep(w.pm, step, WaitSpec{Until: "+1h", Due: "+2h"}))
 	w.must(w.s.ResumeStep(w.ctx, w.victor, step))
-	w.clock.Advance(2 * time.Hour)
+	w.clock.Advance(time.Hour + time.Minute)
 	if n, err := w.s.ExpireDueWaits(w.ctx); err != nil || n != 0 {
 		t.Fatalf("expired %d after a resume, %v", n, err)
 	}
@@ -186,8 +304,7 @@ func TestWaitExpiresOnce(t *testing.T) {
 func TestCompleteAndDropWaiting(t *testing.T) {
 	w := newWorld(t)
 	ref := w.task("Paint")
-	step := w.stepWithFields(ref, "Quotes", "", FieldDef{Key: "quotes"})
-	w.must(w.s.WaitStep(w.ctx, w.pm, step, WaitSpec{On: "painters", Until: "+1h"}))
+	step := w.addStep(ref, NewStep{Title: "Quotes", Kind: StepKindWait, Owner: "pm", Within: "1h", Fields: []FieldDef{{Key: "quotes"}}})
 	// A failed completion leaves it waiting.
 	wantCode(t, w.s.CompleteStep(w.ctx, w.pm, step, nil), CodeMissingFields)
 	if w.waitOf(step) == nil {
@@ -203,6 +320,9 @@ func TestCompleteAndDropWaiting(t *testing.T) {
 	w.clock.Advance(2 * time.Hour)
 	if n, _ := w.s.ExpireDueWaits(w.ctx); n != 0 {
 		t.Fatal("a completed step's wait expired")
+	}
+	if n, _ := w.s.ReportOverdue(w.ctx); n != 0 {
+		t.Fatal("a completed wait step was reported past its due")
 	}
 	if sv := w.stepView(step); sv.Step.State != StepDone {
 		t.Fatalf("state %s", sv.Step.State)
@@ -442,4 +562,21 @@ func TestAddAttention(t *testing.T) {
 	if h := lastOf(w.history(ref), "attention.added"); h.data["step"] != "house/paint/call" || h.data["reason_kind"] != AttentionManual {
 		t.Fatalf("history %+v", h.data)
 	}
+}
+
+// waitStep is koll wait, answering only whether it went through.
+func (w *world) waitStep(as Actor, ref SectionRef, spec WaitSpec) error {
+	w.t.Helper()
+	_, err := w.s.WaitStep(w.ctx, as, ref, spec)
+	return err
+}
+
+func filterKind(hs []historyEntry, kind string) []historyEntry {
+	var out []historyEntry
+	for _, h := range hs {
+		if h.kind == kind {
+			out = append(out, h)
+		}
+	}
+	return out
 }
