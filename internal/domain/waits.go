@@ -121,6 +121,9 @@ func (c *cmd) askTargets(tc *taskCtx, to []string) ([]store.WaitTarget, []string
 
 // startAsk pauses a step as an ask to targets and records step.asked.
 func (c *cmd) startAsk(pc *planCtx, st store.Step, to []string, prompt string, extra map[string]any) error {
+	if kindOf(st) == StepKindTimer {
+		return Errorf(CodeConflict, "step %s is a timer: nobody works it, so there is nothing to ask about; ask on the step after it", pc.itemPath(st.Slug))
+	}
 	if err := c.pauseable(pc, st, "ask about"); err != nil {
 		return err
 	}
@@ -307,6 +310,9 @@ func (s *Service) WaitStep(ctx context.Context, actor Actor, ref SectionRef, spe
 		if err != nil {
 			return err
 		}
+		if kindOf(st) == StepKindTimer {
+			return Errorf(CodeConflict, "step %s is a timer: move its due instead (koll step edit --until)", pc.itemPath(st.Slug))
+		}
 		if err := c.pauseable(pc, st, "pause"); err != nil {
 			return err
 		}
@@ -332,6 +338,9 @@ func (s *Service) ResumeStep(ctx context.Context, actor Actor, ref SectionRef) e
 		}
 		if st.State != StepWaiting {
 			return Errorf(CodeConflict, "step %s is %s, not waiting: there is no wait to end", pc.itemPath(st.Slug), st.State)
+		}
+		if kindOf(st) == StepKindTimer {
+			return Errorf(CodeConflict, "step %s is a timer: complete it to end it now, or move its due (koll step edit --until)", pc.itemPath(st.Slug))
 		}
 		w, err := c.tx.CurrentWait(c.ctx, st.ID)
 		if err != nil {
@@ -439,6 +448,20 @@ func (s *Service) expireWait(ctx context.Context, waitID int64) (time.Duration, 
 			return err
 		}
 		late = c.now.Sub(*w.Until)
+		if kindOf(st) == StepKindTimer {
+			// A timer's wait is its due: the clock completes it.
+			st.State, st.UpdatedAt, st.FinishedAt, st.FinishedBy = StepDone, c.now, &c.now, 0
+			if err := c.tx.UpdateStep(c.ctx, st); err != nil {
+				return err
+			}
+			data, err := c.waitData(tc, st, w)
+			if err != nil {
+				return err
+			}
+			data["fields"], data["state_before"], data["human_owned_by_agent"] = map[string]any{}, StepWaiting, false
+			c.recordClock(tc, st.ID, "step.completed", data)
+			return c.reconcile(tc)
+		}
 		st.State, st.UpdatedAt = StepOpen, c.now
 		if err := c.tx.UpdateStep(c.ctx, st); err != nil {
 			return err

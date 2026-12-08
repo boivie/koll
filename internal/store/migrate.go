@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"time"
 
 	"go.uber.org/zap"
 )
@@ -41,7 +42,9 @@ type Migration struct {
 	// migration's transaction.
 	SQL string
 	// Go runs inside the migration's transaction, for what SQL cannot express.
-	Go func(ctx context.Context, tx *sql.Tx) error
+	// now is the time the migration runs at, from the store's clock, for rows
+	// it writes.
+	Go func(ctx context.Context, tx *sql.Tx, now time.Time) error
 
 	// DisableForeignKeys turns foreign-key enforcement off on the migration's
 	// connection before its transaction begins and back on after it ends:
@@ -71,6 +74,16 @@ var migrations = []Migration{
 ALTER TABLE steps ADD COLUMN finished_by INTEGER REFERENCES members(id);
 ALTER TABLE steps ADD COLUMN finished_at TEXT;
 `},
+	{Version: 3, Name: "steps have kinds", SQL: `
+ALTER TABLE steps ADD COLUMN kind TEXT NOT NULL DEFAULT 'work' CHECK (kind IN ('work', 'wait', 'timer'))
+                    CHECK (kind <> 'timer' OR owner_kind IS NULL);
+ALTER TABLE steps ADD COLUMN started_at TEXT;
+ALTER TABLE steps ADD COLUMN within TEXT CHECK (kind <> 'work' OR within IS NULL)
+                    CHECK (kind = 'work' OR due IS NOT NULL OR within IS NOT NULL);
+ALTER TABLE steps ADD COLUMN every TEXT CHECK (kind = 'wait' OR every IS NULL);
+ALTER TABLE steps ADD COLUMN time_zone TEXT;
+`},
+	{Version: 4, Name: "pauses become wait steps and timers", Go: pausesBecomeSteps},
 }
 
 // SchemaVersion is the version a database is at once every migration has run,
@@ -174,7 +187,7 @@ func migrate(ctx context.Context, conn *sql.Conn, path string, opts Options, lis
 		zap.String("copy", copyPath), zap.Int("from", current), zap.Int("to", latest))
 
 	for _, m := range list[current-BaselineVersion:] {
-		if err := runMigration(ctx, conn, m); err != nil {
+		if err := runMigration(ctx, conn, m, opts.Clock.Now()); err != nil {
 			return fmt.Errorf("migration %d (%s): %w; the database is still at schema version %d, "+
 				"and the copy taken before migrating is %s", m.Version, m.Name, err, m.Version-1, copyPath)
 		}
@@ -205,7 +218,7 @@ func createFresh(ctx context.Context, conn *sql.Conn, version int) error {
 
 // runMigration runs m and stamps its version in one transaction, so the
 // database is at m.Version-1 or m.Version and never in between.
-func runMigration(ctx context.Context, conn *sql.Conn, m Migration) (err error) {
+func runMigration(ctx context.Context, conn *sql.Conn, m Migration, now time.Time) (err error) {
 	if m.DisableForeignKeys {
 		if _, err := conn.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
 			return fmt.Errorf("turn foreign keys off: %w", err)
@@ -226,7 +239,7 @@ func runMigration(ctx context.Context, conn *sql.Conn, m Migration) (err error) 
 		if _, err := tx.ExecContext(ctx, m.SQL); err != nil {
 			return err
 		}
-	} else if err := m.Go(ctx, tx); err != nil {
+	} else if err := m.Go(ctx, tx, now.UTC()); err != nil {
 		return err
 	}
 

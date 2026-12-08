@@ -10,6 +10,31 @@ into `backups/` in the data directory.
 
 ## [Unreleased]
 
+### Added
+
+- Step kinds. A step is `work` (as every step was), a `wait` (something
+  outside Koll happens; its owner, whoever will say it happened, completes
+  it) or a `timer` (time passes; the clock completes it). A wait step or
+  timer starts waiting on its turn, when the steps it comes after are
+  finished, so a plan can say "five days after the email". Every wait step
+  has a due (`due`, or `within` counted from its turn) and may look more
+  often (`every`); a timer waits `for` a while from its turn or `until` a
+  time. `koll step add|edit` take `--kind`, `--within`, `--every`, `--for`
+  and `--until`, plan documents take the same keys, and steps carry `kind`,
+  `started_at`, `within`, `every` and `for` in the API.
+
+### Changed
+
+- Waits on the outside world and on the clock are planned as steps rather
+  than set on a step as it is made: `koll step add|edit` lose `--wait-on`
+  and `--wait-until`, and plan documents lose `wait:`. Put a step off until
+  a date with a timer in front of it. The CLI must be 0.3.0 or newer.
+- Upgrading turns each step paused on the outside world or the clock into
+  a step of its own in front of it: a pause with only a time becomes a
+  timer due then, any other a wait step titled with what it waited on, due
+  at its time or a week after the upgrade. The step comes after the new one
+  and is open. Asks are unchanged.
+
 ## [0.2.0] - 2026-12-08
 
 ### Added

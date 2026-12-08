@@ -5,7 +5,7 @@ section house/paint-the-house/quotes · Get quotes
     to fill: painters
   house/paint-the-house/call-painters · Phone the painters · open · owner human · after house/paint-the-house/list-painters
     to fill: call_notes
-  house/paint-the-house/quotes-in · Collect written quotes · waiting · after house/paint-the-house/call-painters · waiting on 3 painters for quotes until 2027-04-12T09:00:00Z
+  house/paint-the-house/quotes-in · Painters send their quotes · wait step · open · owner human · after house/paint-the-house/call-painters · due 2027-04-12T09:00:00Z
 
 pm$ koll show house/paint-the-house
 house/paint-the-house · Paint the house
@@ -21,13 +21,12 @@ section house/paint-the-house/quotes · Get quotes
     to fill: painters
   house/paint-the-house/call-painters · Phone the painters · open · owner human · after house/paint-the-house/list-painters
     to fill: call_notes
-  house/paint-the-house/quotes-in · Collect written quotes · waiting · after house/paint-the-house/call-painters · waiting on 3 painters for quotes until 2027-04-12T09:00:00Z
+  house/paint-the-house/quotes-in · Painters send their quotes · wait step · open · owner human · after house/paint-the-house/call-painters · due 2027-04-12T09:00:00Z
 
 pm$ koll show house/paint-the-house/quotes-in
-house/paint-the-house/quotes-in · Collect written quotes
+house/paint-the-house/quotes-in · Painters send their quotes · wait step
 task house/paint-the-house · Paint the house (active)
-state waiting · section quotes · owner none · version 1
-waiting on 3 painters for quotes until 2027-04-12T09:00:00Z (since 2027-03-01T09:00:00Z, by pm)
+state open · section quotes · owner human · due 2027-04-12T09:00:00Z · version 1
 after:
   house/paint-the-house/call-painters · Phone the painters · open · owner human · after house/paint-the-house/list-painters
     to fill: call_notes
@@ -88,7 +87,7 @@ stderr|   sections[0].steps[0].slug: slug "Bad Slug": use lowercase letters, dig
 stderr|   sections[0].steps[3].slug: slug "two" is already used by sections[0].steps[1]
 stderr|   sections[0].steps[1].owner: owner "bob": no such member
 stderr|   sections[0].steps[1].after[1]: no step "nowhere" in the document
-stderr|   sections[0].steps[3].wait: say what the step waits on (waiting_on), until when (until), or both
+stderr|   sections[0].steps[3].kind: a wait step needs a due, so it never waits forever: due (a time, such as fri 09:00) or within (counted from its turn, such as 5d)
 stderr|   sections[0].steps[1].after: after makes a cycle: two after three after two
 [exit 2]
 
@@ -124,7 +123,7 @@ section house/paint-the-house/quotes · Get quotes
     to fill: painters
   house/paint-the-house/call-painters · Phone the painters · open · owner human · after house/paint-the-house/list-painters
     to fill: call_notes
-  house/paint-the-house/quotes-in · Collect written quotes · waiting · after house/paint-the-house/call-painters · waiting on 3 painters for quotes until 2027-04-12T09:00:00Z
+  house/paint-the-house/quotes-in · Painters send their quotes · wait step · open · owner human · after house/paint-the-house/call-painters · due 2027-04-12T09:00:00Z
   house/paint-the-house/sign · Sign the contract · open · owner victor · after house/paint-the-house/pick
   house/paint-the-house/pick · Pick a painter · open · owner human · after house/paint-the-house/quotes-in
 section house/paint-the-house/painting · Painting

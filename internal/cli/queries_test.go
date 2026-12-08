@@ -74,9 +74,10 @@ func queryWorld(t *testing.T) *harness {
 	budget := step(paint, domain.NewStep{Title: "Set a budget", Slug: "budget", Owner: "pm"})
 	permit := step(paint, domain.NewStep{Title: "Check the permit", Slug: "permit", Owner: "pm"})
 	ladder := step(paint, domain.NewStep{Title: "Borrow a ladder", Slug: "ladder", Owner: "dev"})
-	step(paint, domain.NewStep{Title: "Wait for spring", Slug: "spring", Wait: &domain.WaitSpec{On: "spring"}})
-	step(paint, domain.NewStep{Title: "Painters' availability", Slug: "availability", Owner: "pm",
-		Wait: &domain.WaitSpec{On: "painters", Until: "2027-03-12 12:00", Note: "Call them Thursday."}})
+	must(h.svc.WaitStep(ctx, victor, step(paint, domain.NewStep{Title: "Wait for spring", Slug: "spring"}),
+		domain.WaitSpec{On: "spring"}))
+	must(h.svc.WaitStep(ctx, victor, step(paint, domain.NewStep{Title: "Painters' availability", Slug: "availability", Owner: "pm"}),
+		domain.WaitSpec{On: "painters", Until: "2027-03-12 12:00", Note: "Call them Thursday."}))
 	old := step(paint, domain.NewStep{Title: "Measure the walls", Slug: "measure", Owner: "victor"})
 	skip := step(paint, domain.NewStep{Title: "Pressure wash", Slug: "wash"})
 	step(paint, domain.NewStep{Title: "Buy brushes", Slug: "brushes"})

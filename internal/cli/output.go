@@ -169,7 +169,11 @@ func printPlan(w io.Writer, t types.Task) {
 // printStepLine is a step in a task's compact plan: one line, then its
 // filled fields and the required ones still empty.
 func printStepLine(w io.Writer, s types.StepSummary, prefix string) {
-	parts := []string{s.Path, s.Title, stepState(s.State, s.Ready)}
+	parts := []string{s.Path, s.Title}
+	if k := kindWords(s.Kind); k != "" {
+		parts = append(parts, k)
+	}
+	parts = append(parts, stepState(s.State, s.Ready))
 	if s.Owner != "" {
 		parts = append(parts, "owner "+s.Owner)
 	}
@@ -200,8 +204,37 @@ func printStepLine(w io.Writer, s types.StepSummary, prefix string) {
 	}
 }
 
+// kindWords names a step's kind where it is not work, the usual one.
+func kindWords(kind string) string {
+	switch kind {
+	case "wait":
+		return "wait step"
+	case "timer":
+		return "timer"
+	}
+	return ""
+}
+
+// timingWords are a wait step's or timer's times besides its due.
+func timingWords(t types.Timing) []string {
+	var out []string
+	for _, p := range [][2]string{{"within", t.Within}, {"for", t.For}, {"every", t.Every}} {
+		if p[1] != "" {
+			out = append(out, p[0]+" "+p[1])
+		}
+	}
+	if t.StartedAt != nil {
+		out = append(out, "started "+fmtTime(*t.StartedAt))
+	}
+	return out
+}
+
 func printStep(w io.Writer, s types.Step) {
-	fmt.Fprintf(w, "%s · %s\n", s.Path, s.Title)
+	title := s.Path + " · " + s.Title
+	if k := kindWords(s.Kind); k != "" {
+		title += " · " + k
+	}
+	fmt.Fprintln(w, title)
 	fmt.Fprintf(w, "task %s · %s (%s)\n", s.Task, s.TaskTitle, stateWords(s.TaskState))
 	parts := []string{"state " + stepState(s.State, s.Ready), "section " + s.Section, "owner " + orNone(s.Owner)}
 	if s.ClaimedBy != "" {
@@ -210,6 +243,7 @@ func printStep(w io.Writer, s types.Step) {
 	if s.Due != nil {
 		parts = append(parts, "due "+fmtTime(*s.Due))
 	}
+	parts = append(parts, timingWords(s.Timing)...)
 	parts = append(parts, fmt.Sprintf("version %d", s.Version))
 	fmt.Fprintln(w, strings.Join(parts, " · "))
 	if s.DropReason != "" {

@@ -115,8 +115,9 @@ steps. Pausing releases any claim.
   someone ends it.
 
 Anyone may end a wait early with `koll resume <step>`, or complete or drop a
-waiting step directly. A step can be created or edited straight into a
-wait: `koll step add … --wait-until 2027-03-01`.
+waiting step directly. To put a step off until a date, plan a timer in
+front of it, which the clock completes: `koll step add … --kind timer --until 2027-03-01`,
+and give the step `--after` it.
 
 ## Fields and Decisions
 

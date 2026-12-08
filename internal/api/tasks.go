@@ -102,8 +102,8 @@ func toTask(v domain.TaskView) types.Task {
 func toStepSummary(taskPath string, v domain.StepView) types.StepSummary {
 	st := v.Step
 	out := types.StepSummary{
-		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Section: v.Section, State: st.State,
-		Ready: st.Ready, Owner: v.Owner, Due: st.Due, ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt,
+		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Section: v.Section, Kind: st.Kind, State: st.State,
+		Ready: st.Ready, Owner: v.Owner, Due: st.Due, Timing: toTiming(v), ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt,
 		FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt, After: []string{}, Fields: toFields(v.Fields), Version: st.Version,
 	}
 	if v.Wait != nil {
@@ -131,7 +131,8 @@ func toStep(d domain.StepDetail) types.Step {
 	v, st := d.Step, d.Step.Step
 	out := types.Step{
 		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Task: taskPath, TaskTitle: d.Task.Title,
-		TaskState: d.Task.State, Section: v.Section, State: st.State, Ready: st.Ready, Owner: v.Owner, Due: st.Due,
+		TaskState: d.Task.State, Section: v.Section, Kind: st.Kind, State: st.State, Ready: st.Ready, Owner: v.Owner, Due: st.Due,
+		Timing:    toTiming(v),
 		ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt, FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt,
 		DropReason: st.DropReason, Description: st.Description,
 		After: []types.StepSummary{}, Fields: toFields(v.Fields), Version: st.Version, CreatedBy: v.CreatedBy,
@@ -147,6 +148,19 @@ func toStep(d domain.StepDetail) types.Step {
 	}
 	for _, a := range d.After {
 		out.After = append(out.After, toStepSummary(taskPath, a))
+	}
+	return out
+}
+
+// toTiming answers a step's times as the API names them: the duration a
+// timer's due is counted by is its for, a wait step's its within.
+func toTiming(v domain.StepView) types.Timing {
+	st := v.Step
+	out := types.Timing{StartedAt: st.StartedAt, Every: st.Every}
+	if st.Kind == domain.StepKindTimer {
+		out.For = st.Within
+	} else {
+		out.Within = st.Within
 	}
 	return out
 }
@@ -328,7 +342,8 @@ func (s *server) registerTasks(a huma.API) {
 			b := in.Body
 			sl, err := s.svc.AddStep(ctx, actor(ctx), in.ref(), domain.NewStep{
 				Title: b.Title, Slug: b.Slug, Section: b.Section, Position: b.Position, After: b.After, Owner: b.Owner,
-				Due: b.Due, Description: b.Description, Fields: toFieldDefs(b.Fields), Wait: toWaitSpec(b.Wait), Reason: b.Reason,
+				Due: b.Due, Description: b.Description, Fields: toFieldDefs(b.Fields),
+				Kind: b.Kind, Within: b.Within, Every: b.Every, For: b.For, Until: b.Until, Reason: b.Reason,
 			})
 			return s.step(ctx, domain.SectionRef{Board: in.Board, Task: in.Task, Name: sl}, err)
 		})
@@ -341,7 +356,8 @@ func (s *server) registerTasks(a huma.API) {
 	huma.Register(a, taskOp("update-step", http.MethodPatch, "/steps/{step}", "Change a step"),
 		func(ctx context.Context, in *stepInput[types.UpdateStep]) (*body[types.Step], error) {
 			b := in.Body
-			e := domain.StepEdit{Version: b.Version, Title: b.Title, Description: b.Description, Owner: b.Owner, Due: b.Due, After: b.After, Wait: toWaitSpec(b.Wait), Reason: b.Reason}
+			e := domain.StepEdit{Version: b.Version, Title: b.Title, Description: b.Description, Owner: b.Owner, Due: b.Due, After: b.After,
+				Kind: b.Kind, Within: b.Within, Every: b.Every, For: b.For, Until: b.Until, Reason: b.Reason}
 			if b.Fields != nil {
 				defs := toFieldDefs(*b.Fields)
 				e.Fields = &defs

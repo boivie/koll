@@ -67,7 +67,16 @@ type DocStep struct {
 	After       []string   `json:"after"`
 	Due         string     `json:"due"`
 	Fields      []DocField `json:"fields"`
-	Wait        *DocWait   `json:"wait"`
+	Kind        string     `json:"kind"`
+	Within      string     `json:"within"`
+	Every       string     `json:"every"`
+	For         string     `json:"for"`
+	Until       string     `json:"until"`
+}
+
+// timing is the step's kind and times, as NewStep takes them.
+func (st DocStep) timing() Timing {
+	return Timing{Kind: st.Kind, Due: st.Due, Within: st.Within, Every: st.Every, For: st.For, Until: st.Until}
 }
 
 // DocField defines a field in a plan document.
@@ -75,13 +84,6 @@ type DocField struct {
 	Key      string `json:"key"`
 	Label    string `json:"label"`
 	Optional bool   `json:"optional"`
-}
-
-// DocWait puts a step of a plan document straight into waiting.
-type DocWait struct {
-	WaitingOn string `json:"waiting_on"`
-	Until     string `json:"until"`
-	Note      string `json:"note"`
 }
 
 // The step a task started from a sentence gets.
@@ -425,16 +427,19 @@ func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (doc
 		if _, _, _, err := c.owner(tc, st.Owner); dc.add(s.loc+".owner", err) != nil {
 			return dp, err
 		}
-		if _, err := c.parseDue(tc, st.Due); dc.add(s.loc+".due", err) != nil {
+		tm, err := c.newTiming(tc, st.timing())
+		if dc.add(s.loc+".kind", err) != nil {
 			return dp, err
 		}
 		if _, err := checkFields(fieldDefs(st.Fields)); dc.add(s.loc+".fields", err) != nil {
 			return dp, err
 		}
-		if st.Wait != nil {
-			if strings.TrimSpace(st.Wait.WaitingOn) == "" && strings.TrimSpace(st.Wait.Until) == "" {
-				dc.addf(s.loc+".wait", "say what the step waits on (waiting_on), until when (until), or both")
-			} else if _, err := c.newWait(tc, *waitSpec(st.Wait)); dc.add(s.loc+".wait", err) != nil {
+		if err == nil {
+			ownerKind, _, _, _ := c.owner(tc, st.Owner)
+			if ownerKind == "" && st.Owner != "" {
+				ownerKind = "member" // an owner the check above refused
+			}
+			if err := dc.add(s.loc+".kind", checkTimerShape(tm.kind, ownerKind, len(st.Fields))); err != nil {
 				return dp, err
 			}
 		}
@@ -520,13 +525,6 @@ func fieldDefs(fs []DocField) []FieldDef {
 	return out
 }
 
-func waitSpec(w *DocWait) *WaitSpec {
-	if w == nil {
-		return nil
-	}
-	return &WaitSpec{On: w.WaitingOn, Until: w.Until, Note: w.Note}
-}
-
 // applyPlan adds a checked document's sections and steps through the single
 // commands' own functions. Steps go in an order where every step comes after
 // the document steps it names, each at the position that leaves the
@@ -571,7 +569,7 @@ func (c *cmd) applyPlan(pc *planCtx, dp docPlan, skipFirst bool, reason string) 
 		ns := NewStep{
 			Title: st.Title, Slug: s.slug, Section: dp.sections[s.sec].slug, Position: pos, After: st.After,
 			Owner: st.Owner, Due: st.Due, Description: st.Description, Fields: fieldDefs(st.Fields),
-			Wait: waitSpec(st.Wait), Reason: reason,
+			Kind: st.Kind, Within: st.Within, Every: st.Every, For: st.For, Until: st.Until, Reason: reason,
 		}
 		if _, err := c.addStep(pc, ns); err != nil {
 			return err

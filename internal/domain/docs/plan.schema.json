@@ -89,11 +89,11 @@
                 },
                 "due": {
                   "type": "string",
-                  "description": "Such as 2027-06-01, fri 09:00 or +3d."
+                  "description": "Such as 2027-06-01, fri 09:00 or +3d. A wait step's due, when within is left out."
                 },
                 "fields": {
                   "type": "array",
-                  "description": "Structured outputs filled when the step is completed.",
+                  "description": "Structured outputs filled when the step is completed. A timer has none.",
                   "items": {
                     "type": "object",
                     "additionalProperties": false,
@@ -105,15 +105,26 @@
                     }
                   }
                 },
-                "wait": {
-                  "type": "object",
-                  "description": "Create the step waiting: on something outside Koll, until a time, or both.",
-                  "additionalProperties": false,
-                  "properties": {
-                    "waiting_on": { "type": "string", "description": "Such as 3 painters for quotes." },
-                    "until": { "type": "string", "description": "When the step opens by itself, such as 2027-02-12T09:00." },
-                    "note": { "type": "string" }
-                  }
+                "kind": {
+                  "type": "string",
+                  "enum": ["work", "wait", "timer"],
+                  "description": "work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until."
+                },
+                "within": {
+                  "type": "string",
+                  "description": "A wait step's due, counted from its turn (when the steps it comes after are finished), such as 5d. Required on a wait step without due."
+                },
+                "every": {
+                  "type": "string",
+                  "description": "A wait step's owner looks this often until its due, such as 2d."
+                },
+                "for": {
+                  "type": "string",
+                  "description": "A timer waits this long from its turn, such as 2d."
+                },
+                "until": {
+                  "type": "string",
+                  "description": "A timer waits until this time, such as 2027-05-01."
                 }
               }
             }

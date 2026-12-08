@@ -90,6 +90,7 @@ pm$ koll claim paint-the-house/call --json
   "task_title": "Paint the house",
   "task_state": "active",
   "section": "steps",
+  "kind": "work",
   "state": "running",
   "ready": false,
   "owner": "human",

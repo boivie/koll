@@ -534,14 +534,17 @@ Add a step to a task's plan
 | `--after list` | steps of this task it comes after (comma-separated or repeated) |
 | `--description string` | what to do, and when it is done |
 | `--due string` | when it is due, such as 2027-06-01, fri 09:00 or +3d |
+| `--every string` | a wait step's owner looks this often until its due, such as 2d |
 | `--field string` | a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable) |
+| `--for string` | a timer waits this long from its turn, such as 2d |
+| `--kind string` | work (the default); wait: something outside Koll happens, and its owner completes it (needs `--due` or `--within`); timer: time passes, and the clock completes it (needs `--for` or `--until`) |
 | `--owner string` | who works it: a member's handle, human or agent; nobody when left out |
 | `--position int` | 1 is first in the section; last when left out |
 | `--reason string` | why (required from agents) |
 | `--section string` | the section to add it to; the first when left out |
 | `--slug string` | the step's slug; made from the title when left out |
-| `--wait-on string` | create it waiting on something outside Koll |
-| `--wait-until string` | create it waiting until a time, such as 2027-03-01 |
+| `--until string` | a timer waits until this time, such as 2027-05-01 |
+| `--within string` | a wait step's due, counted from its turn, such as 5d |
 
 ### koll step edit
 
@@ -556,14 +559,17 @@ Change a step; flags left out leave it as it is
 | `--after list` | the steps it comes after, replacing the list; `""` clears it |
 | `--description string` | the new description |
 | `--due string` | the new due date; `""` clears it |
+| `--every string` | a wait step's owner looks this often until its due, such as 2d; `""` stops the looks |
 | `--field string` | a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable); replaces the definitions, keeping the values of keys that stay |
+| `--for string` | a timer waits this long from its turn, such as 2d; only before its turn |
+| `--kind string` | work, wait or timer; only before the step's first turn |
 | `--no-fields` | remove every field |
 | `--owner string` | who works it: a member's handle, human or agent; `""` for nobody |
 | `--reason string` | why (required from agents) |
 | `--title string` | the new title |
+| `--until string` | a timer's due: when it is completed, such as 2027-05-01 |
 | `--version int` | the step's version you last read (`koll show` prints it); required with `--description` |
-| `--wait-on string` | put it into waiting on something outside Koll (as `koll wait --on`) |
-| `--wait-until string` | put it into waiting until a time (as `koll wait --until`) |
+| `--within string` | a wait step's due, counted from its turn, such as 5d; only before its turn |
 
 ### koll step move
 

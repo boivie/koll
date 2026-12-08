@@ -98,3 +98,42 @@ func Parse(s string, now time.Time, loc *time.Location) (time.Time, error) {
 	}
 	return time.Time{}, bad
 }
+
+// DurationHelp lists the forms ReadDuration reads.
+const DurationHelp = "30m, 2h, 3d, 1w"
+
+var duration = regexp.MustCompile(`^(\d+)([mhdw])$`)
+
+// DurationError is a duration ReadDuration cannot read.
+type DurationError struct{ Input string }
+
+func (e *DurationError) Error() string {
+	return fmt.Sprintf("cannot read %q as a duration; use one of: %s", e.Input, DurationHelp)
+}
+
+// ReadDuration checks a duration as people write one (30m, 2h, 3d, 1w) and
+// answers it as it is kept: trimmed and in lower case. It is kept as written,
+// not as a length of time, because a day is read where it is added (After),
+// in a time zone.
+func ReadDuration(s string) (string, error) {
+	in := strings.ToLower(strings.TrimSpace(s))
+	m := duration.FindStringSubmatch(in)
+	if m == nil {
+		return "", &DurationError{Input: s}
+	}
+	if n, err := strconv.Atoi(m[1]); err != nil || n < 1 || n > 100000 {
+		return "", &DurationError{Input: s}
+	}
+	return in, nil
+}
+
+// After answers the time d (as ReadDuration reads it) after from, read in
+// loc as Parse reads +d: minutes and hours are exact, days and weeks keep
+// the wall-clock time across a daylight-saving change.
+func After(d string, from time.Time, loc *time.Location) (time.Time, error) {
+	in, err := ReadDuration(d)
+	if err != nil {
+		return time.Time{}, err
+	}
+	return Parse("+"+in, from, loc)
+}

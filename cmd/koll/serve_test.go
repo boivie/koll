@@ -382,9 +382,10 @@ func TestServe_WaitDueWhileStoppedWakesOnceAfterRestart(t *testing.T) {
 	must(err)
 	task, err := svc.CreateTask(ctx, domain.MemberActor(pm.ID), domain.NewTask{Board: "house", Title: "Deploy"})
 	must(err)
-	sl, err := svc.AddStep(ctx, domain.MemberActor(pm.ID), task, domain.NewStep{Title: "Check production", Owner: "pm", Reason: "deploy",
-		Wait: &domain.WaitSpec{On: "production deploy", Until: "+1h"}})
+	sl, err := svc.AddStep(ctx, domain.MemberActor(pm.ID), task, domain.NewStep{Title: "Check production", Owner: "pm", Reason: "deploy"})
 	must(err)
+	must(svc.WaitStep(ctx, domain.MemberActor(pm.ID), domain.SectionRef{Board: task.Board, Task: task.Task, Name: sl},
+		domain.WaitSpec{On: "production deploy", Until: "+1h"}))
 	must(st.Close())
 	step := "house/deploy/" + sl
 

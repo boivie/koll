@@ -79,3 +79,34 @@ func TestParse_DST(t *testing.T) {
 		}
 	}
 }
+
+func TestReadDuration(t *testing.T) {
+	for in, want := range map[string]string{"30m": "30m", " 2H ": "2h", "3d": "3d", "1w": "1w"} {
+		if got, err := ReadDuration(in); err != nil || got != want {
+			t.Errorf("ReadDuration(%q) = %q, %v; want %q", in, got, err, want)
+		}
+	}
+	for _, in := range []string{"", "+3d", "0d", "3", "d", "1y", "2 days", "100001d"} {
+		if _, err := ReadDuration(in); err == nil {
+			t.Errorf("ReadDuration(%q) took it", in)
+		}
+	}
+}
+
+func TestAfter_KeepsTheTimeOfDayAcrossDaylightSaving(t *testing.T) {
+	loc, err := time.LoadLocation("Europe/Stockholm")
+	if err != nil {
+		t.Skip(err)
+	}
+	from := time.Date(2027, 3, 27, 9, 0, 0, 0, loc) // the day before clocks go forward
+	got, err := After("2d", from, loc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := time.Date(2027, 3, 29, 9, 0, 0, 0, loc); !got.Equal(want) {
+		t.Errorf("After(2d) = %v, want %v", got.In(loc), want)
+	}
+	if got, _ := After("90m", from, loc); !got.Equal(from.Add(90 * time.Minute)) {
+		t.Errorf("After(90m) = %v", got)
+	}
+}

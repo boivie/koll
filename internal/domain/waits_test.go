@@ -220,46 +220,6 @@ func TestCompleteAndDropWaiting(t *testing.T) {
 	}
 }
 
-func TestStepAddAndEditWaiting(t *testing.T) {
-	w := newWorld(t)
-	ref := w.task("Paint")
-	wantCode(t, func() error {
-		_, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "Spring", Wait: &WaitSpec{}})
-		return err
-	}(), CodeInvalid)
-	sl, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "Paint", Wait: &WaitSpec{Until: "2027-05-01", Note: "not before spring"}})
-	w.must(err)
-	step := SectionRef{Board: "house", Task: ref.Task, Name: sl}
-	if sv := w.stepView(step); sv.Step.State != StepWaiting || sv.Wait == nil || sv.Wait.Prompt != "not before spring" {
-		t.Fatalf("added %+v", sv)
-	}
-	if got := kinds(withoutAttention(w.history(ref))); !slices.Equal(got[len(got)-2:], []string{"step.added", "step.wait_started"}) {
-		t.Fatalf("history %v", got)
-	}
-	// The task is attended: a waiting step holds its turn.
-	if w.view(ref).Task.Unattended {
-		t.Fatal("unattended")
-	}
-
-	other := w.step(ref, "Other")
-	wantCode(t, w.s.EditStep(w.ctx, w.pm, other, StepEdit{Wait: &WaitSpec{On: "x"}}), CodeReasonRequired)
-	wantCode(t, w.s.EditStep(w.ctx, w.victor, step, StepEdit{Wait: &WaitSpec{On: "x"}}), CodeConflict) // already waiting
-	title := "Other things"
-	w.must(w.s.EditStep(w.ctx, w.pm, other, StepEdit{Title: &title, Wait: &WaitSpec{On: "the shop", Until: "+1d"}, Reason: "shop closed"}))
-	if sv := w.stepView(other); sv.Step.State != StepWaiting || sv.Step.Title != title || sv.Wait.WaitingOn != "the shop" {
-		t.Fatalf("edited %+v", sv)
-	}
-	hs := w.history(ref)
-	if h := lastOf(hs, "step.wait_started"); h.reason != "shop closed" || h.data["step"] != "house/paint/other" {
-		t.Fatalf("history %+v", h)
-	}
-	// The step's spring wait expires in May.
-	w.clock.Advance(80 * 24 * time.Hour)
-	if n, err := w.s.ExpireDueWaits(w.ctx); err != nil || n != 2 {
-		t.Fatalf("expired %d, %v", n, err)
-	}
-}
-
 func TestMentions(t *testing.T) {
 	for body, want := range map[string][]string{
 		"@victor please look":           {"victor"},

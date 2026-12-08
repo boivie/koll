@@ -350,3 +350,154 @@ INSERT INTO steps (id, task_id, slug, section_id, position, title, state, create
 		t.Errorf("record who finished it: %v", err)
 	}
 }
+
+// Migration 4 turns the pauses of 0.2.0 into steps: a wait with only an
+// until into a timer, any other wait into a wait step, each in front of its
+// step, which comes after it and is open. Asks stay as they are.
+func TestMigration4_PausesBecomeWaitStepsAndTimers(t *testing.T) {
+	const at = "2027-01-04T09:00:00.000000000Z"
+	db := migrateFrom(t, migrations, 2, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`
+INSERT INTO members (id, handle, display_name, kind, created_at) VALUES
+  (1, 'ada', 'Ada', 'human', '` + at + `'),
+  (2, 'bot', 'Bot', 'agent', '` + at + `');
+INSERT INTO boards (id, slug, name, created_at) VALUES (1, 'home', 'Home', '` + at + `');
+INSERT INTO tasks (id, board_id, slug, title, state, driver_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'paint', 'Paint the house', 'active', 1, 1, '` + at + `', '` + at + `');
+INSERT INTO sections (id, task_id, slug, title, position) VALUES (1, 1, 'main', '', 1);
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, owner_kind, owner_member_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'buy', 1, 1, 'Buy paint', 'waiting', 'member', 1, 1, '` + at + `', '` + at + `'),
+  (2, 1, 'quotes', 1, 2, 'Pick a painter', 'waiting', 'member', 1, 1, '` + at + `', '` + at + `'),
+  (3, 1, 'quotes-wait', 1, 3, 'A step that has the slug', 'open', NULL, NULL, 1, '` + at + `', '` + at + `'),
+  (4, 1, 'deploy', 1, 4, 'Ship it', 'waiting', 'member', 2, 2, '` + at + `', '` + at + `'),
+  (5, 1, 'colour', 1, 5, 'Choose a colour', 'waiting', 'agent', NULL, 2, '` + at + `', '` + at + `');
+INSERT INTO step_after (step_id, after_step_id) VALUES (2, 1);
+INSERT INTO waits (id, step_id, flavor, waiting_on, until, prompt, created_by, created_at) VALUES
+  (1, 1, 'wait', '', '2027-03-01T08:00:00.000000000Z', 'not before spring', 1, '2027-01-05T10:00:00.000000000Z'),
+  (2, 2, 'wait', '3 painters for quotes', '2027-01-12T09:00:00.000000000Z', '', 1, '2027-01-05T11:00:00.000000000Z'),
+  (3, 4, 'wait', 'production deploy', NULL, '', 2, '2027-01-05T12:00:00.000000000Z'),
+  (4, 5, 'ask', '', NULL, 'Which colour?', 2, '2027-01-05T13:00:00.000000000Z');
+INSERT INTO wait_targets (wait_id, member_id) VALUES (4, 1);
+`); err != nil {
+			t.Fatal(err)
+		}
+	}, 4)
+
+	type row struct {
+		slug, title, desc, state, kind, owner, due, started string
+		position                                            int
+	}
+	got := map[string]row{}
+	rows, err := db.Query(`SELECT slug, title, description, state, kind, COALESCE(owner_kind, '') || COALESCE(':' || owner_member_id, ''),
+		COALESCE(due, ''), COALESCE(started_at, ''), position FROM steps`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.slug, &r.title, &r.desc, &r.state, &r.kind, &r.owner, &r.due, &r.started, &r.position); err != nil {
+			t.Fatal(err)
+		}
+		got[r.slug] = r
+	}
+	if err := rows.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// The clock of newTestDB: 2027-03-01 09:00 UTC; a week on is the 8th.
+	want := map[string]row{
+		"buy-timer":     {"buy-timer", "Until 2027-03-01 08:00 UTC", "not before spring", "waiting", "timer", "", "2027-03-01T08:00:00.000000000Z", "2027-01-05T10:00:00.000000000Z", 1},
+		"buy":           {"buy", "Buy paint", "", "open", "work", "member:1", "", "", 2},
+		"quotes-wait-2": {"quotes-wait-2", "3 painters for quotes", "", "waiting", "wait", "member:1", "2027-01-12T09:00:00.000000000Z", "2027-01-05T11:00:00.000000000Z", 3},
+		"quotes":        {"quotes", "Pick a painter", "", "open", "work", "member:1", "", "", 4},
+		"quotes-wait":   {"quotes-wait", "A step that has the slug", "", "open", "work", "", "", "", 5},
+		"deploy-wait":   {"deploy-wait", "production deploy", "", "waiting", "wait", "member:2", "2027-03-08T09:00:00.000000000Z", "2027-01-05T12:00:00.000000000Z", 6},
+		"deploy":        {"deploy", "Ship it", "", "open", "work", "member:2", "", "", 7},
+		"colour":        {"colour", "Choose a colour", "", "waiting", "work", "agent", "", "", 8},
+	}
+	for sl, w := range want {
+		if got[sl] != w {
+			t.Errorf("step %s:\n got %+v\nwant %+v", sl, got[sl], w)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("%d steps, want %d: %v", len(got), len(want), got)
+	}
+
+	// Each step comes after its new step, keeping what it came after.
+	var after []string
+	rows, err = db.Query(`SELECT s.slug || '>' || a.slug FROM step_after l JOIN steps s ON s.id = l.step_id
+		JOIN steps a ON a.id = l.after_step_id ORDER BY 1`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var l string
+		if err := rows.Scan(&l); err != nil {
+			t.Fatal(err)
+		}
+		after = append(after, l)
+	}
+	rows.Close() //nolint:errcheck
+	if w := "buy>buy-timer deploy>deploy-wait quotes>buy quotes>quotes-wait-2"; strings.Join(after, " ") != w {
+		t.Errorf("after links: %s\nwant %s", strings.Join(after, " "), w)
+	}
+
+	// The old waits ended; the new steps wait until their due. The ask stays.
+	var waits []string
+	rows, err = db.Query(`SELECT s.slug || ' ' || w.flavor || ' ' || COALESCE(w.until, '-') || ' ' || IIF(w.resolved_at IS NULL, 'current', 'ended')
+		FROM waits w JOIN steps s ON s.id = w.step_id ORDER BY w.id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var w string
+		if err := rows.Scan(&w); err != nil {
+			t.Fatal(err)
+		}
+		waits = append(waits, w)
+	}
+	rows.Close() //nolint:errcheck
+	wantWaits := []string{
+		"buy wait 2027-03-01T08:00:00.000000000Z ended",
+		"quotes wait 2027-01-12T09:00:00.000000000Z ended",
+		"deploy wait - ended",
+		"colour ask - current",
+		"buy-timer wait 2027-03-01T08:00:00.000000000Z current",
+		"quotes-wait-2 wait 2027-01-12T09:00:00.000000000Z current",
+		"deploy-wait wait 2027-03-08T09:00:00.000000000Z current",
+	}
+	if strings.Join(waits, "\n") != strings.Join(wantWaits, "\n") {
+		t.Errorf("waits:\n%s\nwant\n%s", strings.Join(waits, "\n"), strings.Join(wantWaits, "\n"))
+	}
+
+	// History says so, by nobody: an added step and an edited one per pause.
+	var kinds []string
+	rows, err = db.Query(`SELECT kind || IIF(actor_id IS NULL, '', ' by someone') FROM history ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var k string
+		if err := rows.Scan(&k); err != nil {
+			t.Fatal(err)
+		}
+		kinds = append(kinds, k)
+	}
+	rows.Close() //nolint:errcheck
+	if w := "step.added step.edited step.added step.edited step.added step.edited"; strings.Join(kinds, " ") != w {
+		t.Errorf("history: %s\nwant %s", strings.Join(kinds, " "), w)
+	}
+
+	// The kinds' rules hold from now on.
+	for _, q := range []string{
+		`UPDATE steps SET owner_kind = 'human' WHERE slug = 'buy-timer'`,
+		`UPDATE steps SET due = NULL WHERE slug = 'deploy-wait'`,
+		`UPDATE steps SET within = '3d' WHERE slug = 'buy'`,
+		`UPDATE steps SET kind = 'sleep' WHERE slug = 'buy'`,
+		`UPDATE steps SET every = '1d' WHERE slug = 'buy-timer'`,
+	} {
+		if _, err := db.Exec(q); err == nil {
+			t.Errorf("%s: took it", q)
+		}
+	}
+}

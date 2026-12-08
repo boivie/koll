@@ -318,14 +318,23 @@ type NewStep struct {
 	Due         string
 	Description string
 	Fields      []FieldDef
-	// Wait, when set, puts the new step straight into waiting, such as a
-	// step planned for the future that waits until a date.
-	Wait   *WaitSpec
+	// Kind is work when empty. Within and Every are a wait step's, For and
+	// Until a timer's: see Timing.
+	Kind   string
+	Within string
+	Every  string
+	For    string
+	Until  string
 	Reason string
 }
 
-// AddStep adds an open step to a task's plan, or a waiting one when ns.Wait
-// is set. Any member may; agents give a reason.
+func (ns NewStep) timing() Timing {
+	return Timing{Kind: ns.Kind, Due: ns.Due, Within: ns.Within, Every: ns.Every, For: ns.For, Until: ns.Until}
+}
+
+// AddStep adds an open step to a task's plan. A wait step or timer whose
+// turn has come starts waiting at once. Any member may; agents give a
+// reason.
 func (s *Service) AddStep(ctx context.Context, actor Actor, ref TaskRef, ns NewStep) (string, error) {
 	var sl string
 	_, err := s.run(ctx, actor, func(c *cmd) error {
@@ -367,8 +376,11 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	due, err := c.parseDue(pc.taskCtx, ns.Due)
+	tm, err := c.newTiming(pc.taskCtx, ns.timing())
 	if err != nil {
+		return "", err
+	}
+	if err := checkTimerShape(tm.kind, kind, len(ns.Fields)); err != nil {
 		return "", err
 	}
 	afterIDs, after, err := pc.afterList(0, ns.After)
@@ -379,15 +391,10 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	var wait store.Wait
-	if ns.Wait != nil {
-		if wait, err = c.newWait(pc.taskCtx, *ns.Wait); err != nil {
-			return "", err
-		}
-	}
 	st := store.Step{TaskID: pc.task.ID, Slug: sl, SectionID: sec.ID, Position: len(pc.inSection(sec.ID)) + 1,
 		Title: title, Description: ns.Description, State: StepOpen, OwnerKind: kind, OwnerMemberID: ownerID,
-		Due: due, Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now}
+		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now}
+	tm.apply(pc.taskCtx, &st)
 	if st.ID, err = c.tx.InsertStep(c.ctx, st); err != nil {
 		return "", err
 	}
@@ -405,16 +412,13 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	c.recordTask(pc.taskCtx, st.ID, "step.added", ns.Reason, map[string]any{
+	data := map[string]any{
 		"step": pc.itemPath(sl), "step_title": title, "section": pc.itemPath(sec.Slug),
-		"owner": owner, "after": after, "due": dueData(due),
+		"owner": owner, "after": after, "due": dueData(st.Due),
 		"human_owned_by_agent": humanOwned && pc.isAgent(),
-	})
-	if ns.Wait != nil {
-		if err := c.startWait(pc, pc.stepByID(st.ID), wait, ns.Reason); err != nil {
-			return "", err
-		}
 	}
+	timingData(st, data)
+	c.recordTask(pc.taskCtx, st.ID, "step.added", ns.Reason, data)
 	return sl, c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
 }
 
@@ -591,14 +595,19 @@ type StepEdit struct {
 	Due         *string
 	After       *[]string
 	Fields      *[]FieldDef
-	// Wait, when set, puts an open or running step into waiting, as
-	// WaitStep does.
-	Wait   *WaitSpec
+	// Kind changes what the step is, while it is open and has never started.
+	Kind *string
+	// Within and Every are a wait step's; For and Until a timer's (Until is
+	// its due, so Due moves it too). An empty Every stops the looks.
+	Within *string
+	Every  *string
+	For    *string
+	Until  *string
 	Reason string
 }
 
-// EditStep changes a step, and with e.Wait puts it into waiting. Any member
-// may, except that agents cannot edit a done step; agents give a reason.
+// EditStep changes a step. Any member may, except that agents cannot edit a
+// done step; agents give a reason.
 func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e StepEdit) error {
 	_, err := s.run(ctx, actor, func(c *cmd) error {
 		pc, err := c.openPlan(ref.Board, ref.Task)
@@ -658,17 +667,13 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 				changed = append(changed, "owner")
 			}
 		}
-		if e.Due != nil {
-			due, err := c.parseDue(pc.taskCtx, *e.Due)
-			if err != nil {
-				return err
-			}
-			if !sameTime(due, st.Due) {
-				data["due_before"], data["due"] = dueData(st.Due), dueData(due)
-				st.Due = due
-				changed = append(changed, "due")
-			}
+		dueBefore := st.Due
+		timed, err := c.editTiming(pc, &st, e, data)
+		if err != nil {
+			return err
 		}
+		changed = append(changed, timed...)
+		fieldCount := -1 // the step's, unless the edit replaces them
 		if e.After != nil {
 			ids, names, err := pc.afterList(st.ID, *e.After)
 			if err != nil {
@@ -700,6 +705,7 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 			if err != nil {
 				return err
 			}
+			fieldCount = len(fields)
 			current, err := c.tx.Fields(c.ctx, st.ID)
 			if err != nil {
 				return err
@@ -716,16 +722,17 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 				changed = append(changed, "fields")
 			}
 		}
-		var wait store.Wait
-		if e.Wait != nil {
-			if err := c.pauseable(pc, st, "pause"); err != nil {
+		if fieldCount < 0 {
+			current, err := c.tx.Fields(c.ctx, st.ID)
+			if err != nil {
 				return err
 			}
-			if wait, err = c.newWait(pc.taskCtx, *e.Wait); err != nil {
-				return err
-			}
+			fieldCount = len(current)
 		}
-		if len(changed) == 0 && e.Wait == nil {
+		if err := checkTimerShape(kindOf(st), st.OwnerKind, fieldCount); err != nil {
+			return err
+		}
+		if len(changed) == 0 {
 			return nil
 		}
 		if e.Version != 0 {
@@ -733,7 +740,7 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 				return err
 			}
 		}
-		if len(changed) > 0 {
+		{
 			humanAfter, err := c.humanOwned(st.OwnerKind, st.OwnerMemberID)
 			if err != nil {
 				return err
@@ -759,10 +766,8 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 			data["human_owners"] = humans
 			c.recordTask(pc.taskCtx, st.ID, "step.edited", e.Reason, data)
 		}
-		if e.Wait != nil {
-			if err := c.startWait(pc, st, wait, e.Reason); err != nil {
-				return err
-			}
+		if err := c.retime(st, dueBefore); err != nil {
+			return err
 		}
 		if err := c.tx.TouchTask(c.ctx, pc.task.ID, c.now); err != nil {
 			return err

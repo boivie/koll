@@ -77,7 +77,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.0.9. An older koll is
+- The oldest koll it accepts: 0.3.0. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -130,14 +130,17 @@ Flags:
       --after strings        steps of this task it comes after (comma-separated or repeated)
       --description string   what to do, and when it is done
       --due string           when it is due, such as 2027-06-01, fri 09:00 or +3d
+      --every string         a wait step's owner looks this often until its due, such as 2d
       --field stringArray    a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable)
+      --for string           a timer waits this long from its turn, such as 2d
+      --kind string          work (the default); wait: something outside Koll happens, and its owner completes it (needs --due or --within); timer: time passes, and the clock completes it (needs --for or --until)
       --owner string         who works it: a member's handle, human or agent; nobody when left out
       --position int         1 is first in the section; last when left out
       --reason string        why (required from agents)
       --section string       the section to add it to; the first when left out
       --slug string          the step's slug; made from the title when left out
-      --wait-on string       create it waiting on something outside Koll
-      --wait-until string    create it waiting until a time, such as 2027-03-01
+      --until string         a timer waits until this time, such as 2027-05-01
+      --within string        a wait step's due, counted from its turn, such as 5d
 
 Global Flags:
       --json[=true|false]   print the API's JSON response instead of text
@@ -164,7 +167,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.0.9. An older koll is
+- The oldest koll it accepts: 0.3.0. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -193,7 +196,7 @@ koll login $URL
 `KOLL_URL` and `KOLL_TOKEN` win over the saved file.
 
 pm$ koll --help
-stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.0.9 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
+stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.3.0 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
 [exit 1]
 
 -$ koll --help

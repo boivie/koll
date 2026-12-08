@@ -63,6 +63,11 @@ type Step struct {
 	FinishedAt    *time.Time
 	DropReason    string
 	Ready         bool
+	Kind          string     // "work", "wait" or "timer"
+	StartedAt     *time.Time // when its first turn came; nil until then
+	Within        string     // a wait step's due, or a timer's for, counted from its turn: 3d
+	Every         string     // how often a wait step's owner looks: 2d
+	TimeZone      string     // the zone Within and Every are read in
 	Version       int
 	CreatedBy     int64
 	CreatedAt     time.Time
@@ -257,16 +262,17 @@ func (r Reader) NameTaken(ctx context.Context, taskID int64, slug string) (bool,
 
 const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.description, s.state,
 	COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.due, COALESCE(s.claimed_by, 0), s.claimed_at,
-	COALESCE(s.finished_by, 0), s.finished_at, s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at`
+	COALESCE(s.finished_by, 0), s.finished_at, s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at,
+	s.kind, s.started_at, COALESCE(s.within, ''), COALESCE(s.every, ''), COALESCE(s.time_zone, '')`
 
 func scanStep(sc scanner) (Step, error) {
 	var s Step
-	var due, claimed, finished NullTime
+	var due, claimed, finished, started NullTime
 	var created, updated Time
 	err := sc.Scan(&s.ID, &s.TaskID, &s.Slug, &s.SectionID, &s.Position, &s.Title, &s.Description, &s.State,
 		&s.OwnerKind, &s.OwnerMemberID, &due, &s.ClaimedBy, &claimed, &s.FinishedBy, &finished, &s.DropReason, &s.Ready, &s.Version,
-		&s.CreatedBy, &created, &updated)
-	s.Due, s.ClaimedAt, s.FinishedAt = ptr(due), ptr(claimed), ptr(finished)
+		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone)
+	s.Due, s.ClaimedAt, s.FinishedAt, s.StartedAt = ptr(due), ptr(claimed), ptr(finished), ptr(started)
 	s.CreatedAt, s.UpdatedAt = created.Time, updated.Time
 	return s, err
 }
@@ -294,10 +300,11 @@ func (r Reader) StepByID(ctx context.Context, id int64) (Step, error) {
 func (tx *Tx) InsertStep(ctx context.Context, s Step) (int64, error) {
 	res, err := tx.tx.ExecContext(ctx, `
 		INSERT INTO steps (task_id, slug, section_id, position, title, description, state, owner_kind,
-			owner_member_id, due, version, created_by, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			owner_member_id, due, version, created_by, created_at, updated_at, kind, started_at, within, every, time_zone)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.TaskID, s.Slug, s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
-		nullInt(s.OwnerMemberID), null(s.Due), s.Version, s.CreatedBy, T(s.CreatedAt), T(s.UpdatedAt))
+		nullInt(s.OwnerMemberID), null(s.Due), s.Version, s.CreatedBy, T(s.CreatedAt), T(s.UpdatedAt),
+		kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone))
 	if err != nil {
 		return 0, fmt.Errorf("insert step: %w", err)
 	}
@@ -310,11 +317,19 @@ func (tx *Tx) UpdateStep(ctx context.Context, s Step) error {
 	return tx.exec(ctx, "update step", `
 		UPDATE steps SET section_id = ?, position = ?, title = ?, description = ?, state = ?, owner_kind = ?,
 			owner_member_id = ?, due = ?, claimed_by = ?, claimed_at = ?, finished_by = ?, finished_at = ?,
-			drop_reason = ?, version = ?, updated_at = ?
+			drop_reason = ?, version = ?, updated_at = ?, kind = ?, started_at = ?, within = ?, every = ?, time_zone = ?
 		WHERE id = ?`,
 		s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
 		nullInt(s.OwnerMemberID), null(s.Due), nullInt(s.ClaimedBy), null(s.ClaimedAt), nullInt(s.FinishedBy), null(s.FinishedAt), s.DropReason, s.Version,
-		T(s.UpdatedAt), s.ID)
+		T(s.UpdatedAt), kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), s.ID)
+}
+
+// kindOrWork is a step's kind as stored: a step written without one is work.
+func kindOrWork(k string) string {
+	if k == "" {
+		return "work"
+	}
+	return k
 }
 
 // SetStepReady records a step's readiness.

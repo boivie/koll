@@ -87,6 +87,9 @@ func (s *Service) ClaimStep(ctx context.Context, actor Actor, ref SectionRef) er
 		default:
 			return stateError(pc, st, "claim")
 		}
+		if err := notForWaits(pc, st, "claimed"); err != nil {
+			return err
+		}
 		ok, err := c.tx.ClaimStep(c.ctx, st.ID, pc.me.ID, c.now)
 		if err != nil {
 			return err
@@ -405,6 +408,8 @@ func (s *Service) ReopenStep(ctx context.Context, actor Actor, ref SectionRef, r
 		stateBefore := st.State
 		st.State, st.DropReason, st.UpdatedAt = StepOpen, "", c.now
 		st.FinishedBy, st.FinishedAt = 0, nil
+		// It starts again on its next turn: a wait step or timer waits anew.
+		st.StartedAt = nil
 		if err := c.tx.UpdateStep(c.ctx, st); err != nil {
 			return err
 		}

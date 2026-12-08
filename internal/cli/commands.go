@@ -690,13 +690,14 @@ func (a *app) stepCmd() *cobra.Command {
 		a.stepAddCmd(), a.stepEditCmd(), a.stepMoveCmd())
 }
 
-// waitFlags is the wait --wait-on and --wait-until ask for, or nil.
-func waitFlags(on, until string) *types.WaitStep {
-	if on == "" && until == "" {
-		return nil
-	}
-	return &types.WaitStep{WaitingOn: on, Until: until}
-}
+// The help of the flags that make a step a wait step or a timer.
+const (
+	kindFlagHelp   = "work (the default); wait: something outside Koll happens, and its owner completes it (needs --due or --within); timer: time passes, and the clock completes it (needs --for or --until)"
+	withinFlagHelp = "a wait step's due, counted from its turn, such as 5d"
+	everyFlagHelp  = "a wait step's owner looks this often until its due, such as 2d"
+	forFlagHelp    = "a timer waits this long from its turn, such as 2d"
+	untilFlagHelp  = "a timer waits until this time, such as 2027-05-01"
+)
 
 // parseField reads a field definition: key, key? for an optional field, and
 // either with :label.
@@ -731,7 +732,6 @@ const fieldFlagHelp = "a field to fill before the step is done: key, key? for an
 func (a *app) stepAddCmd() *cobra.Command {
 	var in types.CreateStep
 	var fields []string
-	var waitOn, waitUntil string
 	cmd := &cobra.Command{
 		Use:   "add <task> <title>",
 		Short: "Add a step to a task's plan",
@@ -743,7 +743,6 @@ func (a *app) stepAddCmd() *cobra.Command {
 				return err
 			}
 			in.Section = lastPart(in.Section)
-			in.Wait = waitFlags(waitOn, waitUntil)
 			c, err := a.client()
 			if err != nil {
 				return err
@@ -775,15 +774,18 @@ func (a *app) stepAddCmd() *cobra.Command {
 	f.StringVar(&in.Due, "due", "", "when it is due, such as 2027-06-01, fri 09:00 or +3d")
 	f.StringVar(&in.Description, "description", "", "what to do, and when it is done")
 	f.StringArrayVar(&fields, "field", nil, fieldFlagHelp)
-	f.StringVar(&waitOn, "wait-on", "", "create it waiting on something outside Koll")
-	f.StringVar(&waitUntil, "wait-until", "", "create it waiting until a time, such as 2027-03-01")
+	f.StringVar(&in.Kind, "kind", "", kindFlagHelp)
+	f.StringVar(&in.Within, "within", "", withinFlagHelp)
+	f.StringVar(&in.Every, "every", "", everyFlagHelp)
+	f.StringVar(&in.For, "for", "", forFlagHelp)
+	f.StringVar(&in.Until, "until", "", untilFlagHelp)
 	f.StringVar(&in.Reason, "reason", "", "why (required from agents)")
 	return cmd
 }
 
 func (a *app) stepEditCmd() *cobra.Command {
 	var in types.UpdateStep
-	var title, desc, owner, due, waitOn, waitUntil string
+	var title, desc, owner, due, kind, within, every, forD, until string
 	var after, fields []string
 	var noFields bool
 	cmd := &cobra.Command{
@@ -825,7 +827,15 @@ func (a *app) stepEditCmd() *cobra.Command {
 				}
 				in.Fields = &defs
 			}
-			in.Wait = waitFlags(waitOn, waitUntil)
+			for _, p := range []struct {
+				flag string
+				val  *string
+				to   **string
+			}{{"kind", &kind, &in.Kind}, {"within", &within, &in.Within}, {"every", &every, &in.Every}, {"for", &forD, &in.For}, {"until", &until, &in.Until}} {
+				if f.Changed(p.flag) {
+					*p.to = p.val
+				}
+			}
 			c, err := a.client()
 			if err != nil {
 				return err
@@ -857,8 +867,11 @@ func (a *app) stepEditCmd() *cobra.Command {
 	f.StringSliceVar(&after, "after", nil, `the steps it comes after, replacing the list; "" clears it`)
 	f.StringArrayVar(&fields, "field", nil, fieldFlagHelp+"; replaces the definitions, keeping the values of keys that stay")
 	f.BoolVar(&noFields, "no-fields", false, "remove every field")
-	f.StringVar(&waitOn, "wait-on", "", "put it into waiting on something outside Koll (as koll wait --on)")
-	f.StringVar(&waitUntil, "wait-until", "", "put it into waiting until a time (as koll wait --until)")
+	f.StringVar(&kind, "kind", "", "work, wait or timer; only before the step's first turn")
+	f.StringVar(&within, "within", "", withinFlagHelp+"; only before its turn")
+	f.StringVar(&every, "every", "", everyFlagHelp+`; "" stops the looks`)
+	f.StringVar(&forD, "for", "", forFlagHelp+"; only before its turn")
+	f.StringVar(&until, "until", "", "a timer's due: when it is completed, such as 2027-05-01")
 	f.StringVar(&in.Reason, "reason", "", "why (required from agents)")
 	return cmd
 }

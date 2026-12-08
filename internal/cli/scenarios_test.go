@@ -407,7 +407,7 @@ func TestScenario_CarInsurance(t *testing.T) {
 }
 
 // Paint the house next year: a plan in sections, gardened over months; a
-// step that waits for next spring; a human's steering comment that reaches
+// timer that puts the painting off until next spring; a human's steering comment that reaches
 // the PM, who changes the plan, the summary and the Decisions.
 func TestScenario_PaintTheHouse(t *testing.T) {
 	h := newHarness(t)
@@ -423,7 +423,7 @@ func TestScenario_PaintTheHouse(t *testing.T) {
 	h.ok("pm", "decision", "set", task, "colour", "Falu red", "--reason", "victor's answer")
 	h.ok("pm", "decision", "set", task, "budget_sek", "45000", "--reason", "victor's answer")
 
-	h.note("The PM drafts a plan in sections, gated on victor's approval, with the painting itself waiting for next spring.")
+	h.note("The PM drafts a plan in sections, gated on victor's approval, with a timer putting the painting off until next spring.")
 	h.okIn("pm", `sections:
   - slug: approval
     title: Approval
@@ -450,16 +450,19 @@ func TestScenario_PaintTheHouse(t *testing.T) {
   - slug: painting
     title: Painting
     steps:
+      - slug: spring
+        title: Not before spring
+        kind: timer
+        until: "2028-04-15"
       - slug: paint
         title: Paint the house
         owner: human
-        after: [call-painters]
-        wait: { waiting_on: "spring", until: "2028-04-15" }
+        after: [call-painters, spring]
 `, "plan", "apply", task, "-f", "-", "--reason", "plan from victor's answers")
 	h.ok("pm", "summary", "set", task, "Plan drafted; waiting for victor's approval.")
 	h.ok("pm", "complete", task+"/scope-this-task")
 	h.ok("victor", "show", task)
-	h.says("approval", "painting", "waiting on spring until 2028-04-15")
+	h.says("approval", "painting", "Not before spring", "waiting until 2028-04-15")
 	h.ok("victor", "complete", task+"/approve-plan")
 
 	h.ok("pm", "claim", task+"/list-painters")
@@ -500,7 +503,7 @@ func TestScenario_PaintTheHouse(t *testing.T) {
 	h.ok("victor", "complete", task+"/call-painters", "--field", "call_notes=Måleri AB 38k with April discount; others 44k and 52k.")
 	h.ok("pm", "decision", "set", task, "painter", "Måleri AB", "--reason", "cheapest, and can do April")
 	h.ok("pm", "board", "house")
-	h.says("on spring until 2028-04-15")
+	h.says("until 2028-04-15")
 
 	d = h.later(412*24*time.Hour, "spring 2028")
 	h.expect(d, "step.ready "+task+"/paint for human by the clock", "ntfy| push to victor")

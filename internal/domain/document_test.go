@@ -41,7 +41,8 @@ sections:
       - slug: quotes-in
         title: Collect written quotes
         after: [call-painters]
-        wait: { waiting_on: "3 painters for quotes", until: "2027-02-12T09:00" }
+        kind: wait
+        due: "2027-02-12T09:00"
 `
 
 func parse(t *testing.T, doc string) Document {
@@ -55,7 +56,7 @@ func parse(t *testing.T, doc string) Document {
 
 func TestDocument_DesignExampleReadsBackAsWritten(t *testing.T) {
 	w := newWorld(t)
-	// The example waits until February 2027.
+	// The example's wait is due in February 2027.
 	w.clock.Advance(time.Date(2026, 12, 6, 9, 0, 0, 0, time.UTC).Sub(w.clock.Now()))
 	ref, err := w.s.CreateTaskFromDocument(w.ctx, w.pm, "house", parse(t, designExample))
 	w.must(err)
@@ -81,7 +82,7 @@ func TestDocument_DesignExampleReadsBackAsWritten(t *testing.T) {
 	for _, st := range v.Sections[0].Steps {
 		got = append(got, st.Step.Slug+":"+st.Step.State+":"+st.Owner+":"+strings.Join(st.After, ","))
 	}
-	want := []string{"list-painters:open:pm:", "call-painters:open:human:list-painters", "quotes-in:waiting::call-painters"}
+	want := []string{"list-painters:open:pm:", "call-painters:open:human:list-painters", "quotes-in:open::call-painters"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("steps:\n got %v\nwant %v", got, want)
 	}
@@ -95,15 +96,15 @@ func TestDocument_DesignExampleReadsBackAsWritten(t *testing.T) {
 		t.Fatalf("list-painters: %+v", list)
 	}
 	in := w.stepView(SectionRef{Board: "house", Task: "paint-the-house", Name: "quotes-in"})
-	if in.Wait == nil || in.Wait.WaitingOn != "3 painters for quotes" || in.Wait.Until == nil ||
-		!in.Wait.Until.Equal(time.Date(2027, 2, 12, 9, 0, 0, 0, time.UTC)) {
-		t.Fatalf("quotes-in wait: %+v", in.Wait)
+	if in.Step.Kind != StepKindWait || in.Wait != nil || in.Step.Due == nil ||
+		!in.Step.Due.Equal(time.Date(2027, 2, 12, 9, 0, 0, 0, time.UTC)) {
+		t.Fatalf("quotes-in: %+v %+v", in.Step, in.Wait)
 	}
 	// One command: created, then the Brief, the plan and readiness, with no
 	// Attention for a moment when the task had no steps.
 	hs := w.history(ref)
 	if k := kinds(hs); !slices.Equal(k, []string{"task.created", "task.summary_set", "decision.set",
-		"step.added", "step.added", "step.added", "step.wait_started", "step.ready"}) {
+		"step.added", "step.added", "step.added", "step.ready"}) {
 		t.Fatalf("history: %v", k)
 	}
 	if v.Task.Unattended || len(v.Attention) != 0 {
@@ -134,7 +135,7 @@ sections:
         after: [two]
       - slug: two
         title: Again
-        wait: {}
+        kind: wait
   - slug: quotes
     title: Again
 `
@@ -146,7 +147,7 @@ sections:
 	}
 	want := []string{"driver", "due", "decisions.Budget", "sections[0].steps[0].slug", "sections[0].steps[3].slug",
 		"sections[1].slug", "sections[0].steps[1].owner", "sections[0].steps[1].after[1]",
-		"sections[0].steps[3].wait", "sections[0].steps[1].after"}
+		"sections[0].steps[3].kind", "sections[0].steps[1].after"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("locations:\n got %v\nwant %v\n%v", got, want, e.Details.Errors)
 	}

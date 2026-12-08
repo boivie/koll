@@ -294,31 +294,29 @@ pm$ koll board house --json
 
 victor$ koll log paint-the-house --limit 8
 house/paint-the-house · Paint the house
-#34 2027-03-01T09:06:00Z victor: completed house/paint-the-house/measure
-#35 2027-03-01T09:06:00Z victor: dropped house/paint-the-house/wash
+#36 2027-03-01T09:06:00Z victor: completed house/paint-the-house/measure
+#37 2027-03-01T09:06:00Z victor: dropped house/paint-the-house/wash
   reason: The walls are clean.
-#36 2027-03-01T09:07:00Z victor: commented: Let's go with red. @anna, any objections?
-#37 2027-03-01T09:07:00Z victor: asked anna to look (mention: victor mentioned you in a comment)
-#38 2027-03-01T09:07:00Z victor: asked pm to look (steering: victor commented on the task)
-#39 2027-03-01T09:07:00Z victor: asked dev to look (steering: victor commented on the task)
-#40 2027-03-01T09:08:00Z pm: asked victor to look about house/paint-the-house/call (manual: the painters want a call back)
-#41 2027-03-01T09:08:00Z pm: cleared pm's Attention item (steering)
-older entries: koll log house/paint-the-house --before 34
+#38 2027-03-01T09:07:00Z victor: commented: Let's go with red. @anna, any objections?
+#39 2027-03-01T09:07:00Z victor: asked anna to look (mention: victor mentioned you in a comment)
+#40 2027-03-01T09:07:00Z victor: asked pm to look (steering: victor commented on the task)
+#41 2027-03-01T09:07:00Z victor: asked dev to look (steering: victor commented on the task)
+#42 2027-03-01T09:08:00Z pm: asked victor to look about house/paint-the-house/call (manual: the painters want a call back)
+#43 2027-03-01T09:08:00Z pm: cleared pm's Attention item (steering)
+older entries: koll log house/paint-the-house --before 36
 
 victor$ koll log house/paint-the-house --limit 3 --before 20
 house/paint-the-house · Paint the house
-#17 2027-03-01T09:00:00Z victor: added step house/paint-the-house/availability (owner pm)
+#17 2027-03-01T09:00:00Z victor: paused house/paint-the-house/spring: waiting on spring
+#18 2027-03-01T09:00:00Z victor: added step house/paint-the-house/availability (owner pm)
   reason: planning
-#18 2027-03-01T09:00:00Z victor: paused house/paint-the-house/availability: waiting on painters until 2027-03-12T12:00:00Z
-  reason: planning
-#19 2027-03-01T09:00:00Z victor: added step house/paint-the-house/measure (owner victor)
-  reason: planning
+#19 2027-03-01T09:00:00Z victor: house/paint-the-house/availability became ready (owner pm)
 older entries: koll log house/paint-the-house --before 17
 
 victor$ koll log house/fix-the-roof
 house/fix-the-roof · Fix the roof
-#43 2027-03-01T09:08:00Z victor: created the task (active, driver victor)
-#44 2027-03-01T09:08:00Z victor: the task is unattended (no steps yet): the driver victor's turn
+#45 2027-03-01T09:08:00Z victor: created the task (active, driver victor)
+#46 2027-03-01T09:08:00Z victor: the task is unattended (no steps yet): the driver victor's turn
 
 victor$ koll log garden/plant-tomatoes
 stderr| error (not_found): no board "garden" among your boards

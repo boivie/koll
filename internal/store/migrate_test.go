@@ -149,7 +149,7 @@ func TestMigrations_AreValid(t *testing.T) {
 }
 
 func TestValidateMigrations_RefusesABadList(t *testing.T) {
-	noop := func(context.Context, *sql.Tx) error { return nil }
+	noop := func(context.Context, *sql.Tx, time.Time) error { return nil }
 	for name, list := range map[string][]Migration{
 		"gap":       {{Version: BaselineVersion + 2, Name: "x", SQL: "SELECT 1"}},
 		"no name":   {{Version: BaselineVersion + 1, SQL: "SELECT 1"}},
@@ -188,7 +188,7 @@ func TestOpen_FreshDatabaseRunsNoMigration(t *testing.T) {
 	ran := false
 	s := d.mustOpen(t, []Migration{{
 		Version: BaselineVersion + 1, Name: "must not run",
-		Go: func(context.Context, *sql.Tx) error { ran = true; return nil },
+		Go: func(context.Context, *sql.Tx, time.Time) error { ran = true; return nil },
 	}})
 	if ran {
 		t.Error("a fresh database ran a migration")
@@ -214,7 +214,7 @@ func TestOpen_EqualVersionOpensWithoutACopy(t *testing.T) {
 func TestOpen_RunsPendingMigrationsInOrder(t *testing.T) {
 	d := baselineDB(t)
 	var seen []int
-	stamp := func(ctx context.Context, tx *sql.Tx) error {
+	stamp := func(ctx context.Context, tx *sql.Tx, _ time.Time) error {
 		var v int
 		if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 			return err
@@ -307,7 +307,7 @@ func TestOpen_FailedMigrationRollsBack(t *testing.T) {
 	d := baselineDB(t)
 	_, err := d.open(t, []Migration{
 		{Version: BaselineVersion + 1, Name: "good", SQL: `CREATE TABLE m1 (id INTEGER PRIMARY KEY) STRICT`},
-		{Version: BaselineVersion + 2, Name: "half done", Go: func(ctx context.Context, tx *sql.Tx) error {
+		{Version: BaselineVersion + 2, Name: "half done", Go: func(ctx context.Context, tx *sql.Tx, _ time.Time) error {
 			if _, err := tx.ExecContext(ctx, `CREATE TABLE m2 (id INTEGER PRIMARY KEY) STRICT`); err != nil {
 				return err
 			}

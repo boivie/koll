@@ -265,14 +265,16 @@ type Section struct {
 
 // StepSummary is a step as task-level inspect lists it: no description.
 type StepSummary struct {
-	Path       string     `json:"path" doc:"board/task/step: how to refer to the step."`
-	Slug       string     `json:"slug"`
-	Title      string     `json:"title"`
-	Section    string     `json:"section" doc:"The slug of the step's section."`
-	State      string     `json:"state" enum:"open,running,waiting,done,dropped"`
-	Ready      bool       `json:"ready" doc:"Open, on an active task, and every step it comes after is done or dropped."`
-	Owner      string     `json:"owner,omitempty" doc:"A member's handle, human or agent (any of them), or empty for nobody."`
-	Due        *time.Time `json:"due,omitempty"`
+	Path    string     `json:"path" doc:"board/task/step: how to refer to the step."`
+	Slug    string     `json:"slug"`
+	Title   string     `json:"title"`
+	Section string     `json:"section" doc:"The slug of the step's section."`
+	Kind    string     `json:"kind" enum:"work,wait,timer" doc:"work: something a member does. wait: something outside Koll happens; its owner completes it. timer: time passes; the clock completes it."`
+	State   string     `json:"state" enum:"open,running,waiting,done,dropped"`
+	Ready   bool       `json:"ready" doc:"Open, on an active task, and every step it comes after is done or dropped."`
+	Owner   string     `json:"owner,omitempty" doc:"A member's handle, human or agent (any of them), or empty for nobody."`
+	Due     *time.Time `json:"due,omitempty" doc:"A wait step's or timer's is fixed at its turn when it is counted from it."`
+	Timing
 	ClaimedBy  string     `json:"claimed_by,omitempty"`
 	ClaimedAt  *time.Time `json:"claimed_at,omitempty"`
 	FinishedBy string     `json:"finished_by,omitempty" doc:"Who completed or dropped the step, while it is done or dropped."`
@@ -286,17 +288,19 @@ type StepSummary struct {
 // Step is step-level inspect, GET /boards/{board}/tasks/{task}/steps/{step}:
 // the step in full and the outcomes of the steps it comes after.
 type Step struct {
-	Path        string        `json:"path" doc:"board/task/step."`
-	Slug        string        `json:"slug"`
-	Title       string        `json:"title"`
-	Task        string        `json:"task" doc:"The task's path, board/task."`
-	TaskTitle   string        `json:"task_title"`
-	TaskState   string        `json:"task_state" enum:"active,on_hold,done,abandoned"`
-	Section     string        `json:"section"`
-	State       string        `json:"state" enum:"open,running,waiting,done,dropped"`
-	Ready       bool          `json:"ready"`
-	Owner       string        `json:"owner,omitempty"`
-	Due         *time.Time    `json:"due,omitempty"`
+	Path      string     `json:"path" doc:"board/task/step."`
+	Slug      string     `json:"slug"`
+	Title     string     `json:"title"`
+	Task      string     `json:"task" doc:"The task's path, board/task."`
+	TaskTitle string     `json:"task_title"`
+	TaskState string     `json:"task_state" enum:"active,on_hold,done,abandoned"`
+	Section   string     `json:"section"`
+	Kind      string     `json:"kind" enum:"work,wait,timer" doc:"work: something a member does. wait: something outside Koll happens; its owner completes it. timer: time passes; the clock completes it."`
+	State     string     `json:"state" enum:"open,running,waiting,done,dropped"`
+	Ready     bool       `json:"ready"`
+	Owner     string     `json:"owner,omitempty"`
+	Due       *time.Time `json:"due,omitempty"`
+	Timing
 	ClaimedBy   string        `json:"claimed_by,omitempty"`
 	ClaimedAt   *time.Time    `json:"claimed_at,omitempty"`
 	FinishedBy  string        `json:"finished_by,omitempty" doc:"Who completed or dropped the step, while it is done or dropped."`
@@ -312,6 +316,14 @@ type Step struct {
 	CreatedBy   string        `json:"created_by"`
 	CreatedAt   time.Time     `json:"created_at"`
 	UpdatedAt   time.Time     `json:"updated_at"`
+}
+
+// Timing is a wait step's or timer's times besides its due.
+type Timing struct {
+	StartedAt *time.Time `json:"started_at,omitempty" doc:"When the step's turn first came: the steps it comes after were finished. Reopening clears it."`
+	Within    string     `json:"within,omitempty" doc:"A wait step's due, counted from its turn, such as 5d."`
+	Every     string     `json:"every,omitempty" doc:"How often a wait step's owner looks, such as 2d."`
+	For       string     `json:"for,omitempty" doc:"How long a timer waits from its turn, such as 2d."`
 }
 
 // Field is one of a step's fields: a structured output.
@@ -398,10 +410,14 @@ type CreateStep struct {
 	Position    int        `json:"position,omitempty" doc:"1 is first in the section; left out, the step goes last."`
 	After       []string   `json:"after,omitempty" doc:"Slugs of the steps of this task it comes after."`
 	Owner       string     `json:"owner,omitempty" doc:"A board member's handle, human or agent; left out, nobody."`
-	Due         string     `json:"due,omitempty"`
+	Due         string     `json:"due,omitempty" doc:"A wait step's due, unless within is given."`
 	Description string     `json:"description,omitempty"`
 	Fields      []FieldDef `json:"fields,omitempty"`
-	Wait        *WaitStep  `json:"wait,omitempty" doc:"Create the step waiting, such as until a date it should not start before."`
+	Kind        string     `json:"kind,omitempty" enum:"work,wait,timer" doc:"work when left out. A wait step needs due or within; a timer for or until, and has no owner or fields."`
+	Within      string     `json:"within,omitempty" doc:"A wait step's due, counted from its turn, such as 5d."`
+	Every       string     `json:"every,omitempty" doc:"A wait step's owner looks this often until its due, such as 2d."`
+	For         string     `json:"for,omitempty" doc:"A timer waits this long from its turn, such as 2d."`
+	Until       string     `json:"until,omitempty" doc:"A timer waits until this time, such as 2027-05-01."`
 	Reason      string     `json:"reason,omitempty" doc:"Required from agents."`
 }
 
@@ -415,7 +431,11 @@ type UpdateStep struct {
 	Due         *string     `json:"due,omitempty" doc:"Empty clears it."`
 	After       *[]string   `json:"after,omitempty" doc:"Replaces the list; empty clears it."`
 	Fields      *[]FieldDef `json:"fields,omitempty" doc:"Replaces the definitions; a field whose key stays keeps its value."`
-	Wait        *WaitStep   `json:"wait,omitempty" doc:"Put an open or running step into waiting, as POST …/wait does."`
+	Kind        *string     `json:"kind,omitempty" enum:"work,wait,timer" doc:"Only before the step's first turn."`
+	Within      *string     `json:"within,omitempty" doc:"A wait step's due counted from its turn; only before its turn."`
+	Every       *string     `json:"every,omitempty" doc:"How often a wait step's owner looks; empty stops the looks."`
+	For         *string     `json:"for,omitempty" doc:"How long a timer waits from its turn; only before its turn."`
+	Until       *string     `json:"until,omitempty" doc:"A timer's due."`
 	Reason      string      `json:"reason,omitempty" doc:"Required from agents."`
 }
 

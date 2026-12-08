@@ -48,9 +48,11 @@ sections:
           - { key: call_notes }
           - { key: quotes, optional: true }
       - slug: quotes-in
-        title: Collect written quotes
+        title: Painters send their quotes
+        kind: wait
+        owner: human
         after: [call-painters]
-        wait: { waiting_on: "3 painters for quotes", until: "2027-02-12T09:00" }
+        within: 5d
 ```
 
 ## Keys
@@ -88,7 +90,11 @@ A step:
 | `after`       | slugs of the steps it comes after: in this document (earlier or later) or, in `plan apply`, steps the task has |
 | `due`         | a time                                                                                  |
 | `fields`      | a list of `{ key, label, optional }`; `key` is snake_case, and fields are required unless `optional: true` |
-| `wait`        | create the step waiting: `{ waiting_on, until, note }`, with `waiting_on`, `until` or both |
+| `kind`        | `work` (the default); `wait`: something outside Koll happens, and its owner completes it; `timer`: time passes, and the clock completes it (no owner, no fields) |
+| `within`      | a wait step's due, counted from its turn (when the steps it comes after are finished), such as `5d`; a wait step needs `due` or `within` |
+| `every`       | a wait step's owner looks this often until its due, such as `2d`                        |
+| `for`         | a timer waits this long from its turn, such as `2d`                                     |
+| `until`       | a timer waits until this time; a timer needs `for` or `until`                           |
 
 Times are read in your time zone, as on the command line (see
 `koll help concepts`). Values are text: a YAML date such as `2027-03-01`

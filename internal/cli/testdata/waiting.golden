@@ -7,8 +7,18 @@ added step house/paint-the-house/colour (open, ready)
 victor$ koll step add paint-the-house "Get quotes" --slug quotes --owner pm --field quotes
 added step house/paint-the-house/quotes (open, ready)
 
-victor$ koll step add paint-the-house Paint --slug paint --after colour,quotes --wait-until 2027-05-01 --wait-on spring
-added step house/paint-the-house/paint (waiting on spring until 2027-05-01T00:00:00Z)
+victor$ koll step add paint-the-house "Not before spring" --slug spring --kind timer --until 2027-05-01 --owner pm
+stderr| error (invalid): a timer has no owner: the clock completes it (leave the owner out, or give an empty one)
+[exit 2]
+
+victor$ koll step add paint-the-house "Not before spring" --slug spring --kind timer --until 2027-05-01
+added step house/paint-the-house/spring (waiting until 2027-05-01T00:00:00Z)
+
+victor$ koll step add paint-the-house Paint --slug paint --after colour,quotes,spring
+added step house/paint-the-house/paint (open)
+
+victor$ koll step add paint-the-house "Painters confirm a date" --slug date --kind wait --owner victor --after quotes --within 5d --every 2d
+added step house/paint-the-house/date (open)
 
 pm$ koll claim paint-the-house/colour
 house/paint-the-house/colour is running, claimed by pm since 2027-03-01T09:00:00Z
@@ -40,7 +50,9 @@ steps:
   house/paint-the-house/colour · Pick a colour · waiting · owner pm · waiting for an answer from victor, human
   house/paint-the-house/quotes · Get quotes · open, ready · owner pm
     to fill: quotes
-  house/paint-the-house/paint · Paint · waiting · after house/paint-the-house/colour, house/paint-the-house/quotes · waiting on spring until 2027-05-01T00:00:00Z
+  house/paint-the-house/spring · Not before spring · timer · waiting · due 2027-05-01T00:00:00Z · waiting until 2027-05-01T00:00:00Z
+  house/paint-the-house/paint · Paint · open · after house/paint-the-house/colour, house/paint-the-house/quotes, house/paint-the-house/spring
+  house/paint-the-house/date · Painters confirm a date · wait step · open · owner victor · after house/paint-the-house/quotes
 
 victor$ koll answer paint-the-house/colour "Barn red; at most 45000 SEK."
 answered house/paint-the-house/colour (open, ready)
@@ -106,8 +118,22 @@ stderr| error (conflict): step house/paint-the-house/quotes is open, not waiting
 pm$ koll complete paint-the-house/quotes --field "quotes=3 quotes, 38-52k"
 completed house/paint-the-house/quotes
 
-pm$ koll step edit paint-the-house/colour --wait-on "paint samples" --reason "samples ordered"
-edited step house/paint-the-house/colour (version 1; waiting on paint samples)
+pm$ koll show paint-the-house/date
+house/paint-the-house/date · Painters confirm a date · wait step
+task house/paint-the-house · Paint the house (active)
+state waiting · section steps · owner victor · due 2027-03-08T10:00:00Z · within 5d · every 2d · started 2027-03-03T10:00:00Z · version 1
+waiting on Painters confirm a date until 2027-03-05T10:00:00Z (since 2027-03-03T10:00:00Z, by victor)
+after:
+  house/paint-the-house/quotes · Get quotes · done · owner pm
+    quotes: 3 quotes, 38-52k
+description: none
+
+pm$ koll step edit paint-the-house/spring --until 2027-04-15 --reason "an early spring"
+edited step house/paint-the-house/spring (version 2; waiting until 2027-04-15T00:00:00Z)
+
+pm$ koll step edit paint-the-house/spring --kind work --reason "no need to wait"
+stderr| error (conflict): step house/paint-the-house/spring has started (it is waiting): its kind can change only before its first turn; add a step of the kind you need instead
+[exit 3]
 
 pm$ koll show paint-the-house --json
 {
@@ -135,25 +161,20 @@ pm$ koll show paint-the-house --json
           "slug": "colour",
           "title": "Pick a colour",
           "section": "steps",
-          "state": "waiting",
-          "ready": false,
+          "kind": "work",
+          "state": "open",
+          "ready": true,
           "owner": "pm",
           "after": [],
           "fields": [],
-          "version": 1,
-          "wait": {
-            "id": 5,
-            "flavor": "wait",
-            "waiting_on": "paint samples",
-            "created_by": "pm",
-            "created_at": "2027-03-03T10:00:00Z"
-          }
+          "version": 1
         },
         {
           "path": "house/paint-the-house/quotes",
           "slug": "quotes",
           "title": "Get quotes",
           "section": "steps",
+          "kind": "work",
           "state": "done",
           "ready": false,
           "owner": "pm",
@@ -172,25 +193,67 @@ pm$ koll show paint-the-house --json
           "version": 2
         },
         {
+          "path": "house/paint-the-house/spring",
+          "slug": "spring",
+          "title": "Not before spring",
+          "section": "steps",
+          "kind": "timer",
+          "state": "waiting",
+          "ready": false,
+          "due": "2027-04-15T00:00:00Z",
+          "started_at": "2027-03-01T09:00:00Z",
+          "after": [],
+          "fields": [],
+          "version": 2,
+          "wait": {
+            "id": 1,
+            "flavor": "wait",
+            "until": "2027-04-15T00:00:00Z",
+            "created_by": "victor",
+            "created_at": "2027-03-01T09:00:00Z"
+          }
+        },
+        {
           "path": "house/paint-the-house/paint",
           "slug": "paint",
           "title": "Paint",
           "section": "steps",
-          "state": "waiting",
+          "kind": "work",
+          "state": "open",
           "ready": false,
           "after": [
             "house/paint-the-house/colour",
+            "house/paint-the-house/quotes",
+            "house/paint-the-house/spring"
+          ],
+          "fields": [],
+          "version": 1
+        },
+        {
+          "path": "house/paint-the-house/date",
+          "slug": "date",
+          "title": "Painters confirm a date",
+          "section": "steps",
+          "kind": "wait",
+          "state": "waiting",
+          "ready": false,
+          "owner": "victor",
+          "due": "2027-03-08T10:00:00Z",
+          "started_at": "2027-03-03T10:00:00Z",
+          "within": "5d",
+          "every": "2d",
+          "after": [
             "house/paint-the-house/quotes"
           ],
           "fields": [],
           "version": 1,
           "wait": {
-            "id": 1,
+            "id": 5,
             "flavor": "wait",
-            "waiting_on": "spring",
-            "until": "2027-05-01T00:00:00Z",
+            "waiting_on": "Painters confirm a date",
+            "until": "2027-03-05T10:00:00Z",
             "created_by": "victor",
-            "created_at": "2027-03-01T09:00:00Z"
+            "created_at": "2027-03-03T10:00:00Z"
           }
         }
       ]

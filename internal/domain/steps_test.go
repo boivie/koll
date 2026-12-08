@@ -577,15 +577,19 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 			w.clock.Advance(time.Duration(rng.IntN(90)) * time.Minute)
 			_, err = w.s.ExpireDueWaits(w.ctx)
 		case 19:
-			op = "add waiting step"
-			_, err = w.s.AddStep(w.ctx, as, ref, NewStep{Title: fmt.Sprintf("Later %d", i), After: after, Reason: "r",
-				Wait: &WaitSpec{Until: fmt.Sprintf("+%dm", 1+rng.IntN(120))}})
+			op = "add a wait step or timer"
+			ns := NewStep{Title: fmt.Sprintf("Later %d", i), After: after, Reason: "r", Kind: StepKindTimer,
+				For: fmt.Sprintf("%dm", 1+rng.IntN(120))}
+			if rng.IntN(2) == 0 {
+				ns.Kind, ns.For, ns.Within, ns.Owner = StepKindWait, "", ns.For, pick(handles)
+			}
+			_, err = w.s.AddStep(w.ctx, as, ref, ns)
 		case 20:
 			op = "apply plan"
 			a, b := fmt.Sprintf("p%d-a", i), fmt.Sprintf("p%d-b", i)
 			steps := []DocStep{{Slug: b, Title: "B", After: []string{a}}, {Slug: a, Title: "A", After: after}}
 			if rng.IntN(2) == 0 {
-				steps[0].Wait = &DocWait{Until: fmt.Sprintf("+%dm", 1+rng.IntN(120))}
+				steps[0].Kind, steps[0].Until = StepKindTimer, fmt.Sprintf("+%dm", 1+rng.IntN(120))
 			}
 			err = w.s.ApplyPlan(w.ctx, as, ref, Document{Sections: []DocSection{{Slug: "steps", Steps: steps}}}, "r")
 		}

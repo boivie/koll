@@ -91,18 +91,20 @@ again.
 Anyone on the board may do any of these. A waiting step cannot be claimed:
 open it first.
 
-## Starting in a wait
+## Putting a step off
 
-A step planned for the future can be created already waiting, so it stays
-out of the way until its time:
+To keep a step out of the way until a date, plan a timer in front of it.
+The clock completes the timer at its time, and the step after it is ready
+then:
 
 ```bash
-koll step add house/paint-the-house "Paint the house" --wait-on spring --wait-until 2028-04-15
+koll step add house/paint-the-house "Not before spring" --slug spring --kind timer --until 2028-04-15
+koll step add house/paint-the-house "Paint the house" --after spring
 ```
 
-`koll step edit <step> --wait-on … --wait-until …` puts an existing open or
-running step into a wait, and a [plan document](/reference/plan-document/)
-step can have `wait: { waiting_on, until, note }`.
+A timer can also wait a while from its turn, when the steps before it are
+finished: `--for 2d`. In a [plan document](/reference/plan-document/) a
+timer is a step with `kind: timer` and `until` or `for`.
 
 ## Asking from a comment
 

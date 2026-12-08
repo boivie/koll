@@ -59,6 +59,9 @@ type Entry struct {
 	// Data carries everything a webhook or push event derived from this entry
 	// needs, since events are built from history alone.
 	Data map[string]any
+	// ByClock is an entry the clock made in a member's command, such as a
+	// timer whose due had passed when its turn came: it has no actor.
+	ByClock bool
 }
 
 // Commit is what a command committed: who did it, when, and the history it
@@ -194,7 +197,7 @@ func historyRow(actor Actor, at time.Time, e Entry) (store.History, error) {
 	if e.StepID != 0 {
 		h.StepID.V, h.StepID.Valid = e.StepID, true
 	}
-	if id, ok := actor.MemberID(); ok {
+	if id, ok := actor.MemberID(); ok && !e.ByClock {
 		h.ActorID.V, h.ActorID.Valid = id, true
 	}
 	data := e.Data

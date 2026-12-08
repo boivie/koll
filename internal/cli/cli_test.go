@@ -295,8 +295,11 @@ func TestWaiting(t *testing.T) {
 	h.koll("victor", "task", "create", "--board", "house", "--title", "Paint the house", "--driver", "pm")
 	h.koll("victor", "step", "add", "paint-the-house", "Pick a colour", "--slug", "colour", "--owner", "pm")
 	h.koll("victor", "step", "add", "paint-the-house", "Get quotes", "--slug", "quotes", "--owner", "pm", "--field", "quotes")
-	h.koll("victor", "step", "add", "paint-the-house", "Paint", "--slug", "paint", "--after", "colour,quotes",
-		"--wait-until", "2027-05-01", "--wait-on", "spring")
+	h.koll("victor", "step", "add", "paint-the-house", "Not before spring", "--slug", "spring", "--kind", "timer", "--until", "2027-05-01", "--owner", "pm")
+	h.koll("victor", "step", "add", "paint-the-house", "Not before spring", "--slug", "spring", "--kind", "timer", "--until", "2027-05-01")
+	h.koll("victor", "step", "add", "paint-the-house", "Paint", "--slug", "paint", "--after", "colour,quotes,spring")
+	h.koll("victor", "step", "add", "paint-the-house", "Painters confirm a date", "--slug", "date", "--kind", "wait",
+		"--owner", "victor", "--after", "quotes", "--within", "5d", "--every", "2d")
 	h.koll("pm", "claim", "paint-the-house/colour")
 	h.koll("pm", "ask", "paint-the-house/colour", "--to", "victor")
 	h.koll("pm", "ask", "paint-the-house/colour", "--to", "eva", "--prompt", "Which colour?")
@@ -320,7 +323,9 @@ func TestWaiting(t *testing.T) {
 	h.koll("victor", "resume", "paint-the-house/quotes")
 	h.koll("victor", "resume", "paint-the-house/quotes")
 	h.koll("pm", "complete", "paint-the-house/quotes", "--field", "quotes=3 quotes, 38-52k")
-	h.koll("pm", "step", "edit", "paint-the-house/colour", "--wait-on", "paint samples", "--reason", "samples ordered")
+	h.koll("pm", "show", "paint-the-house/date")
+	h.koll("pm", "step", "edit", "paint-the-house/spring", "--until", "2027-04-15", "--reason", "an early spring")
+	h.koll("pm", "step", "edit", "paint-the-house/spring", "--kind", "work", "--reason", "no need to wait")
 	h.koll("pm", "show", "paint-the-house", "--json")
 	h.golden("waiting")
 }
@@ -435,9 +440,11 @@ sections:
           - { key: call_notes }
           - { key: quotes, optional: true }
       - slug: quotes-in
-        title: Collect written quotes
+        title: Painters send their quotes
+        kind: wait
+        owner: human
         after: [call-painters]
-        wait: { waiting_on: "3 painters for quotes", until: "2027-04-12T09:00" }
+        due: "2027-04-12T09:00"
 `
 
 func TestDocuments(t *testing.T) {
@@ -471,7 +478,7 @@ sections:
       - { slug: Bad Slug, title: One }
       - { slug: two, title: Two, owner: bob, after: [three, nowhere] }
       - { slug: three, title: Three, after: [two] }
-      - { slug: two, title: Again, wait: {} }
+      - { slug: two, title: Again, kind: wait }
 `, args: []string{"task", "create", "-f", "-"}})
 	h.exec(run{as: "victor", stdin: "title: 5\ncolour: red\ndecisions: { budget: 45000 }\nsections: [{ steps: [{ slug: a }] }]\n",
 		args: []string{"task", "create", "--board", "house", "-f", "-"}})

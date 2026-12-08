@@ -176,3 +176,9 @@ func (r Reader) RecentComments(ctx context.Context, taskID int64, limit int) ([]
 			FROM comments WHERE task_id = ? ORDER BY id DESC LIMIT ?
 		) ORDER BY id`, taskID, limit)
 }
+
+// SetWaitUntil moves a current wait's until, as when the due of the wait
+// step or timer it belongs to moves.
+func (tx *Tx) SetWaitUntil(ctx context.Context, id int64, until time.Time) error {
+	return tx.exec(ctx, "set wait until", `UPDATE waits SET until = ? WHERE id = ? AND resolved_at IS NULL`, T(until), id)
+}

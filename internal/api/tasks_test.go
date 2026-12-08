@@ -228,8 +228,12 @@ func TestWaitsAndComments(t *testing.T) {
 	f, victor, pm, eva := taskFixture(t)
 	f.do("POST", "/api/v1/boards/house/tasks", req{token: pm, body: types.CreateTask{Title: "Paint"}})
 	base := "/api/v1/boards/house/tasks/paint"
-	r := f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Call", Wait: &types.WaitStep{Until: "+1d"}}})
-	if r.status != http.StatusCreated || decode[types.Step](t, r).Wait == nil {
+	r := f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Call"}})
+	if r.status != http.StatusCreated || decode[types.Step](t, r).Kind != "work" {
+		t.Fatalf("step: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/call/wait", req{token: victor, body: types.WaitStep{Until: "+1d"}})
+	if r.status != http.StatusOK || decode[types.Step](t, r).Wait == nil {
 		t.Fatalf("waiting step: %d %s", r.status, r.body)
 	}
 	r = f.do("POST", base+"/steps/call/resume", req{token: pm})

@@ -54,6 +54,38 @@ func unattended(taskState string, steps []store.Step, isReady map[int64]bool) (b
 	return true, whyNothingReady
 }
 
+// takeTurns starts the wait of every wait step and timer whose turn has
+// come (takesTurn), in the command that brought it, so such a step is never
+// seen ready in between. A timer the clock completes at once can bring the
+// next turns, so it goes on until no turn starts, and answers the steps as
+// they are then and which of them are ready.
+func (c *cmd) takeTurns(tc *taskCtx) ([]store.Step, map[int64]bool, error) {
+	links, err := c.tx.AfterLinks(c.ctx, tc.task.ID)
+	if err != nil {
+		return nil, nil, err
+	}
+	for {
+		steps, err := c.tx.Steps(c.ctx, tc.task.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		want := ready(tc.task.State, steps, links)
+		started := false
+		for _, s := range steps {
+			if !want[s.ID] || !takesTurn(s) {
+				continue
+			}
+			if err := c.startTurn(tc, s); err != nil {
+				return nil, nil, err
+			}
+			started = true
+		}
+		if !started {
+			return steps, want, nil
+		}
+	}
+}
+
 // reconcile brings what is derived from a task's steps up to date: each
 // step's ready flag, and whether the task is unattended. A step that
 // becomes ready gets a step.ready history entry, which is what tells its
@@ -63,15 +95,10 @@ func unattended(taskState string, steps []store.Step, isReady map[int64]bool) (b
 // again until the task has had a turn in between. Every command that changes
 // a task calls it last, so the derived state is right whichever command ran.
 func (c *cmd) reconcile(tc *taskCtx) error {
-	steps, err := c.tx.Steps(c.ctx, tc.task.ID)
+	steps, want, err := c.takeTurns(tc)
 	if err != nil {
 		return err
 	}
-	links, err := c.tx.AfterLinks(c.ctx, tc.task.ID)
-	if err != nil {
-		return err
-	}
-	want := ready(tc.task.State, steps, links)
 	for _, s := range steps {
 		if want[s.ID] == s.Ready {
 			continue

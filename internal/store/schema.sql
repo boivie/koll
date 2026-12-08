@@ -137,6 +137,14 @@ CREATE TABLE sections (
 -- step is done or dropped. ready is maintained by reconcile alone, so the
 -- cross-board queries can read it from an index instead of walking every
 -- task's dependencies.
+--
+-- kind is 'work' (a member does it), 'wait' (something outside Koll happens;
+-- its owner says when) or 'timer' (time passes; the clock completes it, so it
+-- has no owner). started_at is when the step's first turn came; reopening
+-- clears it. A wait step or timer has a due, or within (a wait step's due, a
+-- timer's for) to fix it from at its turn; every is how often a wait step's
+-- owner looks. within and every are durations as written (3d), read in
+-- time_zone, the zone of whoever set them.
 CREATE TABLE steps (
     id              INTEGER PRIMARY KEY,
     task_id         INTEGER NOT NULL REFERENCES tasks(id),
@@ -160,6 +168,13 @@ CREATE TABLE steps (
     updated_at      TEXT    NOT NULL,
     finished_by     INTEGER REFERENCES members(id), -- who completed or dropped it
     finished_at     TEXT,
+    kind            TEXT    NOT NULL DEFAULT 'work' CHECK (kind IN ('work', 'wait', 'timer'))
+                    CHECK (kind <> 'timer' OR owner_kind IS NULL),
+    started_at      TEXT,
+    within          TEXT    CHECK (kind <> 'work' OR within IS NULL)
+                    CHECK (kind = 'work' OR due IS NOT NULL OR within IS NOT NULL),
+    every           TEXT    CHECK (kind = 'wait' OR every IS NULL),
+    time_zone       TEXT,
     UNIQUE (task_id, slug),
     CHECK ((owner_kind = 'member') = (owner_member_id IS NOT NULL))
 ) STRICT;

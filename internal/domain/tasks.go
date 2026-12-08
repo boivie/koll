@@ -152,6 +152,16 @@ func (c *cmd) recordTask(tc *taskCtx, stepID int64, kind, reason string, data ma
 	c.record(Entry{BoardID: tc.board.ID, TaskID: tc.task.ID, StepID: stepID, Kind: kind, Reason: strings.TrimSpace(reason), Data: data})
 }
 
+// recordClock queues a history entry the clock made, whoever's command it is
+// part of.
+func (c *cmd) recordClock(tc *taskCtx, stepID int64, kind string, data map[string]any) {
+	c.recordTask(tc, stepID, kind, "", data)
+	e := &c.entries[len(c.entries)-1]
+	delete(e.Data, "actor")
+	delete(e.Data, "actor_kind")
+	e.ByClock = true
+}
+
 // saveTask writes the task row, marking it changed now.
 func (c *cmd) saveTask(tc *taskCtx) error {
 	tc.task.UpdatedAt = c.now
