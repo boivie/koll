@@ -83,28 +83,48 @@ For a push to your phone when something needs you, set up
 
 ## Reading the marks
 
-Every step in a list starts with a small mark. Its **shape** says who does
-the work, and what is **drawn in it** says where the step stands.
+Every step in a list starts with a small mark. Its **shape** says what the
+step needs, and what is **drawn in it** says where the step stands.
 
-| Shape          | Who      |
-| -------------- | -------- |
-| Circle         | A person |
-| Rounded square | An agent |
+| Shape          | What                                                               |
+| -------------- | ------------------------------------------------------------------ |
+| Circle         | A person's work                                                    |
+| Rounded square | An agent's work                                                    |
+| Diamond        | A wait step or a timer, whoever watches it: no work, only watching |
 
-| Drawn in it    | State                                        |
-| -------------- | -------------------------------------------- |
-| Dashed outline | Not ready: it comes after steps not yet done |
-| Plain outline  | Ready                                        |
-| A dot          | Running: someone is working it               |
-| Two bars       | Waiting on the outside world or the clock    |
-| Three dots     | Asked: waiting on someone's answer           |
-| A check        | Done                                         |
-| A cross        | Dropped                                      |
+| Drawn in it    | State                                               |
+| -------------- | --------------------------------------------------- |
+| Dashed outline | Not ready: it comes after steps not yet done        |
+| Plain outline  | Ready; on a diamond, its owner's turn to look       |
+| A dot          | Running: someone is working it                      |
+| Three dots     | Asked: waiting on someone's answer                  |
+| A rising fill  | A wait step waiting: it fills as its due draws near |
+| Full, in red   | A wait step past its due                            |
+| Clock hands    | A timer                                             |
+| A check        | Done                                                |
+| A cross        | Dropped                                             |
 
 Colour is kept for what matters now: the accent colour (iris) means it is
-**your turn**, and a soft green means done. What these states mean is in
-[Plans and Steps](/concepts/plans-and-steps/) and
-[Whose Turn It Is](/concepts/whose-turn/).
+**your turn** (your own look at a wait too), the owner's colour (warm for a
+person, cool for an agent) marks work under way or someone else's look, red
+means a wait is late, and a soft green means done. What these states mean
+is in [Plans and Steps](/concepts/plans-and-steps/),
+[Waiting](/concepts/waiting/) and [Whose Turn It Is](/concepts/whose-turn/).
+
+On the right of a wait step's row, its owner and how the wait goes:
+
+| Moment              | It says                                         |
+| ------------------- | ----------------------------------------------- |
+| Before its turn     | How long it should take (`~5 days`), or its due |
+| Waiting             | `Day 3 of 5 · looked today`                     |
+| Your look           | **Did it happen?**                              |
+| Someone else's look | Their name                                      |
+| Late                | `2 days late`, in red                           |
+| A timer             | How long it lasts, then `Until Thu 14:00`       |
+| Done                | `Took 6 days`                                   |
+
+A step paused on a question says whom it asked and by when (`Asked victor ·
+due Fri`), in red once that has passed.
 
 ## Needs me
 
@@ -114,29 +134,31 @@ rules for what lands here are in [Whose Turn It Is](/concepts/whose-turn/).
 
 It is grouped in the order you act on it:
 
-| Group                 | What is in it                                                 |
-| --------------------- | ------------------------------------------------------------- |
-| **Questions for you** | Steps waiting on your answer, with the question and who asked |
-| **In your hands**     | Steps you have started and not finished                       |
-| **Ready for you**     | Ready steps for you, or for _Any human_                       |
-| **Look at**           | Tasks you are asked to look at, and why                       |
+| Group                 | What is in it                                                                                  |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| **Questions for you** | Steps waiting on your answer, with the question and who asked                                  |
+| **In your hands**     | Steps you have started and not finished                                                        |
+| **Ready for you**     | Ready steps for you, or for _Any human_, and wait steps whose look has come (_Did it happen?_) |
+| **Look at**           | Tasks you are asked to look at, and why                                                        |
 
 Within a group, what is due soonest comes first, then what has waited
 longest. Each row shows the task it belongs to, when it is due, and on the
 right how long it has been there.
 
 **Overdue** work is marked in red: the row says _Overdue since …_, and the
-page's heading says how many are overdue.
+page's heading says how many are overdue. A wait step past its due is its
+diamond in red, and so is a question past its due.
 
 A row in **Look at** says why it is there:
 
-| Label                 | Why                                                      |
-| --------------------- | -------------------------------------------------------- |
-| **Mentioned**         | Someone mentioned you in a comment                       |
-| **Steering**          | A person commented on a task you drive or are working on |
-| **Nothing is moving** | No step of the task can move, and it is back with you    |
-| **You drive it**      | You became the task's driver                             |
-| **Asked to look**     | Someone asked you to look at it                          |
+| Label                 | Why                                                                                                         |
+| --------------------- | ----------------------------------------------------------------------------------------------------------- |
+| **Mentioned**         | Someone mentioned you in a comment                                                                          |
+| **Steering**          | A person commented on a task you drive or are working on                                                    |
+| **Nothing is moving** | No step of the task can move, and it is back with you                                                       |
+| **You drive it**      | You became the task's driver                                                                                |
+| **Asked to look**     | Someone asked you to look at it                                                                             |
+| **Late**              | A wait an agent watches, or a question to someone else, is past its due, on a task you drive. Marked in red |
 
 Tap a row to open the step, or the task. What clears a **Look at** row is in
 [Attention](/concepts/attention/).
@@ -144,27 +166,36 @@ Tap a row to open the step, or the task. What clears a **Look at** row is in
 ## Waiting
 
 **Waiting** is the other half: what is in flight on your boards, outside
-your hands. Only active tasks are listed.
+your hands. Only active tasks are listed. It is grouped by when each thing
+comes back to someone:
 
-| Group                      | What is in it                                                     |
-| -------------------------- | ----------------------------------------------------------------- |
-| **Waiting on the outside** | Steps paused on the world or the clock, and when each opens again |
-| **Asked of others**        | Questions put to someone other than you                           |
-| **Being worked on**        | Steps someone else has started                                    |
+| Group         | What is in it                            |
+| ------------- | ---------------------------------------- |
+| **Late**      | Past its due                             |
+| **Today**     | Its next look, end or due is later today |
+| **This week** | Within the coming seven days             |
+| **Later**     | After that, or with no time              |
 
-Waits that open again soonest come first; waits with no time come last.
+Within a group, wait steps and timers come first, each with its owner and
+its next look (a timer, when it ends); then questions put to someone other
+than you; then steps someone else has started. Each comes in order of its
+time.
+
+A wait step whose look has come is no longer here: it is in its owner's
+**Needs me**.
 
 ### Ending a wait early
 
 When the outside world answers before the wait is over (the painter's quote
 arrives on Tuesday), open the **⋯** on the wait's row:
 
-- **Resume: open it again** puts the step back to open, for its owner.
-- **Mark it done** finishes the step there and then.
+- **Look now** makes it the owner's turn to look at it now.
+- **It happened** finishes the wait step there and then (**End it now**, on
+  a timer).
 
 If the step has fields that must be filled before it is done, the row says
 _This step has fields to fill first_ with a link to **Open it**. How waits
-work is in [Waiting: ask and wait](/concepts/waiting/).
+work is in [Waiting: wait steps, timers and asks](/concepts/waiting/).
 
 ## Boards
 
@@ -195,7 +226,7 @@ when it is due and whose turn it is:
 | **You're on it**             | You are working one of its steps                       |
 | Avatars                      | Who has work on it now                                 |
 | **Unattended** and an avatar | No step can move, and the task is back with its driver |
-| **Waiting**                  | Everything left is waiting on someone or something     |
+| **Waiting**                  | Everything left is a wait step, a timer or a question  |
 | **Overdue**                  | The task is past its due date                          |
 
 Hold the pointer over a task (on a desktop) to see its turn in full, such as

@@ -53,9 +53,17 @@ into `backups/` in the data directory.
   looks so far with their notes, with It happened, Not yet (next look,
   note, a new due) and Drop. Needs me draws a look as its diamond and an
   overdue item in red, and times in Attention texts are read in your zone.
+- The web app's plan editor adds a step, a wait or a timer, with the times
+  each needs: a wait has a due (in a week until you change it) and may be
+  looked at every so often; a timer lasts a while or runs until a time.
+  Editing a step changes its kind and those times before its turn.
 
 ### Changed
 
+- The web app's Waiting view is grouped by when each thing comes back:
+  Late, Today, This week and Later; wait steps and timers first, each with
+  its owner and next look, then asks for others, then steps others hold.
+  Its menu offers Look now and It happened (End it now on a timer).
 - The web app's Wait on a work step adds a wait step in front of it, as
   `koll wait` does: what has to happen, when to look again, an optional
   due and who looks.

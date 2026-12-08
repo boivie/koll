@@ -2,8 +2,8 @@
 title: Working on Tasks
 description:
   Creating a task, reading the task page, and working its steps in the web
-  app (answering, finishing, waiting, commenting, editing the plan and
-  adding to the case file).
+  app (answering, finishing, wait steps and timers, commenting, editing the
+  plan and adding to the case file).
 ---
 
 This page is the task page and the step page, from top to bottom, and what
@@ -114,7 +114,8 @@ A step appears in two places:
 
 The step page shows, from the top: the task it belongs to (tap to go back),
 the step's state, due date and whom it is for, then the question to answer
-if there is one, the description, **Fields**, the actions, **Comes after**
+if there is one, what a wait step or timer waits for, the description,
+**Fields**, the actions, **Comes after**
 (the steps before it, with the values they produced), **Earlier questions
 and waits**, **Files and notes**, and **Comments on this step**. If the task
 is not active, the page says so: the step is in nobody's queue.
@@ -124,34 +125,41 @@ page that opens straight at that step.
 
 ### What you can do to a step
 
-The buttons depend on the step's state. As a person you may act on any
-step, including one an agent is working.
+The buttons depend on the step's kind and state. As a person you may act on
+any step, including one an agent is working or watching.
 
-| State   | Actions                                              |
-| ------- | ---------------------------------------------------- |
-| Open    | **Mark done**, **Start**, **Wait**, **Drop**         |
-| Running | **Mark done**, **Release**, **Wait**, **Drop**       |
-| Asked   | **Send answer**, **Mark done**, **Resume**, **Drop** |
-| Waiting | **Mark done**, **Resume**, **Drop**                  |
-| Done    | **Reopen**                                           |
-| Dropped | **Reopen**                                           |
+| Step                         | Actions                                                     |
+| ---------------------------- | ----------------------------------------------------------- |
+| Work, open                   | **Mark done**, **Start**, **Wait on something**, **Drop**   |
+| Work, running                | **Mark done**, **Release**, **Wait on something**, **Drop** |
+| Asked                        | **Send answer**, **Mark done**, **Resume**, **Drop**        |
+| Wait step, at a look or late | **It happened**, **Not yet**, **Drop**                      |
+| Wait step, waiting           | **It happened**, **Look now**, **Not yet**, **Drop**        |
+| Wait step, before its turn   | **It happened**, **Drop**                                   |
+| Timer                        | **End it now**, **Drop**                                    |
+| Done or dropped              | **Reopen**                                                  |
 
-| Action      | What it does                                                                        |
-| ----------- | ----------------------------------------------------------------------------------- |
-| **Start**   | Takes the step: it is yours, running, until you finish or release it                |
-| **Release** | Lets go of a running step: it is open again, for its owner                          |
-| **Resume**  | Ends a wait or a question: the step is open again                                   |
-| **Drop**    | Asks **Why is it no longer needed?**, then **Drop the step**                        |
-| **Reopen**  | Puts a finished step back to open, keeping its field values. The reason is optional |
+| Action          | What it does                                                                        |
+| --------------- | ----------------------------------------------------------------------------------- |
+| **Start**       | Takes the step: it is yours, running, until you finish or release it                |
+| **Release**     | Lets go of a running step: it is open again, for its owner                          |
+| **Resume**      | Ends a question early: the step is open again                                       |
+| **It happened** | Completes a wait step, with its fields                                              |
+| **Not yet**     | Puts a wait step off until its next look (below)                                    |
+| **Look now**    | Brings a waiting wait step's look forward: it is ready for its owner now            |
+| **End it now**  | Completes a timer early; the steps after it are ready                               |
+| **Drop**        | Asks **Why is it no longer needed?**, then **Drop the step**                        |
+| **Reopen**      | Puts a finished step back to open, keeping its field values. The reason is optional |
 
-What each state means is in [Plans and Steps](/concepts/plans-and-steps/).
+What each kind and state means is in [Plans and Steps](/concepts/plans-and-steps/)
+and [Waiting](/concepts/waiting/).
 
 ### Marking a step done
 
 Some steps have **fields**: results the step must produce, such as a quote
 or a link. They are listed above the actions. An empty one is a text box;
-type into it and press **Mark done**, and what you typed is saved with the
-step.
+type into it and press **Mark done** (**It happened** on a wait step), and
+what you typed is saved with the step.
 
 A required field that is empty stops the step from being done: the field is
 marked, with _Fill this in to mark the step done_. Optional fields say
@@ -160,19 +168,51 @@ marked, with _Fill this in to mark the step done_. Optional fields say
 A filled field shows its value and who filled it. Tap its pencil to change
 it on its own, even after the step is done.
 
+### A wait step
+
+A wait step is something outside Koll that has to happen, such as _Painters
+send their quotes_ or _PR #212 merged_. Its owner is whoever will say it
+happened. Opened, it shows:
+
+| Line          | What it says                                                                           |
+| ------------- | -------------------------------------------------------------------------------------- |
+| The top line  | Where it stands: _Waiting_, _Your look: did it happen?_, _2 days late: did it happen?_ |
+| **Who looks** | The owner                                                                              |
+| **Started**   | When its turn came: the steps before it were finished                                  |
+| **Due**       | When it should have happened, red once it has passed                                   |
+| **Next look** | When the owner is next asked to look, or _Now_                                         |
+| The looks     | Each **Not yet** so far, who said it, when, and what they saw                          |
+
+At a look, press **It happened** if it did. If not, **Not yet** asks:
+
+- **What did you see?**: optional, such as _2 of 3 quotes in_.
+- **Look again**: a time, or **+1h**, **tomorrow 09:00**, **mon 09:00** or
+  **+1w**. Left empty, the next look is the step's own (every few days, if
+  it has one) or its due.
+- **Move the due**: when it will clearly take longer. Past the due it is
+  required (**New due**): a wait never goes on past its due unless someone
+  moves it.
+
+A timer shows when it started and when it ends; the clock completes it.
+
 ### Waiting on something
 
-**Wait** pauses the step on the outside world or the clock:
+A work step can turn out to need something first: CI to go green, a reply.
+**Wait on something** adds a wait step for it just before the step:
 
-- **Waiting on**: who or what, such as _3 painters for quotes_.
-- **Until**: when the step opens again by itself. Type a time or tap **+1h**,
-  **tomorrow 09:00**, **mon 09:00** or **+1w**. Leave it empty to wait until
-  someone resumes the step.
+- **What has to happen**: the wait step's title, such as _CI on #212
+  green_. Left empty, it is _Check back on_ the step.
+- **Look again**: when to look, with the same shortcuts as **Not yet**.
+  Required.
+- **Due**: when it should have happened; left empty, the time you look
+  again.
+- **Who looks**: you, unless you choose someone else, such as an agent
+  that watches pull requests.
 - **Note**: optional.
 
-Fill in at least one of **Waiting on** and **Until**, and press **Pause the
-step**. The step moves to **Waiting**, where you can end the wait early. See
-[Waiting: ask and wait](/concepts/waiting/).
+Press **Add the wait**. The step now comes after the new wait step, is let
+go if it was running, and is ready again for its owner once the wait is
+done. See [Waiting found while working](/concepts/waiting/#waiting-found-while-working).
 
 ### Answering a question
 
@@ -218,9 +258,18 @@ plan that is one plain list folds its finished steps under **N finished**.
 
 Press **Edit** on the **Plan** heading (or **Add steps** on a task with
 none). Every section ends in **Add a step**: type a title, press **Add** or
-Enter, and type the next. A step you add is **For** you unless you choose
-someone else beside it. Set its description, due date and order by editing
-it. Press **Done** to leave edit mode.
+Enter, and type the next. Under the title, choose what kind of step it is:
+
+| Kind      | For                                  | Its times                                                                                                                                                          |
+| --------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Step**  | Something a member does              | None here; set a due by editing it                                                                                                                                 |
+| **Wait**  | Something outside Koll has to happen | **Due**: `1w` (in a week) until you change it; a duration like `5d` counts from its turn, a time like `fri 09:00` is fixed. **Look every**: optional, such as `2d` |
+| **Timer** | Time has to pass                     | **Lasts, or until**: a duration such as `2d`, or a time such as `2027-05-01`                                                                                       |
+
+A step or a wait is **For** you (**Who looks**, for a wait) unless you
+choose someone else; a timer has no owner. A wait or a timer starts when
+the steps it comes after are finished. Set a step's description and order
+by editing it. Press **Done** to leave edit mode.
 
 ### Sections and order
 
@@ -240,14 +289,17 @@ Moves are one place at a time.
 Open the step's editor from **Edit the step** in its **⋯** menu, the pencil
 on its page, or the pencil in edit mode.
 
-| Field           | What it is                                                                |
-| --------------- | ------------------------------------------------------------------------- |
-| **Title**       | What the step is, in a few words                                          |
-| **Description** | Markdown. Say what to do and when it is done                              |
-| **For**         | **Nobody yet**, you, a person, an agent, **Any human** or **Any agent**   |
-| **Section**     | Moves the step to the end of another section (with more than one section) |
-| **Due**         | A time, with the same shortcuts as a new task; **No due** clears it       |
-| **Comes after** | The steps that must be finished first                                     |
+| Field                             | What it is                                                                                             |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| **Title**                         | What the step is, in a few words                                                                       |
+| **Description**                   | Markdown. Say what to do and when it is done                                                           |
+| **Kind**                          | Step, wait or timer; only before the step's turn has come                                              |
+| **For**                           | **Nobody yet**, you, a person, an agent, **Any human** or **Any agent** (**Who looks**, on a wait)     |
+| **Section**                       | Moves the step to the end of another section (with more than one section)                              |
+| **Due after its turn**, **Lasts** | A wait's due, or a timer's length, counted from its turn, such as `5d`; only before its turn           |
+| **Look every**                    | How often a wait step's owner is asked to look                                                         |
+| **Due**                           | A time, with the same shortcuts as a new task (**Until**, on a timer); **No due** clears a work step's |
+| **Comes after**                   | The steps that must be finished first                                                                  |
 
 For **Comes after**, press **Choose steps** and tick them. Steps that already
 come after this one cannot be chosen (_comes after this_): that would be a

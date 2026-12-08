@@ -5,16 +5,22 @@ import {
   IconCheck,
   IconDots,
   IconMoodEmpty,
-  IconPlayerPlay,
+  IconEye,
 } from '@tabler/icons-react';
 import { $api, errCode, errText, splitPath, type schemas } from '../api/client';
 import { useHandle, useTimeZone } from '../api/me';
 import { useMember } from '../api/task';
 import { useNow } from '../now';
 import { ago, moment } from '../time';
+import {
+  lateWords,
+  timeGroup,
+  untilWords,
+  type TimeGroup,
+} from '../task/waits';
 import { kindOf, ownerText } from '../task/logic';
 import { ItemLink } from '../components/ItemLink';
-import { Who } from '../components/Avatar';
+import { Avatar, Who } from '../components/Avatar';
 import { StepMark } from '../components/step/StepState';
 import {
   DueNote,
@@ -32,15 +38,33 @@ export const Route = createFileRoute('/waiting')({ component: Waiting });
 
 type Item = schemas['WaitingItem'];
 
-const groups: { kind: Item['kind']; title: string }[] = [
-  { kind: 'wait', title: 'Waiting on the outside' },
-  { kind: 'ask', title: 'Asked of others' },
-  { kind: 'running', title: 'Being worked on' },
+const groups: { group: TimeGroup; title: string }[] = [
+  { group: 'late', title: 'Late' },
+  { group: 'today', title: 'Today' },
+  { group: 'week', title: 'This week' },
+  { group: 'later', title: 'Later' },
 ];
 
+const kindOrder: Item['kind'][] = ['wait', 'ask', 'running'];
+
+// when is the time that places an item: a wait's next look (a timer's
+// end), else its due; an ask's due; the due of a step others hold.
+const when = (it: Item) => (it.kind === 'wait' ? (it.until ?? it.due) : it.due);
+
+// The radar, grouped by when something comes back: what is already late,
+// today, within the week, and later. Within a group, wait steps and
+// timers first (each with who watches it), then questions put to others,
+// then steps others hold; each by its time.
 function Waiting() {
+  const tz = useTimeZone();
+  const now = useNow();
   const q = $api.useQuery('get', '/api/v1/me/waiting');
   const items = q.data?.items ?? [];
+  const groupOf = (it: Item): TimeGroup =>
+    it.overdue ? 'late' : timeGroup(when(it), now, tz);
+  const order = (x: Item, y: Item) =>
+    kindOrder.indexOf(x.kind) - kindOrder.indexOf(y.kind) ||
+    (when(x) ?? '\uffff').localeCompare(when(y) ?? '\uffff');
 
   return (
     <Page
@@ -57,15 +81,15 @@ function Waiting() {
           icon={<IconMoodEmpty size={32} stroke={1.5} />}
           title="Nothing in flight"
         >
-          Steps waiting on someone outside, questions to others and work held by
-          others show up here.
+          Wait steps and timers, questions to others and work held by others
+          show up here.
         </Empty>
       ) : (
         groups.map((g) => {
-          const rows = items.filter((i) => i.kind === g.kind);
+          const rows = items.filter((i) => groupOf(i) === g.group).sort(order);
           if (rows.length === 0) return null;
           return (
-            <Group key={g.kind} title={g.title} count={rows.length}>
+            <Group key={g.group} title={g.title} count={rows.length}>
               {rows.map((it) => (
                 <WaitingRow key={`${it.kind}:${it.path}`} item={it} />
               ))}
@@ -77,10 +101,12 @@ function Waiting() {
   );
 }
 
-// A line of the radar, drawn as the plan draws the step: its shape says
-// who does the work, what is in it where it stands, and only work under
-// way is in its doer's colour. Under the title: what it waits on, then the
-// task and when it is due. A wait can be ended from its menu, for when the
+// A line of the radar, drawn as the plan draws the step: a wait step or a
+// timer is a diamond (red once late), an ask or held work the shape of
+// whose work it is, and only work under way is in its doer's colour. On
+// the right, a wait's owner and when it comes back, or how late it is.
+// Under the title: whom an ask is for or who holds the step, then the task
+// and when it is due. A wait can be ended from its menu, for when the
 // outside answers early.
 function WaitingRow({ item }: { item: Item }) {
   const me = useHandle();
@@ -93,9 +119,10 @@ function WaitingRow({ item }: { item: Item }) {
   const kind = kindOf(who, member(who));
   const [error, setError] = useState<unknown>();
 
+  const timer = item.step_kind === 'timer';
   let what;
   if (item.kind === 'wait') {
-    what = item.waiting_on ? `On ${item.waiting_on}` : 'Waiting';
+    what = timer ? 'Timer' : undefined;
   } else if (item.kind === 'ask') {
     what = `Asked ${(item.to ?? []).map((t) => ownerText(t, me)).join(', ')}`;
   } else {
@@ -113,29 +140,64 @@ function WaitingRow({ item }: { item: Item }) {
           <ItemLink path={item.path}>
             <Line
               mark={
-                <StepMark
-                  state={
-                    item.kind === 'wait'
-                      ? 'paused'
-                      : item.kind === 'ask'
+                item.kind === 'running' ? (
+                  <StepMark state="running" kind={kind} tone={kind} />
+                ) : (
+                  <StepMark
+                    state={
+                      item.kind === 'ask'
                         ? 'asked'
-                        : 'running'
-                  }
-                  kind={kind}
-                  tone={item.kind === 'running' ? kind : 'quiet'}
-                />
+                        : item.overdue
+                          ? 'late'
+                          : 'waiting'
+                    }
+                    kind={
+                      item.step_kind === 'wait' || item.step_kind === 'timer'
+                        ? 'wait'
+                        : kind
+                    }
+                    tone={
+                      item.overdue && item.kind === 'wait' ? 'late' : 'quiet'
+                    }
+                    clock={item.step_kind === 'timer'}
+                  />
+                )
               }
               title={item.title}
               meta={
-                <time dateTime={item.since}>
-                  {ago(new Date(item.since), now, tz)}
-                </time>
+                item.kind === 'wait' ? (
+                  <>
+                    {!timer && item.owner && (
+                      <Avatar
+                        who={item.owner}
+                        member={member(item.owner)}
+                        size={18}
+                      />
+                    )}
+                    <span
+                      className={`min-w-0 truncate ${item.overdue ? 'font-medium text-err' : ''}`}
+                    >
+                      {item.overdue && item.due
+                        ? lateWords(item.due, now)
+                        : item.until &&
+                          (timer
+                            ? untilWords(item.until, now, tz)
+                            : `Look ${moment(new Date(item.until), now, tz)}`)}
+                    </span>
+                  </>
+                ) : (
+                  <time dateTime={item.since}>
+                    {ago(new Date(item.since), now, tz)}
+                  </time>
+                )
               }
             >
               <LineSub>
                 {what}
-                {item.until && `Opens ${moment(new Date(item.until), now, tz)}`}
-                {item.due && <DueNote due={item.due} overdue={item.overdue} />}
+                {item.due &&
+                  !(item.kind === 'wait' && (item.overdue || timer)) && (
+                    <DueNote due={item.due} overdue={item.overdue} />
+                  )}
                 {item.task_title}
               </LineSub>
             </Line>
@@ -169,8 +231,8 @@ function WaitingRow({ item }: { item: Item }) {
 
 type StepParams = { board: string; task: string; step: string };
 
-// The outside world answered early: resume the step (it is open again for
-// its owner), or mark it done here and now.
+// The outside world answered early: look now (the wait step is ready for
+// its owner), or say it happened here and now. A timer can only be ended.
 function WaitMenu({
   item,
   onError,
@@ -202,13 +264,17 @@ function WaitMenu({
     <Menu
       label={`End the wait on ${item.title}`}
       items={[
+        ...(item.step_kind === 'timer'
+          ? []
+          : [
+              {
+                label: 'Look now',
+                icon: <IconEye size={18} />,
+                onSelect: () => resume.mutate({ params }),
+              },
+            ]),
         {
-          label: 'Resume: open it again',
-          icon: <IconPlayerPlay size={18} />,
-          onSelect: () => resume.mutate({ params }),
-        },
-        {
-          label: 'Mark it done',
+          label: item.step_kind === 'timer' ? 'End it now' : 'It happened',
           icon: <IconCheck size={18} />,
           onSelect: () => complete.mutate({ params, body: {} }),
         },

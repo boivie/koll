@@ -4,11 +4,16 @@ import { $api, errCode, splitPath } from '../../api/client';
 import { useTimeZone } from '../../api/me';
 import { useAfterWrite, type Section, type Step } from '../../api/task';
 import { laterSteps } from '../../task/logic';
+import type { StepKind } from '../../task/waits';
 import { inputTime } from '../../time';
 import { Button, ErrorLine, inputCls } from '../../ui';
 import { DueInput, FormRow, OwnerSelect } from './inputs';
 
 type Draft = {
+  kind: StepKind;
+  within: string;
+  every: string;
+  for: string;
   title: string;
   description: string;
   owner: string;
@@ -19,6 +24,10 @@ type Draft = {
 
 function draftOf(step: Step, tz: string): Draft {
   return {
+    kind: step.kind,
+    within: step.within ?? '',
+    every: step.every ?? '',
+    for: step.for ?? '',
     title: step.title,
     description: step.description,
     owner: step.owner ?? '',
@@ -32,7 +41,9 @@ const sameSet = (a: string[], b: string[]) =>
   a.length === b.length && a.every((x) => b.includes(x));
 
 // Edits a step's title, description, owner, due, the steps it comes after
-// and its section. Only what changed is sent, against the version read when
+// and its section; before its first turn, its kind and, for a wait or a
+// timer, how long after its turn it is due or lasts; and how often a wait
+// step's owner looks. Only what changed is sent, against the version read when
 // editing began; if someone changed the step meanwhile the editor keeps
 // what the person typed and offers to save it over the newer step.
 export function StepEditor({
@@ -74,6 +85,10 @@ export function StepEditor({
     d.description !== base.draft.description ||
     d.owner !== base.draft.owner ||
     d.due !== base.draft.due ||
+    d.kind !== base.draft.kind ||
+    d.within !== base.draft.within ||
+    d.every !== base.draft.every ||
+    d.for !== base.draft.for ||
     !sameSet(d.after, base.draft.after) ||
     d.section !== base.draft.section;
 
@@ -86,7 +101,11 @@ export function StepEditor({
       if (d.title.trim() !== b.title) body.title = d.title.trim();
       if (d.description !== b.description) body.description = d.description;
       if (d.owner !== b.owner) body.owner = d.owner;
+      if (d.kind !== b.kind) body.kind = d.kind;
       if (d.due.trim() !== b.due) body.due = d.due.trim();
+      if (d.within.trim() !== b.within) body.within = d.within.trim();
+      if (d.every.trim() !== b.every) body.every = d.every.trim();
+      if (d.for.trim() !== b.for) body.for = d.for.trim();
       if (!sameSet(d.after, b.after)) {
         body.after = d.after.map((p) => splitPath(p).step!);
       }
@@ -137,15 +156,34 @@ export function StepEditor({
           className={`${inputCls} resize-y`}
         />
       </FormRow>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <FormRow label="For" htmlFor={`${uid}-owner`}>
-          <OwnerSelect
-            id={`${uid}-owner`}
-            board={board}
-            value={d.owner}
-            onChange={(v) => set('owner', v)}
-          />
+      {!step.started_at && (
+        <FormRow label="Kind" htmlFor={`${uid}-kind`}>
+          <select
+            id={`${uid}-kind`}
+            value={d.kind}
+            onChange={(e) => set('kind', e.target.value as StepKind)}
+            className={inputCls}
+          >
+            <option value="work">Step: something a member does</option>
+            <option value="wait">Wait: something outside happens</option>
+            <option value="timer">Timer: time passes</option>
+          </select>
         </FormRow>
+      )}
+      <div className="grid gap-3 sm:grid-cols-2">
+        {d.kind !== 'timer' && (
+          <FormRow
+            label={d.kind === 'wait' ? 'Who looks' : 'For'}
+            htmlFor={`${uid}-owner`}
+          >
+            <OwnerSelect
+              id={`${uid}-owner`}
+              board={board}
+              value={d.owner}
+              onChange={(v) => set('owner', v)}
+            />
+          </FormRow>
+        )}
         {sections.length > 1 && (
           <FormRow label="Section" htmlFor={`${uid}-section`}>
             <select
@@ -163,7 +201,44 @@ export function StepEditor({
           </FormRow>
         )}
       </div>
-      <FormRow label="Due" htmlFor={`${uid}-due`}>
+      {d.kind !== 'work' && !step.started_at && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <FormRow
+            label={d.kind === 'wait' ? 'Due after its turn' : 'Lasts'}
+            htmlFor={`${uid}-span`}
+            hint="Counted from when the steps before it are finished, such as 5d."
+          >
+            <input
+              id={`${uid}-span`}
+              value={d.kind === 'wait' ? d.within : d.for}
+              onChange={(e) =>
+                set(d.kind === 'wait' ? 'within' : 'for', e.target.value)
+              }
+              placeholder="5d"
+              className={inputCls}
+            />
+          </FormRow>
+        </div>
+      )}
+      {d.kind === 'wait' && (
+        <FormRow
+          label="Look every"
+          htmlFor={`${uid}-every`}
+          hint="Its owner is asked to look this often until its due."
+        >
+          <input
+            id={`${uid}-every`}
+            value={d.every}
+            onChange={(e) => set('every', e.target.value)}
+            placeholder="Optional, such as 2d"
+            className={inputCls}
+          />
+        </FormRow>
+      )}
+      <FormRow
+        label={d.kind === 'timer' ? 'Until' : 'Due'}
+        htmlFor={`${uid}-due`}
+      >
         <DueInput
           id={`${uid}-due`}
           value={d.due}
