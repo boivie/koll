@@ -152,7 +152,9 @@ koll complete house/paint-the-house/not-before-wednesday
 koll claim house/paint-the-house/call-the-painters
 ```
 
-A timer's due can also be moved with `koll step edit <step> --until …`. A timer cannot be claimed, asked on or
+In the web app, a step that only timers hold has **Do it now**, which ends
+them and starts the step in one go. A timer's due can also be moved with
+`koll step edit <step> --until …`. A timer cannot be claimed, asked on or
 resumed, and `koll wait` on a timer is refused.
 
 ## Asks: waiting on a member

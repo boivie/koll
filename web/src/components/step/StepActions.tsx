@@ -6,13 +6,15 @@ import {
   IconEye,
   IconHandStop,
   IconPlayerPlay,
+  IconPlayerTrackNext,
   IconTrash,
 } from '@tabler/icons-react';
 import { $api, errCode, splitPath, type ApiError } from '../../api/client';
 import { useAfterWrite, type Step } from '../../api/task';
-import { actions, type Action } from '../../task/logic';
+import { actions, heldByTimers, holders, type Action } from '../../task/logic';
 import { Button, ErrorLine, inputCls } from '../../ui';
-import { useHandle } from '../../api/me';
+import { useHandle, useTimeZone } from '../../api/me';
+import { moment } from '../../time';
 import { useNow } from '../../now';
 import { durationWords, waitOverdue } from '../../task/waits';
 import { OwnerSelect } from '../plan/inputs';
@@ -23,7 +25,9 @@ type Form = 'wait' | 'notyet' | 'drop' | 'reopen' | undefined;
 // What a person can do to a step: finish it (sending the fields they
 // filled in), take it or let it go, put a wait in front of it, resume it,
 // drop it, or reopen it. A wait step is finished with "It happened" and
-// put off with "Not yet"; a timer can be ended early.
+// put off with "Not yet"; a timer can be ended early. A step that is not
+// ready says what holds it, and one that only timers hold can be started
+// now, ending them.
 export function StepActions({
   step,
   drafts,
@@ -72,9 +76,15 @@ export function StepActions({
     '/api/v1/boards/{board}/tasks/{task}/steps/{step}/resume',
     opts
   );
+  const startNow = $api.useMutation(
+    'post',
+    '/api/v1/boards/{board}/tasks/{task}/steps/{step}/start-now',
+    opts
+  );
   const busy =
     complete.isPending ||
     claim.isPending ||
+    startNow.isPending ||
     release.isPending ||
     resume.isPending;
 
@@ -115,6 +125,21 @@ export function StepActions({
 
   return (
     <div>
+      {step.state === 'open' && !step.ready && step.kind === 'work' && (
+        <Held step={step} />
+      )}
+      {has('startnow') && (
+        <Button
+          tone="primary"
+          big
+          className="w-full"
+          disabled={busy}
+          onClick={() => startNow.mutate({ params: { path } })}
+        >
+          <IconPlayerTrackNext size={18} aria-hidden />
+          {startNow.isPending ? 'Starting…' : 'Do it now'}
+        </Button>
+      )}
       {doneIsPrimary && (
         <Button
           tone="primary"
@@ -220,6 +245,51 @@ export function StepActions({
       {form === 'drop' && <DropForm path={path} onDone={opts.onSuccess} />}
       {form === 'reopen' && <ReopenForm path={path} onDone={opts.onSuccess} />}
     </div>
+  );
+}
+
+// Held says why an open step is not ready: its task is not active, or
+// the steps it comes after that are not done. Timers, the one holder a
+// person may simply end, say until when and what Do it now does.
+function Held({ step }: { step: Step }) {
+  const now = useNow();
+  const tz = useTimeZone();
+  if (step.task_state !== 'active') {
+    return (
+      <p className="mb-2 text-sm text-ink-2">
+        Not ready: the task is{' '}
+        {step.task_state === 'on_hold' ? 'on hold' : step.task_state}.
+      </p>
+    );
+  }
+  const hs = holders(step);
+  if (hs.length === 0) return null;
+  if (heldByTimers(step)) {
+    return (
+      <p className="mb-2.5 text-sm text-ink-2">
+        {hs.map((h, i) => (
+          <span key={h.path}>
+            {i === 0 ? 'Waits for ' : ' and '}
+            <span className="font-medium text-ink">{h.title}</span>
+            {h.due && `, until ${moment(new Date(h.due), now, tz)}`}
+          </span>
+        ))}
+        . Do it now ends {hs.length > 1 ? 'them' : 'it'} early and starts this
+        step.
+      </p>
+    );
+  }
+  return (
+    <p className="mb-2 text-sm text-ink-2">
+      Not ready: it comes after{' '}
+      {hs.map((h, i) => (
+        <span key={h.path}>
+          {i > 0 && (i === hs.length - 1 ? ' and ' : ', ')}
+          <span className="font-medium text-ink">{h.title}</span>
+        </span>
+      ))}
+      .
+    </p>
   );
 }
 

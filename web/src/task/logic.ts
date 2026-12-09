@@ -116,14 +116,38 @@ export function matchMembers<M extends MemberLike>(
 type StepLike = {
   kind?: StepKind;
   state: StepState;
+  ready?: boolean;
+  task_state?: string;
   claimed_by?: string;
   started_at?: string;
   wait?: { flavor: 'ask' | 'wait' } | null;
+  after?: { kind?: StepKind; state: StepState }[];
 };
+
+// holders are the steps a step comes after that are not done or dropped:
+// what keeps an open step from being ready on an active task.
+export function holders<A extends { state: StepState }>(step: {
+  after?: A[];
+}): A[] {
+  return (step.after ?? []).filter((a) => !finished(a.state));
+}
+
+// heldByTimers says whether running timers are all that keep an open step
+// from being ready: ending them now (Do it now) starts it earlier than the
+// plan said, and is all it takes.
+export function heldByTimers(step: StepLike): boolean {
+  if (step.state !== 'open' || step.task_state !== 'active') return false;
+  const hs = holders(step);
+  return (
+    hs.length > 0 &&
+    hs.every((a) => a.kind === 'timer' && a.state === 'waiting')
+  );
+}
 
 export type Action =
   | 'answer'
   | 'claim'
+  | 'startnow' // end the timers holding it, and claim it
   | 'release'
   | 'complete'
   | 'wait' // work: add a wait step in front of it
@@ -134,19 +158,19 @@ export type Action =
 
 // actions are what a human can do to a step in its state. A human may
 // answer any ask, release anyone's claim and complete or drop a step
-// another member holds; the server has the last word either way. Waits
-// and timers are never claimed: a wait step is completed when it happened
-// or told "not yet" once its turn has come, and a timer can only be ended
+// another member holds; the server has the last word either way. An open
+// step is started or completed only once it is ready; one that only
+// running timers hold can be started now, ending them. Waits and timers
+// are never claimed: a wait step is completed when it happened or told
+// "not yet" once its turn has come, and a running timer can only be ended
 // early (its due moves in the editor).
 export function actions(step: StepLike): Action[] {
   if (step.kind === 'timer' && !finished(step.state)) {
-    return ['complete', 'drop'];
+    return step.state === 'waiting' ? ['complete', 'drop'] : ['drop'];
   }
   if (step.kind === 'wait') {
     if (step.state === 'open') {
-      return step.started_at
-        ? ['complete', 'notyet', 'drop']
-        : ['complete', 'drop'];
+      return step.started_at ? ['complete', 'notyet', 'drop'] : ['drop'];
     }
     if (step.state === 'waiting' && step.wait?.flavor !== 'ask') {
       return ['complete', 'notyet', 'resume', 'drop'];
@@ -154,6 +178,11 @@ export function actions(step: StepLike): Action[] {
   }
   switch (step.state) {
     case 'open':
+      if (step.ready === false) {
+        return heldByTimers(step)
+          ? ['startnow', 'wait', 'drop']
+          : ['wait', 'drop'];
+      }
       return ['complete', 'claim', 'wait', 'drop'];
     case 'running':
       return ['complete', 'release', 'wait', 'drop'];

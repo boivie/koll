@@ -60,6 +60,10 @@ into `backups/` in the data directory.
 
 ### Changed
 
+- The web app offers Start and Mark done only on a ready step. A step that
+  is not ready says what it comes after; one that only running timers hold
+  says until when, and has Do it now, which ends the timers and starts it
+  in one change. A wait step or timer before its turn can only be dropped.
 - A step is claimed, or completed while open, only once it is ready: its
   task is active and every step it comes after is done or dropped. Until
   now `after` was advice, which let a claim skip a timer ("let it soak")

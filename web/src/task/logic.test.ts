@@ -16,7 +16,9 @@ import {
   startsCollapsed,
   taskTurn,
   turnHint,
+  type StepState,
 } from './logic.ts';
+import type { StepKind } from './waits.ts';
 
 test('a single default section hides its header', () => {
   const steps = [{ state: 'open' as const }];
@@ -108,10 +110,7 @@ test('actions follow the step state', () => {
 });
 
 test('wait steps are said to have happened or not yet; timers only end', () => {
-  assert.deepEqual(actions({ kind: 'wait', state: 'open' }), [
-    'complete',
-    'drop',
-  ]);
+  assert.deepEqual(actions({ kind: 'wait', state: 'open' }), ['drop']);
   assert.deepEqual(
     actions({ kind: 'wait', state: 'open', started_at: '2027-03-01' }),
     ['complete', 'notyet', 'drop']
@@ -124,7 +123,33 @@ test('wait steps are said to have happened or not yet; timers only end', () => {
     'complete',
     'drop',
   ]);
+  assert.deepEqual(actions({ kind: 'timer', state: 'open' }), ['drop']);
   assert.ok(actions({ kind: 'work', state: 'open' }).includes('wait'));
+});
+
+test('a step that is not ready is not started, unless only timers hold it', () => {
+  type After = { kind: StepKind; state: StepState };
+  const timer: After = { kind: 'timer', state: 'waiting' };
+  const work: After = { kind: 'work', state: 'open' };
+  const done: After = { kind: 'work', state: 'done' };
+  const held = (after: After[]) => ({
+    kind: 'work' as const,
+    state: 'open' as const,
+    ready: false,
+    task_state: 'active',
+    after,
+  });
+  assert.deepEqual(actions(held([timer, done])), ['startnow', 'wait', 'drop']);
+  assert.deepEqual(actions(held([timer, work])), ['wait', 'drop']);
+  assert.deepEqual(actions({ ...held([timer]), task_state: 'on_hold' }), [
+    'wait',
+    'drop',
+  ]);
+  assert.deepEqual(actions({ ...held([{ kind: 'timer', state: 'open' }]) }), [
+    'wait',
+    'drop',
+  ]);
+  assert.ok(actions({ ...held([done]), ready: true }).includes('claim'));
 });
 
 test('a wait step at its look is its owner’s turn', () => {
