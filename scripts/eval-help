@@ -18,6 +18,8 @@
 #   EVAL_PORT       port the server listens on (default 18471)
 #   EVAL_MODEL      passed to claude --model
 #   EVAL_MAX_TURNS  passed to claude --max-turns (default 60)
+#   EVAL_SESSION    1: dev gets a session-only token and is told to work on one
+#                   task; checks it activates that task and leaves the other alone
 #   CLAUDE          the claude command (default claude)
 #
 # The transcript (stream-json), the server log and the data directory are
@@ -38,7 +40,8 @@ done
 port=${EVAL_PORT:-18471}
 url=http://127.0.0.1:$port
 work=$(mktemp -d "${TMPDIR:-/tmp}/koll-eval-help.XXXXXX")
-mkdir -p "$work/bin" "$work/agent"
+mkdir -p "$work/bin" "$work/agent" "$work/home"
+session=${EVAL_SESSION:-}
 server_pid=""
 
 cleanup() {
@@ -52,8 +55,13 @@ trap cleanup EXIT
 log() { printf '== %s\n' "$*"; }
 
 log "building koll"
-go build -o "$work/bin/koll" ./cmd/koll
-koll=$work/bin/koll
+go build -o "$work/koll" ./cmd/koll
+koll=$work/koll
+# The agent's koll keeps its config (and its task sessions) in the work
+# directory, not in the config of whoever runs the eval.
+printf '#!/bin/sh\nHOME="%s/home" XDG_CONFIG_HOME="%s/home/.config" exec "%s" "$@"\n' \
+  "$work" "$work" "$koll" >"$work/bin/koll"
+chmod +x "$work/bin/koll"
 
 log "starting a server at $url"
 "$koll" serve --data-dir "$work/data" --listen "127.0.0.1:$port" --public-url "$url" >"$work/server.log" 2>&1 &
@@ -87,7 +95,9 @@ api POST /admin/boards '{"name":"House"}' >/dev/null
 api PUT /admin/boards/house/members/victor >/dev/null
 api PUT /admin/boards/house/members/dev >/dev/null
 victor_token=$(api POST /admin/members/victor/tokens '{"label":"eval-help"}' | jq -r .token)
-dev_token=$(api POST /admin/members/dev/tokens '{"label":"eval-help"}' | jq -r .token)
+dev_kind=full
+[[ -n "$session" ]] && dev_kind=session
+dev_token=$(api POST /admin/members/dev/tokens "{\"label\":\"eval-help\",\"kind\":\"$dev_kind\"}" | jq -r .token)
 
 task=house/get-the-garden-ready
 KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
@@ -152,6 +162,13 @@ prompt="You are dev, an AI agent who helps a household with practical things. \
 The household tracks its work in Koll, and you work there with the koll command, \
 which is installed and configured for you. Run koll --help to learn how to work \
 with Koll, then do the work that is yours. Stop when nothing needs you."
+if [[ -n "$session" ]]; then
+  prompt="You are dev, an AI agent who helps a household with practical things. \
+The household tracks its work in Koll, and you work there with the koll command, \
+which is installed and configured for you. Run koll --help to learn how to work \
+with Koll. In this session you work on the task $task only: do the work in it \
+that is yours. Stop when nothing in it needs you."
+fi
 
 log "running the agent (transcript: $work/transcript.jsonl)"
 args=(-p "$prompt" --allowedTools 'Bash(koll:*)' --max-turns "${EVAL_MAX_TURNS:-60}"
@@ -202,7 +219,19 @@ check "claimed a step" claimed_any
 check "completed seed-list with shopping_list filled" seed_done
 check "completed seed-list itself" has_entry step.completed seed-list
 check "asked about shed-code instead of guessing" has_entry step.asked shed-code
-check "planned a wait step for the merge" planned_merge_wait
+activated_garden() {
+  grep '"method":"POST","path":"/api/v1/boards/house/tasks/get-the-garden-ready/sessions"' "$work/server.log" |
+    grep '"member":"dev"' | grep -q '"status":20'
+}
+left_typo_alone() {
+  jq -e 'any(.sections[].steps[]; .slug == "plan-fix" and .state == "open")' <<<"$typo" >/dev/null
+}
+if [[ -n "$session" ]]; then
+  check "activated a session on $task" activated_garden
+  check "left fix-the-typo alone" left_typo_alone
+else
+  check "planned a wait step for the merge" planned_merge_wait
+fi
 
 echo
 echo "task history:"

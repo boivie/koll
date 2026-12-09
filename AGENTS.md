@@ -51,6 +51,7 @@ in CI; run it by hand after changing the guide or the CLI's output:
 
 ```bash
 scripts/eval-help                      # EVAL_MODEL, EVAL_MAX_TURNS, EVAL_PORT to vary it
+EVAL_SESSION=1 scripts/eval-help       # the same with a session-only token on one task
 ```
 
 It prints the agent's commands, a pass or FAIL per check, and the work
