@@ -286,8 +286,10 @@ func (s *Service) CompleteStep(ctx context.Context, actor Actor, ref SectionRef,
 		}
 		// Completing an open step is claiming and finishing it at once, so it
 		// takes a ready step too. A running or waiting step already had its
-		// turn.
-		if st.State == StepOpen {
+		// turn. A wait step is the exception: its event can happen before its
+		// turn, and saying so then is a fact, not work done out of order; the
+		// steps after it still wait for everything else they come after.
+		if st.State == StepOpen && kindOf(st) != StepKindWait {
 			if err := c.notReady(pc, st, "complete"); err != nil {
 				return err
 			}

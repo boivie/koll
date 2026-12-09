@@ -111,12 +111,9 @@ func (c *cmd) holderWords(pc *planCtx, h store.Step) (string, string, error) {
 			w += " and due " + timeWords(*h.Due)
 		}
 		w += " that has not happened yet"
-		// A wait step whose turn has come is its owner's to complete once it
-		// has happened; one that has not started is held itself.
-		if h.State == StepWaiting || h.StartedAt != nil {
-			return w, "when it has, completing it says so (koll complete " + path + ")", nil
-		}
-		return w, "", nil
+		// Whether or not its turn has come, completing a wait step says its
+		// event happened.
+		return w, "when it has, completing it says so (koll complete " + path + ")", nil
 	}
 	w := path + ", " + string(h.State)
 	switch {

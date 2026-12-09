@@ -110,7 +110,7 @@ test('actions follow the step state', () => {
 });
 
 test('wait steps are said to have happened or not yet; timers only end', () => {
-  assert.deepEqual(actions({ kind: 'wait', state: 'open' }), ['drop']);
+  assert.deepEqual(actions({ kind: 'wait', state: 'open' }), ['complete', 'drop']);
   assert.deepEqual(
     actions({ kind: 'wait', state: 'open', started_at: '2027-03-01' }),
     ['complete', 'notyet', 'drop']

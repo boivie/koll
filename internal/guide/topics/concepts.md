@@ -146,8 +146,10 @@ At its next look (its `every`, or its due) it is ready for its owner, and
 Once its due has passed, a wait step is **overdue**: "not yet" then needs
 a new due (`--due`). When its owner is not a person (an agent, the `agent`
 pool, or nobody), the task's driver also gets an `overdue` Attention item.
-Anyone may complete a wait step once its turn has come, without waiting
-for a look, and anyone may move its due.
+Anyone may complete a wait step at any time, without waiting for a look,
+even before its turn when the event happens early (the reply comes before
+the email step is done): the steps after it still wait for everything else
+they come after. Anyone may move its due.
 Wait steps are never claimed.
 
 **Timers.** A step of kind `timer` waits for time to pass: `--for 2d`

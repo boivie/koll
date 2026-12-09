@@ -63,14 +63,18 @@ into `backups/` in the data directory.
 - The web app offers Start and Mark done only on a ready step. A step that
   is not ready says what it comes after; one that only running timers hold
   says until when, and has Do it now, which ends the timers and starts it
-  in one change. A wait step or timer before its turn can only be dropped.
+  in one change. A timer before its turn can only be dropped; a wait step
+  before its turn can be marked as happened, or dropped.
 - A step is claimed, or completed while open, only once it is ready: its
   task is active and every step it comes after is done or dropped. Until
   now `after` was advice, which let a claim skip a timer ("let it soak")
   by accident. The refusal is the new code `not_ready` (exit 3, HTTP 409),
   and it names each step that holds it and how it moves on: a timer is
   ended early with `koll complete <timer>`, a wait step is completed by its
-  owner once it has happened. `POST …/steps/{step}/start-now` ends the
+  owner once it has happened. A wait step is the exception to the rule: its
+  event can happen before its turn (the reply comes before the email step
+  is done), so it can be completed then, and the steps after it still wait
+  for everything else they come after. `POST …/steps/{step}/start-now` ends the
   timers holding a step and claims it in one change.
 - The web app's Waiting view keeps a wait step whose look has come: under
   Today ("Did it happen?", in its owner's colour), and under Late once past

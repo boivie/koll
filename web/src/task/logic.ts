@@ -161,8 +161,8 @@ export type Action =
 // another member holds; the server has the last word either way. An open
 // step is started or completed only once it is ready; one that only
 // running timers hold can be started now, ending them. Waits and timers
-// are never claimed: a wait step is completed when it happened or told
-// "not yet" once its turn has come, and a running timer can only be ended
+// are never claimed: a wait step is completed when it happened, even before
+// its turn, and told "not yet" once its turn has come, and a running timer can only be ended
 // early (its due moves in the editor).
 export function actions(step: StepLike): Action[] {
   if (step.kind === 'timer' && !finished(step.state)) {
@@ -170,7 +170,9 @@ export function actions(step: StepLike): Action[] {
   }
   if (step.kind === 'wait') {
     if (step.state === 'open') {
-      return step.started_at ? ['complete', 'notyet', 'drop'] : ['drop'];
+      return step.started_at
+        ? ['complete', 'notyet', 'drop']
+        : ['complete', 'drop'];
     }
     if (step.state === 'waiting' && step.wait?.flavor !== 'ask') {
       return ['complete', 'notyet', 'resume', 'drop'];

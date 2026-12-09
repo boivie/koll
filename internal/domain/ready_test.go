@@ -70,6 +70,28 @@ func TestNotReady_HeldByAWaitStep(t *testing.T) {
 	w.must(w.s.ClaimStep(w.ctx, w.pm, paint))
 }
 
+// A wait step's event can happen before its turn: it is completed then,
+// and the steps after it still wait for the rest of what they come after.
+func TestWaitStep_CompletedBeforeItsTurn(t *testing.T) {
+	w := newWorld(t)
+	ref := w.task("Paint")
+	email := w.step(ref, "Email the painters")
+	reply := w.addStep(ref, NewStep{Title: "Painters reply", Kind: StepKindWait, Owner: "victor", Within: "5d", After: []string{email.Name}})
+	hire := w.addStep(ref, NewStep{Title: "Hire", After: []string{email.Name, reply.Name}})
+	w.must(w.s.CompleteStep(w.ctx, w.victor, reply, nil))
+	if sv := w.stepView(reply).Step; sv.State != StepDone || sv.StartedAt != nil {
+		t.Fatalf("wait step completed before its turn: %+v", sv)
+	}
+	w.wantNotReady(w.pm, hire, "step house/paint/hire is not ready: it comes after house/paint/email-the-painters, "+
+		"open; claim it when that is done or dropped")
+	w.must(w.s.CompleteStep(w.ctx, w.pm, email, nil))
+	// Its turn comes with the step done already: no wait starts.
+	if sv := w.stepView(reply).Step; sv.State != StepDone {
+		t.Fatalf("wait step after its turn came: %+v", sv)
+	}
+	w.must(w.s.ClaimStep(w.ctx, w.pm, hire))
+}
+
 // A step after work names that work, its state and who has it; with
 // several holders, every one is listed.
 func TestNotReady_HeldByWork(t *testing.T) {

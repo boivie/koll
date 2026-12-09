@@ -96,8 +96,9 @@ kept on the step, so its looks and what was seen at each are on record
 (`koll show <step>`). Once the due has passed, not yet needs a new due
 (`--due`).
 
-Anyone may complete a wait step once its turn has come, without a look,
-and drop it at any time. Anyone
+Anyone may complete a wait step at any time, without a look, even before
+its turn when the event happens early; the steps after it still wait for
+everything else they come after. Anyone may drop it at any time. Anyone
 may move its due, agents included: with `koll wait <step> --due …` at a
 look, or with `koll step edit <step> --due …`. Every move is in the
 [history](/concepts/history/). `koll resume <step>` on a waiting wait step
