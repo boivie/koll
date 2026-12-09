@@ -60,6 +60,11 @@ into `backups/` in the data directory.
 
 ### Changed
 
+- `koll waiting` (`GET /me/waiting`) keeps a wait step whose look has come
+  until it is done or waits again: "look due", and overdue once past its
+  due, so a missed event stays on the radar. `--mine` lists them too.
+  Waiting items carry `started_at` and `look_due`; a timer's time is
+  printed once.
 - The web app's Waiting view is grouped by when each thing comes back:
   Late, Today, This week and Later; wait steps and timers first, each with
   its owner and next look, then asks for others, then steps others hold.

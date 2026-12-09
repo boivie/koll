@@ -228,11 +228,11 @@ On a work step: the work turned out to need something outside Koll first. A wait
 koll waiting
 ```
 
-List what is in flight across your boards that is not your turn: wait steps and timers waiting (by next look, with owner and due), asks for other members, and steps other members hold. Only active tasks count. `--mine` lists only the waiting wait steps you own: what a watcher reads when it starts. A wait step whose look has come is in `koll next` instead.
+List what is in flight across your boards that is not your turn: wait steps and timers waiting (by next look, with owner and due), asks for other members, and steps other members hold. Only active tasks count. A wait step whose look has come stays listed ("look due", and overdue once past its due) until it is done or its owner says not yet; its owner also has it in `koll next`. `--mine` lists only the wait steps you own, waiting or due a look: what a watcher reads when it starts.
 
 | Flag | Description |
 | ---- | ----------- |
-| `--mine` | only the waiting wait steps you own |
+| `--mine` | only the wait steps you own |
 
 ### koll whoami
 

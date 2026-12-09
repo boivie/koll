@@ -550,7 +550,7 @@ type Queue struct {
 
 // WaitingItem is something in flight outside your hands.
 type WaitingItem struct {
-	Kind      string     `json:"kind" enum:"wait,ask,running" doc:"wait: a wait step or timer waiting; ask: a question for someone else; running: someone else holds the step."`
+	Kind      string     `json:"kind" enum:"wait,ask,running" doc:"wait: a wait step or timer waiting, or a wait step whose look has come (look_due); ask: a question for someone else; running: someone else holds the step."`
 	StepKind  string     `json:"step_kind,omitempty" enum:"work,wait,timer" doc:"wait and ask: the step's kind."`
 	Path      string     `json:"path" doc:"The step's path."`
 	Task      string     `json:"task" doc:"The task's path."`
@@ -558,7 +558,7 @@ type WaitingItem struct {
 	Title     string     `json:"title"`
 	Due       *time.Time `json:"due,omitempty" doc:"An ask's due; else the step's, else the task's."`
 	Overdue   bool       `json:"overdue,omitempty"`
-	Since     time.Time  `json:"since" doc:"When the wait or the claim began."`
+	Since     time.Time  `json:"since" doc:"When the wait or the claim began; for a look due, when the look came."`
 	WaitID    int64      `json:"wait_id,omitempty"`
 	WaitingOn string     `json:"waiting_on,omitempty"`
 	Until     *time.Time `json:"until,omitempty" doc:"wait: the next look, or a timer's due."`
@@ -566,10 +566,12 @@ type WaitingItem struct {
 	AskedBy   string     `json:"asked_by,omitempty" doc:"Who asked, or who started the wait."`
 	ClaimedBy string     `json:"claimed_by,omitempty"`
 	Owner     string     `json:"owner,omitempty" doc:"wait and ask: whom the step is for, a handle, human or agent; absent for nobody."`
+	StartedAt *time.Time `json:"started_at,omitempty" doc:"wait: when the step's turn came, which its due is counted from."`
+	LookDue   bool       `json:"look_due,omitempty" doc:"wait: the wait step's look has come and it is open, its owner's turn to say whether it happened (overdue once past its due). It has no next look."`
 }
 
-// Waiting is GET /me/waiting: wait steps and timers by next look, then asks
-// for others by due, then steps others hold.
+// Waiting is GET /me/waiting: wait steps and timers by next look (those due
+// a look first), then asks for others by due, then steps others hold.
 type Waiting struct {
 	Items []WaitingItem `json:"items"`
 }

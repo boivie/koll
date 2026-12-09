@@ -21,11 +21,13 @@ type QueueRow struct {
 	StepDue   *time.Time
 	Since     time.Time // when the item began: claimed, created, asked, added
 
-	StepKind      string // ready and wait: work, wait or timer
-	OwnerKind     string // ready, wait and ask
-	OwnerMemberID int64  // ready, wait and ask
-	ClaimedBy     int64  // running
-	Wait          Wait   // ask and wait
+	StepKind      string     // ready and wait: work, wait or timer
+	StartedAt     *time.Time // wait: when the step's turn came
+	LookDue       bool       // wait: a wait step whose look has come, open for its owner
+	OwnerKind     string     // ready, wait and ask
+	OwnerMemberID int64      // ready, wait and ask
+	ClaimedBy     int64      // running
+	Wait          Wait       // ask and wait
 	Attention     Attention
 }
 
@@ -129,40 +131,71 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 }
 
 // Waiting lists what is in flight outside a member's hands on the active
-// tasks of their boards: the current waits, the current asks for neither
-// them nor their pool, and the steps others hold. With mine, it lists only
-// the waiting wait steps the member owns.
+// tasks of their boards: the current waits, the wait steps whose look has
+// come (they still wait on the outside world, and an overdue one is what a
+// person must hear of), the current asks for neither them nor their pool,
+// and the steps others hold. With mine, it lists only the wait steps the
+// member owns, waiting or due a look.
 func (r Reader) Waiting(ctx context.Context, memberID int64, pool string, mine bool) ([]QueueRow, error) {
 	var out []QueueRow
 	scanWaitRow := func(kind string) func(sc scanner) (QueueRow, error) {
 		return func(sc scanner) (QueueRow, error) {
 			var w Wait
-			var until, due NullTime
+			var until, due, started NullTime
 			var created Time
 			var ownerKind, stepKind string
 			var owner int64
 			row, err := scanQueue(kind, sc, &w.ID, &w.StepID, &w.Flavor, &w.WaitingOn, &until, &w.Prompt, &w.CreatedBy, &created,
-				&ownerKind, &owner, &stepKind, &due)
+				&ownerKind, &owner, &stepKind, &due, &started)
 			w.Until, w.CreatedAt, w.Due = ptr(until), created.Time, ptr(due)
-			row.Wait, row.Since = w, created.Time
+			row.Wait, row.Since, row.StartedAt = w, created.Time, ptr(started)
 			row.OwnerKind, row.OwnerMemberID, row.StepKind = ownerKind, owner, stepKind
 			return row, err
 		}
 	}
 	const waitSelect = `SELECT ` + queueCols + `, w.id, w.step_id, w.flavor, w.waiting_on, w.until, w.prompt, w.created_by, w.created_at,
-			COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.kind, w.due
+			COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.kind, w.due, s.started_at
 		FROM waits w JOIN steps s ON s.id = w.step_id` + queueFrom + `
 		WHERE w.resolved_at IS NULL AND t.state = 'active'`
 
+	// A wait step whose look has come is ready (ready is set on open steps
+	// of active tasks only). It is in flight since its last wait ended, or
+	// since its turn when its due had passed by then.
+	const lookSelect = `SELECT ` + queueCols + `, COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.started_at,
+			COALESCE((SELECT MAX(w.resolved_at) FROM waits w WHERE w.step_id = s.id), s.started_at, s.created_at)
+		FROM steps s` + queueFrom + `
+		WHERE s.ready = 1 AND s.kind = 'wait'`
+	scanLook := func(sc scanner) (QueueRow, error) {
+		var started NullTime
+		var since Time
+		var ownerKind string
+		var owner int64
+		row, err := scanQueue("wait", sc, &ownerKind, &owner, &started, &since)
+		row.OwnerKind, row.OwnerMemberID, row.StartedAt, row.Since = ownerKind, owner, ptr(started), since.Time
+		row.StepKind, row.LookDue = "wait", true
+		return row, err
+	}
+
 	if mine {
-		return list(ctx, r.q, "waits", scanWaitRow("wait"), waitSelect+` AND w.flavor = 'wait'
+		waits, err := list(ctx, r.q, "waits", scanWaitRow("wait"), waitSelect+` AND w.flavor = 'wait'
 			AND s.kind = 'wait' AND s.owner_member_id = ?1`, memberID)
+		if err != nil {
+			return nil, err
+		}
+		looks, err := list(ctx, r.q, "looks", scanLook, lookSelect+` AND s.owner_member_id = ?1`, memberID)
+		return append(waits, looks...), err
 	}
 	waits, err := list(ctx, r.q, "waits", scanWaitRow("wait"), waitSelect+` AND w.flavor = 'wait'`, memberID)
 	if err != nil {
 		return nil, err
 	}
 	out = append(out, waits...)
+
+	looks, err := list(ctx, r.q, "looks", scanLook, lookSelect, memberID)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, looks...)
 
 	asks, err := list(ctx, r.q, "asks", scanWaitRow("ask"), waitSelect+` AND w.flavor = 'ask'
 		AND NOT EXISTS (SELECT 1 FROM wait_targets wt WHERE wt.wait_id = w.id AND (wt.member_id = ?1 OR wt.pool = ?2))`,

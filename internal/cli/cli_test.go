@@ -324,6 +324,7 @@ func TestWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.koll("pm", "next")
+	h.koll("pm", "waiting", "--mine")
 	h.koll("pm", "wait", "paint-the-house/3-painters-send-quotes", "--on", "the last painter")
 	h.koll("pm", "wait", "paint-the-house/3-painters-send-quotes", "--until", "+4d")
 	h.koll("pm", "wait", "paint-the-house/3-painters-send-quotes", "--until", "+1d", "--note", "2 of 3 in")
@@ -339,6 +340,7 @@ func TestWaiting(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.koll("pm", "next")
+	h.koll("victor", "waiting")
 	h.koll("pm", "wait", "paint-the-house/delivery", "--note", "not yet")
 	h.koll("pm", "wait", "paint-the-house/delivery", "--due", "+1d", "--note", "the shop says tomorrow")
 	h.koll("pm", "log", "paint-the-house", "--limit", "8")

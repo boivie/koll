@@ -46,7 +46,7 @@ func toWaiting(items []domain.WaitingItem) types.Waiting {
 			Kind: it.Kind, Path: itemPath(it.Board, it.Task, it.Step), Task: itemPath(it.Board, it.Task, ""),
 			TaskTitle: it.TaskTitle, Title: it.StepTitle, Due: it.Due, Overdue: it.Overdue, Since: it.Since,
 			WaitID: it.WaitID, WaitingOn: it.WaitingOn, Until: it.Until, To: it.To, AskedBy: it.AskedBy, ClaimedBy: it.ClaimedBy,
-			Owner: it.Owner, StepKind: it.StepKind,
+			Owner: it.Owner, StepKind: it.StepKind, StartedAt: it.StartedAt, LookDue: it.LookDue,
 		})
 	}
 	return out

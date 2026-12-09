@@ -145,9 +145,11 @@ func (a *app) waitingCmd() *cobra.Command {
 		Short: "What is in flight outside your hands: wait steps and timers, asks for others, steps others hold",
 		Long: `List what is in flight across your boards that is not your turn: wait steps
 and timers waiting (by next look, with owner and due), asks for other
-members, and steps other members hold. Only active tasks count. --mine
-lists only the waiting wait steps you own: what a watcher reads when it
-starts. A wait step whose look has come is in koll next instead.`,
+members, and steps other members hold. Only active tasks count. A wait step
+whose look has come stays listed ("look due", and overdue once past its
+due) until it is done or its owner says not yet; its owner also has it in
+koll next. --mine lists only the wait steps you own, waiting or due a look:
+what a watcher reads when it starts.`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.client()
@@ -166,7 +168,7 @@ starts. A wait step whose look has come is in koll next instead.`,
 			return a.emit(raw, func(w io.Writer) {
 				if len(res.Items) == 0 {
 					if mine {
-						fmt.Fprintln(w, "no wait steps of yours are waiting")
+						fmt.Fprintln(w, "no wait steps of yours are waiting or due a look")
 					} else {
 						fmt.Fprintln(w, "nothing in flight outside your hands")
 					}
@@ -176,6 +178,9 @@ starts. A wait step whose look has come is in koll next instead.`,
 					switch it.Kind {
 					case "wait":
 						what = waitWords(it.StepKind, types.Wait{Flavor: "wait", WaitingOn: it.WaitingOn, Until: it.Until})
+						if it.LookDue {
+							what = "look due since " + fmtTime(it.Since)
+						}
 						if it.StepKind == "wait" {
 							owner = "owner " + orNone(it.Owner)
 						}
@@ -184,12 +189,17 @@ starts. A wait step whose look has come is in koll next instead.`,
 					case "running":
 						what = fmt.Sprintf("running, claimed by %s since %s", it.ClaimedBy, fmtTime(it.Since))
 					}
-					fmt.Fprintln(w, joinParts(it.Path, it.Title, kindWords(it.StepKind), what, owner, dueWords(it.Due, it.Overdue)))
+					due := dueWords(it.Due, it.Overdue)
+					if it.StepKind == "timer" {
+						// A timer waits until its due: its time is said once.
+						due = ""
+					}
+					fmt.Fprintln(w, joinParts(it.Path, it.Title, kindWords(it.StepKind), what, owner, due))
 				}
 			})
 		},
 	}
-	cmd.Flags().BoolVar(&mine, "mine", false, "only the waiting wait steps you own")
+	cmd.Flags().BoolVar(&mine, "mine", false, "only the wait steps you own")
 	return cmd
 }
 

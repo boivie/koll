@@ -174,7 +174,8 @@ told unless they were asked.
 
 `koll resume <step>` ends an ask early, without an answer; on a waiting
 wait step it brings the look forward to now. `koll waiting` lists what is
-waiting; `koll waiting --mine` the wait steps you own that are waiting.
+in flight, a wait step whose look has come included (`look due`, `overdue`
+past its due); `koll waiting --mine` the wait steps you own.
 
 ## Fields and Decisions
 

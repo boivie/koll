@@ -110,14 +110,14 @@ dev$ koll next --json
 
 victor$ koll waiting
 house/paint-the-house/painters-say-when-they-can-come · Painters say when they can come · wait step · waiting, next look 2027-03-12T12:00:00Z · owner pm · due 2027-03-15T00:00:00Z
-house/paint-the-house/spring · Not before spring · timer · waiting until 2027-04-01T00:00:00Z · due 2027-04-01T00:00:00Z
+house/paint-the-house/spring · Not before spring · timer · waiting until 2027-04-01T00:00:00Z
 house/paint-the-house/scaffold · Find a scaffold · asked dev by victor since 2027-03-01T09:05:00Z · due 2027-03-03T09:05:00Z, overdue
 house/paint-the-house/colour · Pick a colour · running, claimed by pm since 2027-03-01T09:01:00Z · due 2027-03-20T00:00:00Z
 house/paint-the-house/ladder · Borrow a ladder · running, claimed by dev since 2027-03-01T09:02:00Z · due 2027-03-20T00:00:00Z
 
 pm$ koll waiting
 house/paint-the-house/painters-say-when-they-can-come · Painters say when they can come · wait step · waiting, next look 2027-03-12T12:00:00Z · owner pm · due 2027-03-15T00:00:00Z
-house/paint-the-house/spring · Not before spring · timer · waiting until 2027-04-01T00:00:00Z · due 2027-04-01T00:00:00Z
+house/paint-the-house/spring · Not before spring · timer · waiting until 2027-04-01T00:00:00Z
 house/paint-the-house/budget · Set a budget · asked victor by pm since 2027-03-01T09:03:00Z · due 2027-03-03T09:03:00Z, overdue
 house/paint-the-house/permit · Check the permit · asked human by pm since 2027-03-01T09:04:00Z · due 2027-03-03T09:04:00Z, overdue
 house/paint-the-house/scaffold · Find a scaffold · asked dev by victor since 2027-03-01T09:05:00Z · due 2027-03-03T09:05:00Z, overdue

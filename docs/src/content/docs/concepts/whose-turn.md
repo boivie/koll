@@ -78,23 +78,26 @@ Waiting is the radar: what is moving without you. It has three groups.
 
 | Group                      | What is in it                                                         | Order                               |
 | -------------------------- | --------------------------------------------------------------------- | ----------------------------------- |
-| **Waiting on the outside** | [Wait steps and timers](/concepts/waiting/) that are waiting, with their owner, next look and due | By next look, or a timer's due |
+| **Waiting on the outside** | [Wait steps and timers](/concepts/waiting/) that are waiting or due a look, with their owner, next look and due | By next look, or a timer's due |
 | **Asked of others**        | Asks for neither you nor your pool, with their due                    | Oldest first                        |
 | **Being worked on**        | Steps other members hold                                              | Oldest first                        |
 
 ```
 $ koll waiting
 house/paint-the-house/painters-say-when-they-can-come · Painters say when they can come · wait step · waiting, next look 2027-03-12T12:00:00Z · owner pm · due 2027-03-15T00:00:00Z
-house/paint-the-house/spring · Not before spring · timer · waiting until 2027-04-01T00:00:00Z · due 2027-04-01T00:00:00Z
+house/paint-the-house/spring · Not before spring · timer · waiting until 2027-04-01T00:00:00Z
 house/paint-the-house/budget · Set a budget · asked victor by pm since 2027-03-01T09:03:00Z · due 2027-03-03T09:03:00Z, overdue
 house/paint-the-house/ladder · Borrow a ladder · running, claimed by dev since 2027-03-01T09:02:00Z · due 2027-03-20T00:00:00Z
 ```
 
 Every wait has a time, so nothing in Waiting is undated.
 
-`koll waiting --mine` lists only the waiting wait steps you own: what a
-watcher reads when it starts, to know what to watch. One whose look has
-come is in your queue instead.
+A wait step whose look has come stays listed, as `look due since …`, until
+it is done or waits again; past its due it is `overdue`. Its owner also
+has it in their queue.
+
+`koll waiting --mine` lists only the wait steps you own, waiting or due a
+look: what a watcher reads when it starts, to know what to watch.
 
 ## A task's turn on its board
 

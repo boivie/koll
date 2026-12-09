@@ -181,8 +181,9 @@ its next look (a timer, when it ends); then questions put to someone other
 than you; then steps someone else has started. Each comes in order of its
 time.
 
-A wait step whose look has come is no longer here: it is in its owner's
-**Needs me**.
+A wait step whose look has come stays here until it is done or waits
+again, under **Today**, and under **Late** once its due has passed: a
+missed event is what Late is for. It is also in its owner's **Needs me**.
 
 ### Ending a wait early
 

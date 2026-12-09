@@ -248,7 +248,9 @@ func TestWaitsAndComments(t *testing.T) {
 		t.Fatalf("resume: %d %s", r.status, r.body)
 	}
 	r = f.do("GET", "/api/v1/me/waiting?mine=true", req{token: victor})
-	if w := decode[types.Waiting](t, r); r.status != http.StatusOK || len(w.Items) != 0 {
+	// Its look has come: still in flight, due a look.
+	if w := decode[types.Waiting](t, r); r.status != http.StatusOK || len(w.Items) != 1 || !w.Items[0].LookDue ||
+		w.Items[0].StartedAt == nil || w.Items[0].Until != nil {
 		t.Fatalf("waiting: %d %s", r.status, r.body)
 	}
 	r = f.do("POST", base+"/steps/call/ask", req{token: pm, body: types.AskStep{To: []string{"victor"}, Prompt: "Number?"}})

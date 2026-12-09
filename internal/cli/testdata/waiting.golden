@@ -115,11 +115,14 @@ pm$ koll waiting --mine
 house/paint-the-house/3-painters-send-quotes · 3 painters send quotes · wait step · waiting, next look 2027-03-03T09:00:00Z · owner pm · due 2027-03-06T09:00:00Z
 
 victor$ koll waiting --mine
-no wait steps of yours are waiting
+no wait steps of yours are waiting or due a look
 
 pm$ koll next
 house/paint-the-house/3-painters-send-quotes · 3 painters send quotes · look, yours: did it happen? · due 2027-03-06T09:00:00Z
 house/paint-the-house/colour · Pick a colour · ready, yours
+
+pm$ koll waiting --mine
+house/paint-the-house/3-painters-send-quotes · 3 painters send quotes · wait step · look due since 2027-03-03T10:00:00Z · owner pm · due 2027-03-06T09:00:00Z
 
 pm$ koll wait paint-the-house/3-painters-send-quotes --on "the last painter"
 stderr| error (invalid): step house/paint-the-house/3-painters-send-quotes is a wait step: koll wait on it says not yet (--until, --due, --note); --on and --owner add a wait in front of a work step
@@ -162,6 +165,11 @@ pm$ koll next
 house/paint-the-house/delivery · Paint delivered · look, for any agent: did it happen? · due 2027-03-04T10:00:00Z, overdue
 house/paint-the-house/delivery · Paint delivered · attention (overdue): due 2027-03-04T10:00:00Z and not done: complete it, move its due, or take it over · due 2027-03-04T10:00:00Z, overdue
 house/paint-the-house/colour · Pick a colour · ready, yours
+
+victor$ koll waiting
+house/paint-the-house/delivery · Paint delivered · wait step · look due since 2027-03-04T11:00:00Z · owner agent · due 2027-03-04T10:00:00Z, overdue
+house/paint-the-house/date · Painters confirm a date · wait step · waiting, next look 2027-03-05T10:00:00Z · owner victor · due 2027-03-08T10:00:00Z
+house/paint-the-house/spring · Not before spring · timer · waiting until 2027-05-01T00:00:00Z
 
 pm$ koll wait paint-the-house/delivery --note "not yet"
 stderr| error (conflict): step house/paint-the-house/delivery was due at 2027-03-04T10:00:00Z, which has passed: a wait goes on past its due only when someone moves it; give a new due (--due), or complete or drop the step

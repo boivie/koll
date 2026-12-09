@@ -188,3 +188,72 @@ func TestAsk_Due(t *testing.T) {
 		t.Fatalf("attention after the answer %v", got)
 	}
 }
+
+// A wait step whose look has come stays on the Waiting radar, for everyone
+// and in its owner's --mine, until it is done or waits again: overdue once
+// past its due, with when its turn came and when the look did.
+func TestWaiting_LookDue(t *testing.T) {
+	w := newWorld(t)
+	ref := w.task("Ship")
+	pr := w.addStep(ref, NewStep{Title: "PR merged", Kind: StepKindWait, Owner: "pm", Within: "3d", Every: "1d"})
+	started := w.clock.Now().UTC()
+
+	find := func(items []WaitingItem) *WaitingItem {
+		for i := range items {
+			if items[i].Step == pr.Name {
+				return &items[i]
+			}
+		}
+		return nil
+	}
+	items, err := w.s.Waiting(w.ctx, w.victor, false)
+	w.must(err)
+	if it := find(items); it == nil || it.LookDue || it.Until == nil || it.StartedAt == nil || !it.StartedAt.Equal(started) {
+		t.Fatalf("waiting %+v", it)
+	}
+
+	// Its first look: due a look, not late.
+	w.clock.Advance(24*time.Hour + time.Minute)
+	_, err = w.s.ExpireDueWaits(w.ctx)
+	w.must(err)
+	looked := w.clock.Now().UTC()
+	for _, who := range []struct {
+		actor Actor
+		mine  bool
+	}{{w.victor, false}, {w.pm, false}, {w.pm, true}} {
+		items, err := w.s.Waiting(w.ctx, who.actor, who.mine)
+		w.must(err)
+		it := find(items)
+		if it == nil || !it.LookDue || it.Overdue || it.Until != nil || it.Owner != "pm" || it.StepKind != StepKindWait ||
+			!it.Since.Equal(looked) || it.StartedAt == nil || !it.StartedAt.Equal(started) {
+			t.Fatalf("look due (mine %v) %+v", who.mine, it)
+		}
+	}
+	if mine, err := w.s.Waiting(w.ctx, w.victor, true); err != nil || find(mine) != nil {
+		t.Fatalf("victor's own %+v, %v", mine, err)
+	}
+
+	// Past its due: still there, overdue.
+	w.clock.Advance(3 * 24 * time.Hour)
+	_, err = w.s.ReportOverdue(w.ctx)
+	w.must(err)
+	items, err = w.s.Waiting(w.ctx, w.victor, false)
+	w.must(err)
+	if it := find(items); it == nil || !it.LookDue || !it.Overdue {
+		t.Fatalf("overdue %+v", it)
+	}
+
+	// Not yet with a new due: waiting again, with a next look.
+	w.must(w.waitStep(w.pm, pr, WaitSpec{Due: "+2d", Note: "in review"}))
+	items, err = w.s.Waiting(w.ctx, w.victor, false)
+	w.must(err)
+	if it := find(items); it == nil || it.LookDue || it.Overdue || it.Until == nil {
+		t.Fatalf("waiting again %+v", it)
+	}
+	w.must(w.s.CompleteStep(w.ctx, w.pm, pr, nil))
+	items, err = w.s.Waiting(w.ctx, w.victor, false)
+	w.must(err)
+	if it := find(items); it != nil {
+		t.Fatalf("done, still listed %+v", it)
+	}
+}

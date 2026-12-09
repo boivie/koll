@@ -187,8 +187,10 @@ type WaitingItem struct {
 	StepKind  string // wait: a wait step or a timer
 	Due       *time.Time
 	Overdue   bool
-	Since     time.Time // when the wait began, or the claim
-	Owner     string    // wait and ask: whom the step is for, a handle or pool; "" for nobody
+	Since     time.Time  // when the wait began, the look came, or the claim
+	Owner     string     // wait and ask: whom the step is for, a handle or pool; "" for nobody
+	StartedAt *time.Time // wait: when the step's turn came
+	LookDue   bool       // wait: a wait step whose look has come; it has no current wait
 
 	WaitID    int64      // wait and ask
 	WaitingOn string     // wait
@@ -198,12 +200,14 @@ type WaitingItem struct {
 	ClaimedBy string     // running
 }
 
-// Waiting is the radar across the caller's boards: the waiting wait steps
-// and timers, by next look, then the asks for neither the caller nor their
-// pool, by due, then the steps others hold, oldest first, all on active tasks.
-// What is the caller's own turn is in Queue instead. With mine it is only
-// the waiting wait steps the caller owns: what a watcher reads when it
-// starts.
+// Waiting is the radar across the caller's boards: the wait steps and
+// timers, by next look, then the asks for neither the caller nor their
+// pool, by due, then the steps others hold, oldest first, all on active
+// tasks. A wait step whose look has come stays on it, the look's time
+// passed (so first), whoever owns it: it still waits on the outside world,
+// and past its due it is what the radar's late items are. That look is in
+// its owner's Queue too. With mine it is only the wait steps the caller
+// owns, waiting or due a look: what a watcher reads when it starts.
 func (s *Service) Waiting(ctx context.Context, actor Actor, mine bool) ([]WaitingItem, error) {
 	q, err := s.queueReader(ctx, actor)
 	if err != nil {
@@ -225,7 +229,7 @@ func (s *Service) Waiting(ctx context.Context, actor Actor, mine bool) ([]Waitin
 		it.Overdue = q.overdue(it.Due)
 		switch r.Kind {
 		case QueueWait, QueueAsk:
-			it.StepKind = r.StepKind
+			it.StepKind, it.StartedAt, it.LookDue = r.StepKind, r.StartedAt, r.LookDue
 			it.WaitID, it.WaitingOn, it.Until, it.AskedBy = r.Wait.ID, r.Wait.WaitingOn, r.Wait.Until, q.handles[r.Wait.CreatedBy]
 			it.Owner = r.OwnerKind
 			if r.OwnerKind == "member" {
@@ -263,12 +267,15 @@ func (s *Service) Waiting(ctx context.Context, actor Actor, mine bool) ([]Waitin
 }
 
 // when is what Waiting orders an item by within its group: a wait's next
-// look, an ask's due; a held step by age alone.
+// look (when it came, for one due now), an ask's due; a held step by age
+// alone.
 func (it WaitingItem) when() *time.Time {
-	switch it.Kind {
-	case QueueWait:
+	switch {
+	case it.LookDue:
+		return &it.Since
+	case it.Kind == QueueWait:
 		return it.Until
-	case QueueAsk:
+	case it.Kind == QueueAsk:
 		return it.Due
 	}
 	return nil
