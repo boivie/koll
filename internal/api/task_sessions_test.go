@@ -55,6 +55,22 @@ func TestTaskSessions_EndToEnd(t *testing.T) {
 	if r.status != http.StatusConflict || r.errCode() != "session_ended" || !strings.Contains(string(r.body), "ended by victor") {
 		t.Fatalf("me in an ended session: %d %s", r.status, r.body)
 	}
+	// Read by id outside it, it says so too.
+	r = f.do("GET", "/api/v1/task-sessions/"+in, req{token: only})
+	if v := decode[types.TaskSession](t, r); r.status != http.StatusOK || v.EndedReason != "ended" {
+		t.Fatalf("get the ended session: %d %s", r.status, r.body)
+	}
+	// Activating again takes nothing over: the session had ended.
+	r = f.do("POST", "/api/v1/boards/house/tasks/paint/sessions", req{token: only, body: types.Activate{Label: "wt-a"}})
+	b := decode[types.Activated](t, r)
+	if r.status != http.StatusCreated || b.TookOver != nil {
+		t.Fatalf("activate again: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", "/api/v1/boards/house/tasks/paint/sessions", req{token: only, body: types.Activate{Label: "wt-b"}})
+	c := decode[types.Activated](t, r)
+	if c.TookOver == nil || c.TookOver.ID != b.ID || c.TookOver.ReplacedBy != c.ID || c.TookOver.ReplacedByLabel != "wt-b" {
+		t.Fatalf("take over: %s", r.body)
+	}
 	r = f.do("GET", "/api/v1/me", req{token: only, session: "x"})
 	if r.status != http.StatusBadRequest || r.errCode() != "invalid" {
 		t.Fatalf("a bad session header: %d %s", r.status, r.body)

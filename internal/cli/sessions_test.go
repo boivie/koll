@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,6 +80,18 @@ func TestTaskSessions(t *testing.T) {
 	want(in(wtB, "pm-wt", "activate", "house/paint", "--label", "rerun"), 0)
 	want(in(wtA, "pm-wt", "next"), cli.ExitError)
 	want(in(wtASub, "pm-wt", "complete", "house/paint/buy-paint"), cli.ExitError)
+	// whoami says how it ended, and the guide still reads there.
+	want(in(wtASub, "pm-wt", "whoami"), 0)
+	for _, args := range [][]string{{"--help"}, {"help", "concepts"}} {
+		before := h.out.String()
+		want(in(wtA, "pm-wt", args...), 0)
+		if got := strings.TrimPrefix(h.out.String(), before); !strings.Contains(got, "koll activate") {
+			t.Fatalf("koll %v in an ended session:\n%s", args, got)
+		}
+		// The guide is too long for the transcript.
+		h.out.Reset()
+		h.out.WriteString(before)
+	}
 	in(wtB, "pm-wt", "next")
 	want(in(wtB, "pm-wt", "claim", "house/paint/buy-paint"), 0)
 	want(in(wtB, "pm-wt", "complete", "house/paint/buy-paint"), 0)

@@ -97,7 +97,7 @@ func taskSessionView(ctx context.Context, r store.Reader, x store.TaskSession) (
 		if err != nil {
 			return TaskSession{}, err
 		}
-		v.ReplacedByLabel = sessionName(n.ID, n.Label)
+		v.ReplacedByLabel = n.Label
 	}
 	return v, nil
 }
@@ -106,12 +106,13 @@ func taskSessionView(ctx context.Context, r store.Reader, x store.TaskSession) (
 // session, how and when it ended, and what to do.
 func endedError(ts TaskSession) error {
 	name, path, at := sessionName(ts.ID, ts.Label), ts.Path(), timeWords(*ts.EndedAt)
+	by := sessionName(ts.ReplacedBy, ts.ReplacedByLabel)
 	var how string
 	switch ts.EndedReason {
 	case SessionTakenOver:
-		how = fmt.Sprintf("was taken over at %s by session %s, activated on the same task from another directory", at, ts.ReplacedByLabel)
+		how = fmt.Sprintf("was taken over at %s by session %s, activated on the same task from another directory", at, by)
 	case SessionSwitched:
-		how = fmt.Sprintf("ended at %s when this directory switched to another task (session %s)", at, ts.ReplacedByLabel)
+		how = fmt.Sprintf("ended at %s when this directory switched to another task (session %s)", at, by)
 	case SessionDeactivated:
 		how = fmt.Sprintf("was deactivated at %s", at)
 	case SessionEnded:
@@ -204,9 +205,11 @@ func (c *cmd) bindSession(tc *taskCtx) error {
 // everything sent in it is refused from then on. replaces is the session
 // the caller's directory was in (0 for none); one on another task ends too,
 // as switched from, unless it holds running steps, which refuses the
-// switch. label names the session to people, such as its directory.
-func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label string, replaces int64) (TaskSession, error) {
+// switch. label names the session to people, such as its directory. The
+// session taken over, if any, is answered too, as it ended.
+func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label string, replaces int64) (TaskSession, *TaskSession, error) {
 	var v TaskSession
+	var tookOver *TaskSession
 	_, err := s.run(ctx, actor, func(c *cmd) error {
 		tc, err := c.loadTask(ref.Board, ref.Task)
 		if err != nil {
@@ -233,8 +236,9 @@ func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label 
 			}
 		}
 		old, err := c.tx.LiveTaskSession(c.ctx, tc.me.ID, tc.task.ID)
+		took := err == nil
 		switch {
-		case err == nil:
+		case took:
 			if err := c.tx.EndTaskSession(c.ctx, old.ID, c.now, SessionTakenOver, tc.me.ID, 0); err != nil {
 				return err
 			}
@@ -252,14 +256,55 @@ func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label 
 				return err
 			}
 		}
+		if took {
+			if old, err = c.tx.TaskSessionByID(c.ctx, old.ID); err != nil {
+				return err
+			}
+			o, err := taskSessionView(c.ctx, c.tx.Reader, old)
+			if err != nil {
+				return err
+			}
+			tookOver = &o
+		}
 		v, err = taskSessionView(c.ctx, c.tx.Reader, x)
 		return err
 	})
 	if err != nil {
-		return TaskSession{}, err
+		return TaskSession{}, nil, err
 	}
 	s.log.Info("task session started", zap.Int64("session_id", v.ID), zap.String("member", v.Member), zap.String("task", v.Path()))
-	return v, nil
+	return v, tookOver, nil
+}
+
+// TaskSessionByID reads a task session, live or ended: its own member's, or
+// one on a board the caller is on. Reading it is not sending in it, so a
+// directory whose session has ended can still learn how.
+func (s *Service) TaskSessionByID(ctx context.Context, actor Actor, id int64) (TaskSession, error) {
+	me, ok := actor.MemberID()
+	if !ok {
+		return TaskSession{}, Errorf(CodeUnauthenticated, "not signed in")
+	}
+	x, err := s.store.TaskSessionByID(ctx, id)
+	if errors.Is(err, store.ErrNotFound) {
+		return TaskSession{}, Errorf(CodeNotFound, "no task session %d", id)
+	}
+	if err != nil {
+		return TaskSession{}, err
+	}
+	if x.MemberID != me {
+		t, err := s.store.TaskByID(ctx, x.TaskID)
+		if err != nil {
+			return TaskSession{}, err
+		}
+		on, err := s.store.IsBoardMember(ctx, t.BoardID, me)
+		if err != nil {
+			return TaskSession{}, err
+		}
+		if !on {
+			return TaskSession{}, Errorf(CodeNotFound, "no task session %d", id)
+		}
+	}
+	return taskSessionView(ctx, s.store.Reader, x)
 }
 
 // refuseRunning refuses ending a session that holds running steps: they

@@ -201,6 +201,14 @@ type TaskSession struct {
 	EndedReason string     `json:"ended_reason,omitempty" enum:"taken_over,switched,deactivated,ended,token_revoked"`
 	EndedBy     string     `json:"ended_by,omitempty" doc:"Who ended it, when a member did."`
 	ReplacedBy  int64      `json:"replaced_by,omitempty" doc:"The session that took it over, or that its directory switched to."`
+	// ReplacedByLabel names ReplacedBy to people.
+	ReplacedByLabel string `json:"replaced_by_label,omitempty" doc:"The label of the session that replaced it."`
+}
+
+// Activated is a task session just started, POST .../sessions.
+type Activated struct {
+	TaskSession
+	TookOver *TaskSession `json:"took_over,omitempty" doc:"Your live session on the task that this one took over, as it ended."`
 }
 
 // TaskSessions is a task's live sessions, GET .../sessions.

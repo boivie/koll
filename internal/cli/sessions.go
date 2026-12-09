@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -42,8 +43,8 @@ func (a *app) sessionsPath() (string, error) {
 	return filepath.Join(filepath.Dir(p), "sessions.json"), nil
 }
 
-// readSessions reads the recorded sessions, leaving out (and writing back
-// without) those whose directory is gone.
+// readSessions reads the recorded sessions, leaving out those whose
+// directory is gone.
 func (a *app) readSessions() ([]sessionEntry, error) {
 	p, err := a.sessionsPath()
 	if err != nil {
@@ -66,16 +67,66 @@ func (a *app) readSessions() ([]sessionEntry, error) {
 			keep = append(keep, e)
 		}
 	}
-	if len(keep) < len(f.Sessions) {
-		if err := a.writeSessions(keep); err != nil {
-			return nil, err
-		}
-	}
 	return keep, nil
 }
 
-// writeSessions replaces the recorded sessions. The file is written aside
-// and renamed into place, so a command reading it never sees half of it.
+// updateSessions rewrites the recorded sessions as change makes them, under
+// a lock and from a fresh read, so two directories activating at once both
+// keep their entry. Directories that are gone are forgotten on the way.
+func (a *app) updateSessions(change func([]sessionEntry) []sessionEntry) error {
+	p, err := a.sessionsPath()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	unlock, err := lockFile(p + ".lock")
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	es, err := a.readSessions()
+	if err != nil {
+		return err
+	}
+	return a.writeSessions(change(es))
+}
+
+// lockWait is how long a command waits for another to finish writing the
+// sessions file; a lock older than lockStale was left by one that died.
+const (
+	lockWait  = 10 * time.Second
+	lockStale = 30 * time.Second
+)
+
+// lockFile takes the lock at p: a file that exists while it is held. It
+// works the same on every platform the binary is built for.
+func lockFile(p string) (unlock func(), err error) {
+	deadline := time.Now().Add(lockWait)
+	for {
+		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err == nil {
+			_ = f.Close()
+			return func() { _ = os.Remove(p) }, nil
+		}
+		if !errors.Is(err, os.ErrExist) {
+			return nil, fmt.Errorf("lock %s: %w", p, err)
+		}
+		if st, serr := os.Stat(p); serr == nil && time.Since(st.ModTime()) > lockStale {
+			_ = os.Remove(p)
+			continue
+		}
+		if time.Now().After(deadline) {
+			return nil, fmt.Errorf("%s is held by another koll command; delete it if none is running", p)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// writeSessions replaces the recorded sessions; updateSessions is how to
+// change them. The file is written aside and renamed into place, so a
+// command reading it never sees half of it.
 func (a *app) writeSessions(es []sessionEntry) error {
 	p, err := a.sessionsPath()
 	if err != nil {
@@ -83,6 +134,9 @@ func (a *app) writeSessions(es []sessionEntry) error {
 	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
 		return err
+	}
+	if es == nil {
+		es = []sessionEntry{}
 	}
 	b, err := json.MarshalIndent(sessionFile{Sessions: es}, "", "  ")
 	if err != nil {
@@ -214,19 +268,20 @@ steps. The session's label is the workspace's name unless --label says.`,
 					old, had, in.Replaces = e, true, e.ID
 				}
 			}
-			var ts types.TaskSession
+			var ts types.Activated
 			raw, err := c.do(cmd.Context(), http.MethodPost, taskURL(r)+"/sessions", nil, in, &ts)
 			if err != nil {
 				return err
 			}
-			kept := []sessionEntry{}
-			for _, e := range es {
-				if e.URL != url || e.Root != root {
-					kept = append(kept, e)
+			if err := a.updateSessions(func(es []sessionEntry) []sessionEntry {
+				kept := []sessionEntry{}
+				for _, e := range es {
+					if e.URL != url || e.Root != root {
+						kept = append(kept, e)
+					}
 				}
-			}
-			kept = append(kept, sessionEntry{Root: root, URL: url, ID: ts.ID, Task: ts.Task, Label: ts.Label})
-			if err := a.writeSessions(kept); err != nil {
+				return append(kept, sessionEntry{Root: root, URL: url, ID: ts.ID, Task: ts.Task, Label: ts.Label})
+			}); err != nil {
 				return err
 			}
 			return a.emit(raw, func(w io.Writer) {
@@ -234,6 +289,9 @@ steps. The session's label is the workspace's name unless --label says.`,
 					fmt.Fprintf(w, "left session %s on %s\n", sessionWords(old.ID, old.Label), old.Task)
 				}
 				fmt.Fprintf(w, "activated %s · session %s · for %s and below\n", ts.Task, sessionWords(ts.ID, ts.Label), root)
+				if t := ts.TookOver; t != nil {
+					fmt.Fprintf(w, "took over session %s, last seen %s\n", sessionWords(t.ID, t.Label), fmtTime(t.LastSeenAt))
+				}
 			})
 		},
 	}
@@ -267,18 +325,16 @@ A session that has already ended is forgotten here.`,
 			if err != nil && !(errors.As(err, &ae) && ae.Body.Code == "not_found") {
 				return err
 			}
-			es, rerr := a.readSessions()
-			if rerr != nil {
-				return rerr
-			}
-			kept := []sessionEntry{}
-			for _, x := range es {
-				if x != e {
-					kept = append(kept, x)
+			if uerr := a.updateSessions(func(es []sessionEntry) []sessionEntry {
+				kept := []sessionEntry{}
+				for _, x := range es {
+					if x != e {
+						kept = append(kept, x)
+					}
 				}
-			}
-			if werr := a.writeSessions(kept); werr != nil {
-				return werr
+				return kept
+			}); uerr != nil {
+				return uerr
 			}
 			if err != nil {
 				return err

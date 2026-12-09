@@ -3,6 +3,7 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -98,17 +99,41 @@ stdin. KOLL_URL and KOLL_TOKEN, when set, win over the file.`,
 func (a *app) whoamiCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "whoami",
-		Short: "Who you are signed in as, and your boards",
+		Short: "Who you are signed in as, your boards, and this directory's task session",
 		Args:  noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			c, err := a.client()
+			cfg, err := a.config()
 			if err != nil {
 				return err
 			}
+			// Sent in no session, and the directory's session read by id,
+			// so it answers also where that session has ended, saying how.
+			c := a.clientFor(cfg)
 			var me types.Me
 			raw, err := c.do(cmd.Context(), http.MethodGet, "/me", nil, nil, &me)
 			if err != nil {
 				return err
+			}
+			e, inSession, err := a.currentSession(cfg.URL)
+			if err != nil {
+				return err
+			}
+			unknown := false
+			if inSession {
+				var ts types.TaskSession
+				_, err := c.do(cmd.Context(), http.MethodGet, fmt.Sprintf("/task-sessions/%d", e.ID), nil, nil, &ts)
+				var ae *APIError
+				switch {
+				case err == nil:
+					me.Session = &ts
+					if raw, err = json.Marshal(me); err != nil {
+						return err
+					}
+				case errors.As(err, &ae) && ae.Body.Code == "not_found":
+					unknown = true
+				default:
+					return err
+				}
 			}
 			return a.emit(raw, func(w io.Writer) {
 				m := me.Member
@@ -125,12 +150,44 @@ func (a *app) whoamiCmd() *cobra.Command {
 				if me.TokenKind == "session" {
 					fmt.Fprintln(w, "token: session-only (writes need a task session: koll activate <task>)")
 				}
+				if unknown {
+					fmt.Fprintf(w, "session: %s on %s, recorded here, is not one of yours on this server: koll deactivate forgets it\n",
+						sessionWords(e.ID, e.Label), e.Task)
+				}
 				if s := me.Session; s != nil {
-					fmt.Fprintf(w, "session: %s on %s, since %s\n", sessionWords(s.ID, s.Label), s.Task, fmtTime(s.CreatedAt))
+					printWhoamiSession(w, *s)
 				}
 			})
 		},
 	}
+}
+
+// printWhoamiSession says which task session the directory is in, or how
+// it ended and what to do then.
+func printWhoamiSession(w io.Writer, s types.TaskSession) {
+	name := sessionWords(s.ID, s.Label)
+	if s.EndedAt == nil {
+		fmt.Fprintf(w, "session: %s on %s, since %s\n", name, s.Task, fmtTime(s.CreatedAt))
+		return
+	}
+	at := fmtTime(*s.EndedAt)
+	var how string
+	switch s.EndedReason {
+	case "taken_over":
+		how = fmt.Sprintf("taken over by session %s at %s", sessionWords(s.ReplacedBy, s.ReplacedByLabel), at)
+	case "switched":
+		how = fmt.Sprintf("switched to session %s at %s", sessionWords(s.ReplacedBy, s.ReplacedByLabel), at)
+	case "deactivated":
+		how = "deactivated at " + at
+	case "ended":
+		how = fmt.Sprintf("ended by %s at %s", s.EndedBy, at)
+	case "token_revoked":
+		how = "ended at " + at + ", its token revoked"
+	default:
+		how = "ended at " + at
+	}
+	fmt.Fprintf(w, "session: %s on %s, ended: %s\n", name, s.Task, how)
+	fmt.Fprintf(w, "other commands fail here until koll activate %s (take it back) or koll deactivate (leave it)\n", s.Task)
 }
 
 func (a *app) boardsCmd() *cobra.Command {

@@ -13,7 +13,7 @@ import (
 func toTaskSession(v domain.TaskSession) types.TaskSession {
 	return types.TaskSession{ID: v.ID, Member: v.Member, Task: v.Path(), TaskTitle: v.TaskTitle, Label: v.Label,
 		CreatedAt: v.CreatedAt, LastSeenAt: v.LastSeenAt, EndedAt: v.EndedAt, EndedReason: v.EndedReason,
-		EndedBy: v.EndedBy, ReplacedBy: v.ReplacedBy}
+		EndedBy: v.EndedBy, ReplacedBy: v.ReplacedBy, ReplacedByLabel: v.ReplacedByLabel}
 }
 
 // callerSession is the task session the request was sent in, nil for none.
@@ -33,12 +33,17 @@ func sessionOp(id, method, path, summary string) huma.Operation {
 func (s *server) registerTaskSessions(a huma.API) {
 	huma.Register(a, created(taskOp("activate-task-session", http.MethodPost, "/sessions",
 		"Start a task session on the task (koll activate); your live session on it, if any, is taken over")),
-		func(ctx context.Context, in *taskInput[types.Activate]) (*body[types.TaskSession], error) {
-			v, err := s.svc.Activate(ctx, actor(ctx), in.ref(), in.Body.Label, in.Body.Replaces)
+		func(ctx context.Context, in *taskInput[types.Activate]) (*body[types.Activated], error) {
+			v, took, err := s.svc.Activate(ctx, actor(ctx), in.ref(), in.Body.Label, in.Body.Replaces)
 			if err != nil {
 				return nil, s.fail(err)
 			}
-			return out(toTaskSession(v)), nil
+			res := types.Activated{TaskSession: toTaskSession(v)}
+			if took != nil {
+				t := toTaskSession(*took)
+				res.TookOver = &t
+			}
+			return out(res), nil
 		})
 
 	huma.Register(a, taskOp("list-task-sessions", http.MethodGet, "/sessions", "The task's live task sessions"),
@@ -52,6 +57,16 @@ func (s *server) registerTaskSessions(a huma.API) {
 				res.Sessions = append(res.Sessions, toTaskSession(v))
 			}
 			return out(res), nil
+		})
+
+	huma.Register(a, sessionOp("get-task-session", http.MethodGet, "",
+		"A task session, live or ended: yours, or one on a board you are on"),
+		func(ctx context.Context, in *idPath) (*body[types.TaskSession], error) {
+			v, err := s.svc.TaskSessionByID(ctx, actor(ctx), in.ID)
+			if err != nil {
+				return nil, s.fail(err)
+			}
+			return out(toTaskSession(v)), nil
 		})
 
 	huma.Register(a, sessionOp("deactivate-task-session", http.MethodPost, "/deactivate",

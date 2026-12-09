@@ -19,6 +19,7 @@ into `backups/` in the data directory.
 - Task sessions: `koll activate <task>` ties a workspace to one task (`koll next`
   lists it alone; a new session takes over the old one), `koll deactivate` ends it;
   tokens are full or session-only; claims and history record the session.
+  `activate` names the session it took over; `whoami` says how an ended one ended.
 
 ## [0.3.0] - 2026-12-09
 

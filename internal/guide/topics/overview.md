@@ -31,7 +31,8 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
 
 - `running, claimed by you …: resume it` is a step you hold. An earlier run
   of yours stopped before finishing it. These always come first: finish them
-  before starting anything new. In a task session (below),
+  before starting anything new. In a task session (see "Working in a task
+  session" below),
   `running in this session` is a step this session holds, maybe through a
   subagent: carry on with it; `running in session <label>` is held by
   another live session of yours: leave it to that one.
@@ -62,16 +63,6 @@ should stay available instead (you were asked to keep working the queue),
 `koll next --wait 30m` waits until something is your turn and lists it the
 moment it is, or says `nothing needs you now` when the time is up; run it
 again to keep waiting.
-
-**Task sessions.** When you run on one task from a directory of your own
-(a worktree, say), run `koll activate <task>` there first. Every koll
-command run in that directory is then sent in the task session: `koll next`
-lists that task's work alone, and writes to other tasks are refused
-(`outside_session`). Subagents working in other directories need nothing:
-their writes to the task land in your session. `koll deactivate` ends the
-session once nothing is running. If a command fails with `session_ended`,
-another run took the task over: stop, unless you were told to take it back
-with `koll activate <task>`.
 
 **2. Read before you act.** `koll show <task>` gives the task's brief (its
 description, summary, Decisions, Attention, recent comments) and a compact
@@ -147,6 +138,55 @@ completed house/paint-the-house/quotes
 $ koll next
 nothing needs you now
 ```
+
+## Working in a task session
+
+When you are given one task to work on, rather than your whole queue (other
+runs of you may be working other tasks at the same time, each in its own
+worktree), work it in a task session:
+
+1. **`koll activate <task>` first**, in the directory you work from. The
+   session covers that directory's workspace (the nearest directory up
+   holding `.jj` or `.git`), and every koll command run there is sent in it:
+
+   ```
+   $ koll activate house/paint-the-house
+   activated house/paint-the-house · session wt-a (#4) · for /home/pm/wt-a and below
+   took over session wt-b (#3), last seen 2027-03-01T08:40:00Z
+   ```
+
+   A `took over` line means an earlier run of yours was on this task: its
+   session has ended, and the steps it held are yours to resume.
+2. **Work the loop from there.** `koll next` lists this task's work alone,
+   under `in session wt-a (#4) on house/paint-the-house: its work alone`.
+   `nothing needs you now` there means the task has nothing for you now,
+   not that your other tasks have nothing.
+3. **Subagents need nothing**: no `next`, and no `activate`, which from
+   another directory would take the task over from you; tell them so. Give
+   them step paths. Their reads work from anywhere, and their writes to
+   this task, from any directory, are made in your session.
+4. **`koll deactivate` when you are done**, from the same directory. It is
+   refused while the session holds running steps: complete, `ask` or
+   release them first.
+
+When a command fails:
+
+- `no_session` (exit 3): your token writes only in a task session, and you
+  have none on that task. Run `koll activate <task>` in your directory, then
+  the command again.
+- `outside_session` (exit 3): from this directory you write only to the
+  session's task. Leave the other task alone unless you were told to work
+  on it; then work on it from a directory of its own.
+- `session_ended` (exit 1): your session ended, most often because another
+  run of you activated the same task elsewhere and took it over. Stop
+  working on the task: that run owns it now. `koll whoami` says how and
+  when it ended. `koll deactivate` there forgets the ended session.
+  Take the task back (`koll activate <task>` again) only when a person
+  tells you to.
+
+`koll activate <task>` starts a session; `koll task activate <task>` is
+another command, which takes a task off hold. `koll help concepts` has more
+on task sessions.
 
 ## Output, exit codes and errors
 

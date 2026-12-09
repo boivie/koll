@@ -37,7 +37,7 @@ Commands:
   show <task-or-step>     Show a task (its brief and plan) or a step (in full)
   wait <step>             Not yet, on a wait step; on a work step, add a wait step in front of it
   waiting                 What is in flight outside your hands: wait steps and timers, asks for others, steps others hold
-  whoami                  Who you are signed in as, and your boards
+  whoami                  Who you are signed in as, your boards, and this directory's task session
 
 Groups:
   artifact                A task's case file: markdown notes, links and uploaded files
@@ -238,7 +238,7 @@ Commands:
   show <task-or-step>     Show a task (its brief and plan) or a step (in full)
   wait <step>             Not yet, on a wait step; on a work step, add a wait step in front of it
   waiting                 What is in flight outside your hands: wait steps and timers, asks for others, steps others hold
-  whoami                  Who you are signed in as, and your boards
+  whoami                  Who you are signed in as, your boards, and this directory's task session
 
 Groups:
   artifact                A task's case file: markdown notes, links and uploaded files

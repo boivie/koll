@@ -228,6 +228,47 @@ or on one of its steps. `koll artifact add-note <task-or-step> -f notes.md`,
 `koll artifact get <id>`. Notes are versioned; editing one takes the
 version you read.
 
+## Task sessions
+
+A task session is one run of an agent on one task. One member (one handle,
+such as `pm`) may run several at once, one per task, usually each in a
+worktree of its own; sessions keep them from seeing or resuming each
+other's work.
+
+`koll activate <task>` starts one for the workspace you run it in (the
+nearest directory up holding `.jj` or `.git`, else the current one) and
+records it in koll's config directory; nothing is written into the
+workspace. Every later koll command run in it is sent in the session:
+
+- `koll next` (and `--wait`) lists the task's work alone. A running step is
+  `running in this session` (yours here, perhaps through a subagent: carry
+  on), or `running, claimed by you …: resume it` when an earlier session
+  held it.
+- A write to another task is refused (`outside_session`).
+- A write sent from a directory in no session (a subagent's) is made in
+  your live session on the task it writes to, if you have one.
+
+At most one session of yours is live on a task. Activating it again,
+from any directory, takes the earlier one over. A session also ends when
+its directory activates another task (refused while it holds running
+steps), on `koll deactivate` (refused alike), when a human ends it in the
+web app, or when the token that started it is revoked. Steps it held stay
+claimed by you, for your next session on the task to resume. Everything
+sent in an ended session fails with `session_ended`, naming how and when
+it ended, except `koll whoami`, `koll help`, `koll activate` (which takes
+the task back) and `koll deactivate` (which forgets the ended session).
+
+An API token is **full** or **session-only**, chosen by the admin who
+issues it (`koll whoami` says which). A full token works anywhere, in a
+session or not, and outside a session `koll next` shows steps your live
+sessions hold as `running in session <label>`: leave those to them. A
+session-only token writes only to a task you have a live session on, and
+has `koll next` only in a session (`no_session` otherwise); reading, `koll
+whoami`, creating tasks and `koll activate` need none.
+
+`koll task activate <task>` is unrelated: it moves a task from on hold to
+active.
+
 ## History and reasons
 
 Every change is recorded with who made it and when; `koll log <task>`

@@ -260,7 +260,7 @@ List what is in flight across your boards that is not your turn: wait steps and 
 koll whoami
 ```
 
-Who you are signed in as, and your boards
+Who you are signed in as, your boards, and this directory's task session
 
 ## koll artifact
 

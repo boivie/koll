@@ -34,7 +34,7 @@ func newSessionWorld(t *testing.T) *sessionWorld {
 
 func (w *sessionWorld) activate(as Actor, ref TaskRef, label string) TaskSession {
 	w.t.Helper()
-	v, err := w.s.Activate(w.ctx, as, ref, label, 0)
+	v, _, err := w.s.Activate(w.ctx, as, ref, label, 0)
 	w.must(err)
 	return v
 }
@@ -71,7 +71,21 @@ func TestActivate_TakesOverTheLiveSessionOnTheTask(t *testing.T) {
 	a := w.activate(w.only, w.paint, "wt-a")
 	other := w.activate(w.only, w.fence, "wt-c")
 	w.clock.Advance(5 * time.Minute)
-	b := w.activate(w.only, w.paint, "wt-b")
+	b, took, err := w.s.Activate(w.ctx, w.only, w.paint, "wt-b", 0)
+	w.must(err)
+	if took == nil || took.ID != a.ID || took.EndedReason != SessionTakenOver || took.ReplacedBy != b.ID ||
+		took.ReplacedByLabel != "wt-b" || !took.LastSeenAt.Equal(a.LastSeenAt) {
+		t.Fatalf("took over %+v, want session %d ended by %d", took, a.ID, b.ID)
+	}
+	// The ended session can still be read, by its member and by a human on
+	// its board.
+	for _, as := range []Actor{w.only, w.victor} {
+		v, err := w.s.TaskSessionByID(w.ctx, as, a.ID)
+		w.must(err)
+		if v.EndedReason != SessionTakenOver || v.ReplacedByLabel != "wt-b" {
+			t.Fatalf("read back %+v", v)
+		}
+	}
 
 	live, err := w.s.TaskSessions(w.ctx, w.victor, w.paint)
 	w.must(err)
@@ -209,11 +223,11 @@ func TestDeactivate_RefusedWhileRunning(t *testing.T) {
 		t.Errorf("message: %s", e.Message)
 	}
 	// Switching this directory to another task is refused alike.
-	_, err = w.s.Activate(w.ctx, w.only, w.fence, "wt-a", a.ID)
+	_, _, err = w.s.Activate(w.ctx, w.only, w.fence, "wt-a", a.ID)
 	wantCode(t, err, CodeConflict)
 
 	w.must(w.s.CompleteStep(w.ctx, in, buy, nil))
-	b, err := w.s.Activate(w.ctx, w.only, w.fence, "wt-a", a.ID)
+	b, _, err := w.s.Activate(w.ctx, w.only, w.fence, "wt-a", a.ID)
 	w.must(err)
 	pmID, _ := w.pm.MemberID()
 	_, err = w.s.ResolveSession(w.ctx, pmID, a.ID)

@@ -69,6 +69,7 @@ stderr| error (conflict): cannot switch this directory to house/fence: session "
 
 pm-wt:$WORK/wt-b$ koll activate house/paint --label rerun
 activated house/paint · session rerun (#2) · for $WORK/wt-b and below
+took over session wt-a (#1), last seen 2027-03-01T09:00:00Z
 
 pm-wt:$WORK/wt-a$ koll next
 stderr| error (session_ended): this directory's session "wt-a" on house/paint was taken over at 2027-03-01T09:10:00Z by session "rerun", activated on the same task from another directory; stop working on house/paint here, or run koll activate house/paint to take it back
@@ -77,6 +78,13 @@ stderr| error (session_ended): this directory's session "wt-a" on house/paint wa
 pm-wt:$WORK/wt-a/src/pkg$ koll complete house/paint/buy-paint
 stderr| error (session_ended): this directory's session "wt-a" on house/paint was taken over at 2027-03-01T09:10:00Z by session "rerun", activated on the same task from another directory; stop working on house/paint here, or run koll activate house/paint to take it back
 [exit 1]
+
+pm-wt:$WORK/wt-a/src/pkg$ koll whoami
+pm (agent) · time zone UTC
+boards: house
+token: session-only (writes need a task session: koll activate <task>)
+session: wt-a (#1) on house/paint, ended: taken over by session rerun (#2) at 2027-03-01T09:10:00Z
+other commands fail here until koll activate house/paint (take it back) or koll deactivate (leave it)
 
 pm-wt:$WORK/wt-b$ koll next
 in session rerun (#2) on house/paint: its work alone
