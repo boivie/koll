@@ -10,7 +10,7 @@ house/paint-the-house · Paint the house
   #11 step.added victor: added step house/paint-the-house/permit (owner pm) (reason: planning)
   #13 step.added victor: added step house/paint-the-house/ladder (owner dev) (reason: planning)
   #15 step.added victor: added step house/paint-the-house/spring (owner nobody) (reason: planning)
-  #16 step.wait_started victor: house/paint-the-house/spring started waiting until 2027-04-01T00:00:00Z
+  #16 step.wait_started clock: house/paint-the-house/spring started waiting until 2027-04-01T00:00:00Z
   #17 step.added victor: added step house/paint-the-house/book (owner pm) (reason: planning)
   #19 step.added victor: added step house/paint-the-house/painters-say-when-they-can-come (owner pm)
   #20 step.wait_started victor: house/paint-the-house/painters-say-when-they-can-come started waiting: next look 2027-03-12T12:00:00Z, due 2027-03-15T00:00:00Z

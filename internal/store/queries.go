@@ -258,6 +258,16 @@ func (r Reader) TaskHistory(ctx context.Context, taskID, before int64, limit int
 		ORDER BY h.id DESC LIMIT ?`, taskID, before, limit)
 }
 
+// WaitHistory lists the entries that started waits on a task's steps, or
+// on one of them when stepID is not 0 (step.wait_started, and step.looked
+// for a wait step's "not yet"), oldest first.
+func (r Reader) WaitHistory(ctx context.Context, taskID, stepID int64) ([]HistoryRow, error) {
+	return list(ctx, r.q, "history", scanHistory, `
+		SELECT `+historyCols+` FROM history h
+		WHERE h.task_id = ?1 AND (?2 = 0 OR h.step_id = ?2) AND h.kind IN ('step.wait_started', 'step.looked')
+		ORDER BY h.id`, taskID, stepID)
+}
+
 // LastHistoryID is the newest history entry's id, or 0 when there is none.
 func (r Reader) LastHistoryID(ctx context.Context) (int64, error) {
 	var id sql.Null[int64]

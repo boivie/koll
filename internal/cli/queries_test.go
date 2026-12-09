@@ -166,7 +166,11 @@ func (h *harness) sinceLines(as, query string) types.Since {
 			if e.Reason != "" {
 				reason = " (reason: " + e.Reason + ")"
 			}
-			fmt.Fprintf(&h.out, "  #%d %s %s: %s%s%s\n", e.ID, e.Kind, e.Actor, e.Text, reason, flag)
+			who := e.Actor
+			if who == "" {
+				who = "clock"
+			}
+			fmt.Fprintf(&h.out, "  #%d %s %s: %s%s%s\n", e.ID, e.Kind, who, e.Text, reason, flag)
 		}
 	}
 	h.out.WriteString("\n")

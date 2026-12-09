@@ -467,7 +467,7 @@ func TestScenario_PaintTheHouse(t *testing.T) {
 	h.ok("pm", "summary", "set", task, "Plan drafted; waiting for victor's approval.")
 	h.ok("pm", "complete", task+"/scope-this-task")
 	h.ok("victor", "show", task)
-	h.says("approval", "painting", "Not before spring", "until 2028-04-15")
+	h.says("approval", "painting", "Not before spring", "due 2028-04-15")
 	h.ok("victor", "complete", task+"/approve-plan")
 
 	h.ok("pm", "claim", task+"/list-painters")

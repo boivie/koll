@@ -236,6 +236,10 @@ type Wait struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	ResolvedAt *time.Time `json:"resolved_at,omitempty" doc:"When the wait ended; absent while it is current."`
 	ResolvedBy string     `json:"resolved_by,omitempty" doc:"Who ended it; absent when its until passed."`
+	Turn       bool       `json:"turn,omitempty" doc:"A wait step's or timer's wait that its turn started: nobody did, whatever created_by says."`
+	Look       bool       `json:"look,omitempty" doc:"A wait step's not yet: created_by looked at created_at and it had not happened; the note says what they saw, until is the next look they chose."`
+	DueBefore  *time.Time `json:"due_before,omitempty" doc:"A look that moved the step's due: the due before."`
+	DueMoved   *time.Time `json:"due_moved,omitempty" doc:"A look that moved the step's due: the due it moved it to."`
 }
 
 // Attention is an open Attention item on a task.
@@ -275,6 +279,7 @@ type StepSummary struct {
 	Ready   bool       `json:"ready" doc:"Open, on an active task, and every step it comes after is done or dropped."`
 	Owner   string     `json:"owner,omitempty" doc:"A member's handle, human or agent (any of them), or empty for nobody."`
 	Due     *time.Time `json:"due,omitempty" doc:"A wait step's or timer's is fixed at its turn when it is counted from it."`
+	Overdue bool       `json:"overdue,omitempty" doc:"A wait step past its due, still to happen."`
 	Timing
 	ClaimedBy  string     `json:"claimed_by,omitempty"`
 	ClaimedAt  *time.Time `json:"claimed_at,omitempty"`
@@ -301,6 +306,7 @@ type Step struct {
 	Ready     bool       `json:"ready"`
 	Owner     string     `json:"owner,omitempty"`
 	Due       *time.Time `json:"due,omitempty"`
+	Overdue   bool       `json:"overdue,omitempty" doc:"A wait step past its due, still to happen."`
 	Timing
 	ClaimedBy   string        `json:"claimed_by,omitempty"`
 	ClaimedAt   *time.Time    `json:"claimed_at,omitempty"`

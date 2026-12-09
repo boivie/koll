@@ -25,7 +25,7 @@ task page lists the open items, yours under **For you**, and
 | `unattended` | You drive an active task and none of its steps is running, waiting or ready                                               | _no steps yet_, _no ready steps_, … |
 | `driver`     | Someone else made you the task's driver                                                                                   | _you are now the task's driver_     |
 | `manual`     | Someone added you by hand: `koll attention add <task> <handle> --reason "…"`                                              | The reason they gave                |
-| `overdue`    | You drive an active task, and a wait step owned by no person, or an ask not to you, passes its due                        | _due … and not done: complete it, move its due, or take it over_; for an ask, _asked …, due … and not answered: chase them, answer it yourself, or end it (koll resume)_ |
+| `overdue`    | You drive an active task, and a wait step owned by no person, or an ask not to you, passes its due                        | _due … and not done: complete it (koll complete …), move its due (koll wait … --due …), or take it over (koll step edit … --owner …)_; for an ask, _asked …, due … and not answered: chase them, answer it yourself, or end it (koll resume)_ |
 
 Nobody gets an item for their own comment. A second mention while your item
 is still open adds nothing new. An item can be about one step (a comment

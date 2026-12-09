@@ -48,6 +48,21 @@ func stepState(state string, ready bool) string {
 	return state
 }
 
+// lookDue reports whether a wait step's look has come: it has started and
+// is open, ready for its owner to say whether it happened.
+func lookDue(kind, state string, ready bool, startedAt *time.Time) bool {
+	return kind == "wait" && state == "open" && ready && startedAt != nil
+}
+
+// kindState is a step's state as a plan line or step says it: a wait step
+// whose look has come is "open, look due", not ready for work.
+func kindState(kind, state string, ready bool, startedAt *time.Time) string {
+	if lookDue(kind, state, ready, startedAt) {
+		return state + ", look due"
+	}
+	return stepState(state, ready)
+}
+
 // waitWords says what a step of a kind waits on, in one line: "waiting,
 // next look …" (a wait step), "waiting until …" (a timer), or "waiting for
 // an answer from victor, human" (an ask).
@@ -81,7 +96,11 @@ func pastWaitWords(kind string, wt types.Wait) string {
 	default:
 		out = "waited" + strings.TrimPrefix(waitWords(kind, wt), "waiting")
 	}
-	out += " by " + wt.CreatedBy + " at " + fmtTime(wt.CreatedAt)
+	if wt.Turn {
+		out += " from its turn at " + fmtTime(wt.CreatedAt)
+	} else {
+		out += " by " + wt.CreatedBy + " at " + fmtTime(wt.CreatedAt)
+	}
 	switch {
 	case wt.Answer != nil:
 		out += "; answered by " + wt.ResolvedBy
@@ -183,7 +202,7 @@ func printStepLine(w io.Writer, s types.StepSummary, prefix string) {
 	if k := kindWords(s.Kind); k != "" {
 		parts = append(parts, k)
 	}
-	parts = append(parts, stepState(s.State, s.Ready))
+	parts = append(parts, kindState(s.Kind, s.State, s.Ready, s.StartedAt))
 	if s.Owner != "" {
 		parts = append(parts, "owner "+s.Owner)
 	}
@@ -194,9 +213,15 @@ func printStepLine(w io.Writer, s types.StepSummary, prefix string) {
 		parts = append(parts, "after "+strings.Join(s.After, ", "))
 	}
 	if s.Due != nil {
-		parts = append(parts, "due "+fmtTime(*s.Due))
+		parts = append(parts, dueWords(s.Due, s.Overdue))
+	}
+	if s.StartedAt == nil && s.State == "open" {
+		// Before its turn, the times its due and looks will be counted by.
+		parts = append(parts, timingWords(s.Timing)...)
 	}
 	switch {
+	case s.Wait != nil && s.Wait.Flavor != "ask" && s.Kind == "timer":
+		// A timer waits until its due, which is already said.
 	case s.Wait != nil && s.Wait.Flavor != "ask" && s.Kind != "work":
 		// The state already says it waits.
 		parts = append(parts, strings.TrimPrefix(strings.TrimPrefix(waitWords(s.Kind, *s.Wait), "waiting, "), "waiting "))
@@ -250,12 +275,12 @@ func printStep(w io.Writer, s types.Step) {
 	}
 	fmt.Fprintln(w, title)
 	fmt.Fprintf(w, "task %s · %s (%s)\n", s.Task, s.TaskTitle, stateWords(s.TaskState))
-	parts := []string{"state " + stepState(s.State, s.Ready), "section " + s.Section, "owner " + orNone(s.Owner)}
+	parts := []string{"state " + kindState(s.Kind, s.State, s.Ready, s.StartedAt), "section " + s.Section, "owner " + orNone(s.Owner)}
 	if s.ClaimedBy != "" {
 		parts = append(parts, "claimed by "+s.ClaimedBy+" at "+fmtTime(*s.ClaimedAt))
 	}
 	if s.Due != nil {
-		parts = append(parts, "due "+fmtTime(*s.Due))
+		parts = append(parts, dueWords(s.Due, s.Overdue))
 	}
 	parts = append(parts, timingWords(s.Timing)...)
 	parts = append(parts, fmt.Sprintf("version %d", s.Version))
@@ -264,16 +289,33 @@ func printStep(w io.Writer, s types.Step) {
 		fmt.Fprintf(w, "dropped: %s\n", s.DropReason)
 	}
 	if wt := s.Wait; wt != nil {
-		fmt.Fprintf(w, "%s (since %s, by %s)\n", waitWords(s.Kind, *wt), fmtTime(wt.CreatedAt), wt.CreatedBy)
+		since := fmt.Sprintf("since %s, by %s", fmtTime(wt.CreatedAt), wt.CreatedBy)
+		switch {
+		case wt.Turn:
+			since = "since its turn at " + fmtTime(wt.CreatedAt)
+		case wt.Look:
+			since = fmt.Sprintf("since %s said not yet at %s", wt.CreatedBy, fmtTime(wt.CreatedAt))
+		}
+		fmt.Fprintf(w, "%s (%s)\n", waitWords(s.Kind, *wt), since)
 		if wt.Prompt != "" {
 			fmt.Fprintln(w, "prompt:")
 			indent(w, wt.Prompt, "  ")
 		}
-		if wt.Note != "" {
+		if wt.Note != "" && !wt.Look {
 			fmt.Fprintln(w, "note:")
 			indent(w, wt.Note, "  ")
 		}
 	}
+	if lookDue(s.Kind, s.State, s.Ready, s.StartedAt) {
+		hint := fmt.Sprintf("look due: complete it if it happened (koll complete %s); if not, say not yet with what you saw (koll wait %s --note …)", s.Path, s.Path)
+		if s.Overdue {
+			hint += " and a new due (--due <time>): its due has passed"
+		} else {
+			hint += ", and when to look again (--until <time>) if not at its next every or due"
+		}
+		fmt.Fprintln(w, hint)
+	}
+	printLooks(w, s)
 	if len(s.After) > 0 {
 		fmt.Fprintln(w, "after:")
 		for _, a := range s.After {
@@ -310,9 +352,15 @@ func printStep(w io.Writer, s types.Step) {
 		fmt.Fprintln(w, "description: none")
 	}
 	printArtifacts(w, s.Artifacts)
-	if len(s.PastWaits) > 0 {
+	var past []types.Wait
+	for _, wt := range s.PastWaits {
+		if !wt.Look {
+			past = append(past, wt)
+		}
+	}
+	if len(past) > 0 {
 		fmt.Fprintln(w, "past waits:")
-		for _, wt := range s.PastWaits {
+		for _, wt := range past {
 			fmt.Fprintf(w, "  %s\n", pastWaitWords(s.Kind, wt))
 			if wt.Prompt != "" {
 				fmt.Fprintln(w, "    prompt:")
@@ -326,6 +374,41 @@ func printStep(w io.Writer, s types.Step) {
 				fmt.Fprintln(w, "    answer:")
 				indent(w, *wt.Answer, "      ")
 			}
+		}
+	}
+}
+
+// printLooks lists a wait step's looks that said not yet, oldest first:
+// what a watcher saw last time, and the next look it chose.
+func printLooks(w io.Writer, s types.Step) {
+	var looks []types.Wait
+	for _, wt := range s.PastWaits {
+		if wt.Look {
+			looks = append(looks, wt)
+		}
+	}
+	if s.Wait != nil && s.Wait.Look {
+		looks = append(looks, *s.Wait)
+	}
+	if len(looks) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "looks:")
+	for _, wt := range looks {
+		parts := []string{fmt.Sprintf("%s %s: not yet", fmtTime(wt.CreatedAt), wt.CreatedBy)}
+		if wt.Until != nil {
+			parts = append(parts, "next look "+fmtTime(*wt.Until))
+		}
+		if wt.DueMoved != nil {
+			move := "due moved to " + fmtTime(*wt.DueMoved)
+			if wt.DueBefore != nil {
+				move += " from " + fmtTime(*wt.DueBefore)
+			}
+			parts = append(parts, move)
+		}
+		fmt.Fprintf(w, "  %s\n", strings.Join(parts, " · "))
+		if wt.Note != "" {
+			indent(w, wt.Note, "    ")
 		}
 	}
 }

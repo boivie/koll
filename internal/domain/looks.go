@@ -390,7 +390,9 @@ func (c *cmd) reconcileOverdue(tc *taskCtx, steps []store.Step, items []store.At
 		if person {
 			continue
 		}
-		text := fmt.Sprintf("due %s and not done: complete it, move its due, or take it over", timeWords(*st.Due))
+		path := tc.itemPath(st.Slug)
+		text := fmt.Sprintf("due %s and not done: complete it (koll complete %s), move its due (koll wait %s --due <time>), "+
+			"or take it over (koll step edit %s --owner <you>)", timeWords(*st.Due), path, path, path)
 		if err := c.addAttention(tc, tc.task.DriverID, st.ID, AttentionOverdue, text); err != nil {
 			return err
 		}

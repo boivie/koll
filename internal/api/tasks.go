@@ -103,7 +103,7 @@ func toStepSummary(taskPath string, v domain.StepView) types.StepSummary {
 	st := v.Step
 	out := types.StepSummary{
 		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Section: v.Section, Kind: st.Kind, State: st.State,
-		Ready: st.Ready, Owner: v.Owner, Due: st.Due, Timing: toTiming(v), ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt,
+		Ready: st.Ready, Owner: v.Owner, Due: st.Due, Overdue: v.Overdue, Timing: toTiming(v), ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt,
 		FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt, After: []string{}, Fields: toFields(v.Fields), Version: st.Version,
 	}
 	if v.Wait != nil {
@@ -132,7 +132,7 @@ func toStep(d domain.StepDetail) types.Step {
 	out := types.Step{
 		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Task: taskPath, TaskTitle: d.Task.Title,
 		TaskState: d.Task.State, Section: v.Section, Kind: st.Kind, State: st.State, Ready: st.Ready, Owner: v.Owner, Due: st.Due,
-		Timing:    toTiming(v),
+		Overdue: v.Overdue, Timing: toTiming(v),
 		ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt, FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt,
 		DropReason: st.DropReason, Description: st.Description,
 		After: []types.StepSummary{}, Fields: toFields(v.Fields), Version: st.Version, CreatedBy: v.CreatedBy,
@@ -169,6 +169,7 @@ func toWait(w domain.WaitView) types.Wait {
 	out := types.Wait{
 		ID: w.ID, Flavor: w.Flavor, To: w.To, WaitingOn: w.WaitingOn, Until: w.Until, Answer: w.Answer, Due: w.Due,
 		CreatedBy: w.CreatedBy, CreatedAt: w.CreatedAt, ResolvedAt: w.ResolvedAt, ResolvedBy: w.ResolvedBy,
+		Turn: w.Turn, Look: w.Look, DueBefore: w.DueBefore, DueMoved: w.DueMoved,
 	}
 	if w.Flavor == domain.FlavorAsk {
 		out.Prompt = w.Prompt

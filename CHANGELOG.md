@@ -60,6 +60,21 @@ into `backups/` in the data directory.
 
 ### Changed
 
+- `koll show <step>` lists a wait step's looks (`looks:`: when, who, not
+  yet, the next look chosen, the due if it moved, and the note), so a
+  watcher coming back sees what it saw last time; a step whose look has
+  come says how to answer it. In a task's plan a wait step whose look has
+  come is `open, look due`, an overdue one `due …, overdue`, and before
+  its turn a wait step or timer shows its `within`, `every` or `for`.
+  Waits carry `turn`, `look`, `due_before` and `due_moved`, and steps
+  `overdue`, in the API.
+- The wait a step's turn starts is recorded by the clock, not by whoever
+  finished the step before it, and `koll show` says it began at the
+  step's turn.
+- The `overdue` Attention item names the commands that settle it:
+  `koll complete`, `koll wait --due`, and `koll step edit --owner`.
+- The agent guide's work loop shows a look in `koll next` and says how to
+  answer one: complete it, not yet with a note, or past its due a new due.
 - `koll waiting` (`GET /me/waiting`) keeps a wait step whose look has come
   until it is done or waits again: "look due", and overdue once past its
   due, so a missed event stays on the radar. `--mine` lists them too.

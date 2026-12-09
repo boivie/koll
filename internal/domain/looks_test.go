@@ -2,6 +2,7 @@ package domain
 
 import (
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -255,5 +256,59 @@ func TestWaiting_LookDue(t *testing.T) {
 	w.must(err)
 	if it := find(items); it != nil {
 		t.Fatalf("done, still listed %+v", it)
+	}
+}
+
+// A wait step's waits say how each began: its turn's by nobody (history
+// has the clock start it, not whoever finished the step before), and each
+// "not yet" as a look, with the due it moved. Past its due the step reads
+// as overdue, and the driver's item names the commands that settle it.
+func TestWaitStep_LooksAndTurn(t *testing.T) {
+	w := newWorld(t)
+	ref := w.task("Ship")
+	open := w.addStep(ref, NewStep{Title: "Open the PR", Owner: "pm"})
+	pr := w.addStep(ref, NewStep{Title: "PR merged", Kind: StepKindWait, Owner: "agent", Within: "1d", After: []string{open.Name}})
+	w.must(w.s.CompleteStep(w.ctx, w.pm, open, nil))
+	hs := filterKind(w.history(ref), "step.wait_started")
+	if len(hs) != 1 || hs[0].data["actor"] != nil {
+		t.Fatalf("turn's wait started by %+v", hs)
+	}
+
+	w.clock.Advance(25 * time.Hour)
+	_, err := w.s.ExpireDueWaits(w.ctx)
+	w.must(err)
+	if v := w.stepView(pr); !v.Overdue {
+		t.Fatalf("not overdue %+v", v)
+	}
+	path := "house/ship/" + pr.Name
+	if v := w.view(ref); len(v.Attention) != 1 ||
+		!strings.Contains(v.Attention[0].ReasonText, "koll complete "+path) ||
+		!strings.Contains(v.Attention[0].ReasonText, "koll wait "+path+" --due") ||
+		!strings.Contains(v.Attention[0].ReasonText, "koll step edit "+path+" --owner") {
+		t.Fatalf("attention %+v", v.Attention)
+	}
+	due := *w.stepView(pr).Step.Due
+	w.must(w.waitStep(w.pm, pr, WaitSpec{Due: "+2d", Note: "CI red, fix pushed"}))
+	w.must(w.waitStep(w.pm, pr, WaitSpec{Until: "+1h", Note: "CI green, in review"}))
+
+	d, err := w.s.StepDetail(w.ctx, w.victor, pr)
+	w.must(err)
+	if d.Step.Overdue || len(d.Waits) != 3 {
+		t.Fatalf("detail %+v", d)
+	}
+	turn, moved, look := d.Waits[0], d.Waits[1], d.Waits[2]
+	if !turn.Turn || turn.Look {
+		t.Fatalf("turn's wait %+v", turn)
+	}
+	if moved.Turn || !moved.Look || moved.CreatedBy != "pm" || moved.Prompt != "CI red, fix pushed" ||
+		moved.DueBefore == nil || !moved.DueBefore.Equal(due) || moved.DueMoved == nil || !moved.DueMoved.After(due) {
+		t.Fatalf("look that moved the due %+v", moved)
+	}
+	if !look.Look || look.DueBefore != nil || look.DueMoved != nil || look.ResolvedAt != nil {
+		t.Fatalf("current look %+v", look)
+	}
+	// The plan says so too, for a list that shows when it was last looked at.
+	if v := w.stepView(pr); v.Wait == nil || !v.Wait.Look {
+		t.Fatalf("plan's wait %+v", v.Wait)
 	}
 }

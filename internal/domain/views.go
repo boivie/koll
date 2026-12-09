@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"encoding/json"
 	"time"
 
 	"github.com/boivie/koll/internal/store"
@@ -39,6 +40,15 @@ type WaitView struct {
 	ResolvedAt *time.Time
 	ResolvedBy string     // "" when the clock ended it, or while it is current
 	Due        *time.Time // an ask's: when it should be answered by
+
+	// Turn: a wait step's or timer's turn started this wait, not a member.
+	Turn bool
+	// Look: a wait step's "not yet": CreatedBy looked at CreatedAt and it
+	// had not happened. When they moved the due, DueBefore is what it was
+	// and DueMoved what they moved it to.
+	Look      bool
+	DueBefore *time.Time
+	DueMoved  *time.Time
 }
 
 // AttentionView is an open Attention item.
@@ -78,6 +88,7 @@ type StepView struct {
 	After      []string // slugs of the steps it comes after
 	Fields     []FieldView
 	Wait       *WaitView // the current wait, while the step is waiting
+	Overdue    bool      // a wait step past its due, still to happen
 }
 
 // FieldView is one of a step's fields.
@@ -116,6 +127,7 @@ func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan,
 		return plan{}, Errorf(CodeNotFound, "no board %q among your boards", ref.Board)
 	}
 	r := s.store.Reader
+	now := s.clock.Now()
 	b, err := visibleBoard(ctx, r, id, ref.Board)
 	if err != nil {
 		return plan{}, err
@@ -163,11 +175,20 @@ func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan,
 	if err != nil {
 		return plan{}, err
 	}
+	var starts map[int64]waitStart
+	if len(waits) > 0 {
+		if starts, err = waitStarts(ctx, r, t.ID, 0); err != nil {
+			return plan{}, err
+		}
+	}
 	waitOf := map[int64]*WaitView{}
 	for _, w := range waits {
 		wv, err := p.waitView(ctx, r, w)
 		if err != nil {
 			return plan{}, err
+		}
+		if h, ok := starts[w.ID]; ok {
+			h.apply(&wv)
 		}
 		waitOf[w.StepID] = &wv
 	}
@@ -187,6 +208,7 @@ func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan,
 			Step: st, Section: secSlug[st.SectionID], Owner: owner, ClaimedBy: p.handles[st.ClaimedBy],
 			FinishedBy: p.handles[st.FinishedBy],
 			CreatedBy:  p.handles[st.CreatedBy], After: after[st.ID], Fields: fieldsOf[st.ID], Wait: waitOf[st.ID],
+			Overdue: overdue(st, now),
 		})
 	}
 	return p, nil
@@ -299,10 +321,17 @@ func (s *Service) StepDetail(ctx context.Context, actor Actor, ref SectionRef) (
 	if err != nil {
 		return StepDetail{}, err
 	}
+	starts, err := waitStarts(ctx, s.store.Reader, p.task.ID, d.Step.Step.ID)
+	if err != nil {
+		return StepDetail{}, err
+	}
 	for _, w := range ws {
 		wv, err := p.waitView(ctx, s.store.Reader, w)
 		if err != nil {
 			return StepDetail{}, err
+		}
+		if h, ok := starts[w.ID]; ok {
+			h.apply(&wv)
 		}
 		d.Waits = append(d.Waits, wv)
 	}
@@ -316,4 +345,61 @@ func (s *Service) StepDetail(ctx context.Context, actor Actor, ref SectionRef) (
 		}
 	}
 	return d, nil
+}
+
+// waitStart is what history says about how one of a step's waits began.
+type waitStart struct {
+	turn      bool // the step's turn started it: by the clock
+	look      bool // "not yet" on a wait step
+	dueBefore *time.Time
+	dueMoved  *time.Time
+}
+
+func (h waitStart) apply(v *WaitView) {
+	v.Turn, v.Look = h.turn, h.look
+	if h.look {
+		v.DueBefore, v.DueMoved = h.dueBefore, h.dueMoved
+	}
+}
+
+// waitStarts reads, by wait id, how a step's waits began (a task's, for
+// stepID 0): which its turn
+// started and which were a look's "not yet", with any due it moved. The
+// waits themselves keep only who made them and when.
+func waitStarts(ctx context.Context, r store.Reader, taskID, stepID int64) (map[int64]waitStart, error) {
+	rows, err := r.WaitHistory(ctx, taskID, stepID)
+	if err != nil {
+		return nil, err
+	}
+	out := map[int64]waitStart{}
+	for _, row := range rows {
+		var d map[string]any
+		if err := json.Unmarshal(row.Data, &d); err != nil {
+			return nil, err
+		}
+		id, ok := d["wait_id"].(float64)
+		if !ok {
+			continue
+		}
+		var h waitStart
+		switch row.Kind {
+		case "step.wait_started":
+			h.turn = !row.ActorID.Valid
+		case "step.looked":
+			h.look = true
+			if before := dataStr(d, "due_before"); before != "" || d["due_before"] != nil {
+				h.dueBefore, h.dueMoved = parseDataTime(before), parseDataTime(dataStr(d, "due"))
+			}
+		}
+		out[int64(id)] = h
+	}
+	return out, nil
+}
+
+func parseDataTime(s string) *time.Time {
+	t, err := store.ParseTime(s)
+	if err != nil {
+		return nil
+	}
+	return &t
 }

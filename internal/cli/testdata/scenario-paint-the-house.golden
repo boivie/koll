@@ -46,13 +46,13 @@ section house/i-want-my-house-painted-next-year/quotes · Get quotes
   house/i-want-my-house-painted-next-year/call-painters · Phone the painters · open · owner human · after house/i-want-my-house-painted-next-year/list-painters
     to fill: call_notes
 section house/i-want-my-house-painted-next-year/painting · Painting
-  house/i-want-my-house-painted-next-year/spring · Not before spring · timer · waiting · due 2028-04-15T00:00:00Z · until 2028-04-15T00:00:00Z
+  house/i-want-my-house-painted-next-year/spring · Not before spring · timer · waiting · due 2028-04-15T00:00:00Z
   house/i-want-my-house-painted-next-year/paint · Paint the house · open · owner human · after house/i-want-my-house-painted-next-year/call-painters, house/i-want-my-house-painted-next-year/spring
 
 webhook| step.human_owned_changed house/i-want-my-house-painted-next-year/approve-plan for victor by pm: pm added a step owned by victor
 webhook| step.human_owned_changed house/i-want-my-house-painted-next-year/call-painters for human by pm: pm added a step owned by human
 webhook| step.human_owned_changed house/i-want-my-house-painted-next-year/paint for human by pm: pm added a step owned by human
-webhook| step.waiting house/i-want-my-house-painted-next-year/spring for  by pm: waiting until 2028-04-15T00:00:00Z
+webhook| step.waiting house/i-want-my-house-painted-next-year/spring for  by the clock: waiting until 2028-04-15T00:00:00Z
 webhook| step.ready house/i-want-my-house-painted-next-year/approve-plan for victor by pm: ready, for victor
 ntfy| push to victor: step.ready house/i-want-my-house-painted-next-year/approve-plan
 
@@ -81,7 +81,7 @@ section house/i-want-my-house-painted-next-year/quotes · Get quotes
   house/i-want-my-house-painted-next-year/call-painters · Phone the painters · open · owner human · after house/i-want-my-house-painted-next-year/list-painters
     to fill: call_notes
 section house/i-want-my-house-painted-next-year/painting · Painting
-  house/i-want-my-house-painted-next-year/spring · Not before spring · timer · waiting · due 2028-04-15T00:00:00Z · until 2028-04-15T00:00:00Z
+  house/i-want-my-house-painted-next-year/spring · Not before spring · timer · waiting · due 2028-04-15T00:00:00Z
   house/i-want-my-house-painted-next-year/paint · Paint the house · open · owner human · after house/i-want-my-house-painted-next-year/call-painters, house/i-want-my-house-painted-next-year/spring
 
 victor$ koll complete house/i-want-my-house-painted-next-year/approve-plan
@@ -133,7 +133,7 @@ section house/i-want-my-house-painted-next-year/quotes · Get quotes
   house/i-want-my-house-painted-next-year/call-painters · Phone the painters · open, ready · owner human · after house/i-want-my-house-painted-next-year/list-painters
     to fill: call_notes
 section house/i-want-my-house-painted-next-year/painting · Painting
-  house/i-want-my-house-painted-next-year/spring · Not before spring · timer · waiting · due 2028-04-15T00:00:00Z · until 2028-04-15T00:00:00Z
+  house/i-want-my-house-painted-next-year/spring · Not before spring · timer · waiting · due 2028-04-15T00:00:00Z
   house/i-want-my-house-painted-next-year/paint · Paint the house · open · owner human · after house/i-want-my-house-painted-next-year/call-painters, house/i-want-my-house-painted-next-year/spring
 
 # The PM changes a human's step, the summary and the Decisions; each change carries its reason.
@@ -174,7 +174,7 @@ house/i-want-my-house-painted-next-year · I want my house painted next year
   #16 step.added pm: added step house/i-want-my-house-painted-next-year/call-painters (owner human) (reason: plan from victor's answers) [agent changed a human's step]
   #17 step.added pm: added step house/i-want-my-house-painted-next-year/spring (owner nobody) (reason: plan from victor's answers)
   #18 step.added pm: added step house/i-want-my-house-painted-next-year/paint (owner human) (reason: plan from victor's answers) [agent changed a human's step]
-  #19 step.wait_started pm: house/i-want-my-house-painted-next-year/spring started waiting until 2028-04-15T00:00:00Z
+  #19 step.wait_started clock: house/i-want-my-house-painted-next-year/spring started waiting until 2028-04-15T00:00:00Z
   #21 task.summary_set pm: set the summary: Plan drafted; waiting for victor's approval.
   #22 step.completed pm: completed house/i-want-my-house-painted-next-year/scope-this-task
   #25 step.claimed pm: claimed house/i-want-my-house-painted-next-year/list-painters

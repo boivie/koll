@@ -25,6 +25,7 @@ $ koll next
 house/paint-the-house/colour · Pick a colour · running, claimed by you since 2027-03-01T09:01:00Z: resume it
 house/paint-the-house/email · Draft the painter email · ready, for any agent · due 2027-03-20T00:00:00Z
 house/paint-the-house/scaffold · Find a scaffold · asked by victor: Can you find a scaffold to rent?
+house/paint-the-house/pr-merged · PR #212 merged · look, yours: did it happen? · due 2027-03-06T09:00:00Z
 house/paint-the-house · Paint the house · attention (steering): victor commented on the task
 ```
 
@@ -38,9 +39,15 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
   on that step. Answer it with `koll answer <step> "<answer>"`.
 - `look, yours: did it happen?` is a wait step you own whose time to look
   has come: something outside Koll should have happened (a pull request
-  merged, a reply arrived). Check, then `koll complete <step>` if it
-  happened, or say not yet with `koll wait <step> --note "<what you saw>"`.
-  `overdue` means its due has passed: give a new one with `--due`.
+  merged, a reply arrived). Do not claim it. Read it with
+  `koll show <step>` (what to watch, and under `looks:` what you saw last
+  time), check, then:
+  - it happened: `koll complete <step>`, with any `--field` it asks for;
+  - not yet: `koll wait <step> --note "<what you saw>"`, and `--until <time>`
+    to look again sooner than its next `every` or its due;
+  - `due …, overdue`: its due has passed, so not yet also needs a new due,
+    `koll wait <step> --due <time> --note "<what you saw>"`, or complete it
+    or drop it if it will not happen.
 - `attention (<reason>): …` is a task (or a step of it) someone wants you
   to look at: a comment that mentions you or steers the task, a task you
   drive that has nothing left to do, a wait past its due, or a direct
@@ -56,7 +63,8 @@ again to keep waiting.
 **2. Read before you act.** `koll show <task>` gives the task's brief (its
 description, summary, Decisions, Attention, recent comments) and a compact
 plan. `koll show <step>` gives one step in full: its description, its fields,
-the outcomes of the steps it comes after, and past asks with their answers.
+the outcomes of the steps it comes after, past asks with their answers, and
+for a wait step its looks with their notes.
 Read the task's description: it holds the task's working rules, such as how
 much you may do without asking a human.
 
