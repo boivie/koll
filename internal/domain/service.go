@@ -116,9 +116,13 @@ func (c *cmd) record(e Entry) { c.entries = append(c.entries, e) }
 // can point at them (an Attention item at the entry that opened it).
 func (c *cmd) flush() error {
 	for ; c.written < len(c.entries); c.written++ {
-		row, err := historyRow(c.actor, c.now, c.entries[c.written])
+		e := c.entries[c.written]
+		row, err := historyRow(c.actor, c.now, e)
 		if err != nil {
 			return err
+		}
+		if tc := c.tasks[e.TaskID]; tc != nil && !e.ByClock {
+			row.SessionID = tc.session
 		}
 		id, err := c.tx.InsertHistory(c.ctx, row)
 		if err != nil {

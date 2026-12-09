@@ -39,7 +39,9 @@ CREATE TABLE board_members (
 CREATE INDEX board_members_member ON board_members(member_id, board_id);
 
 -- The secrets in api_tokens, sign_in_links and sessions are stored as their
--- SHA-256 only, so a copy of the database signs nobody in.
+-- SHA-256 only, so a copy of the database signs nobody in. A token's kind is
+-- 'full' (it acts as its member anywhere) or 'session' (it writes only to a
+-- task its member has a live task session on).
 CREATE TABLE api_tokens (
     id           INTEGER PRIMARY KEY,
     member_id    INTEGER NOT NULL REFERENCES members(id),
@@ -47,7 +49,8 @@ CREATE TABLE api_tokens (
     label        TEXT    NOT NULL DEFAULT '',
     created_at   TEXT    NOT NULL,
     last_used_at TEXT,
-    revoked_at   TEXT
+    revoked_at   TEXT,
+    kind         TEXT    NOT NULL DEFAULT 'full' CHECK (kind IN ('full', 'session'))
 ) STRICT;
 CREATE INDEX api_tokens_member ON api_tokens(member_id);
 
@@ -73,6 +76,30 @@ CREATE TABLE sessions (
     revoked_at   TEXT
 ) STRICT;
 CREATE INDEX sessions_member ON sessions(member_id);
+
+-- A task session is one run of an agent on one task (koll activate): a
+-- member may have several, on different tasks, but one live session per
+-- task. It is live until ended_at is set: taken over by a newer session on
+-- the same task, or switched from to another task (replaced_by is the
+-- newer one), deactivated, ended by a human (ended_by), or ended when the
+-- token that started it (token_id) was revoked.
+CREATE TABLE task_sessions (
+    id           INTEGER PRIMARY KEY,
+    member_id    INTEGER NOT NULL REFERENCES members(id),
+    task_id      INTEGER NOT NULL REFERENCES tasks(id),
+    token_id     INTEGER REFERENCES api_tokens(id),
+    label        TEXT    NOT NULL DEFAULT '',
+    created_at   TEXT    NOT NULL,
+    last_seen_at TEXT    NOT NULL,
+    ended_at     TEXT,
+    ended_reason TEXT    CHECK (ended_reason IN ('taken_over', 'switched', 'deactivated', 'ended', 'token_revoked')),
+    ended_by     INTEGER REFERENCES members(id),
+    replaced_by  INTEGER REFERENCES task_sessions(id),
+    CHECK ((ended_at IS NULL) = (ended_reason IS NULL))
+) STRICT;
+CREATE UNIQUE INDEX task_sessions_live ON task_sessions(member_id, task_id) WHERE ended_at IS NULL;
+CREATE INDEX task_sessions_task ON task_sessions(task_id) WHERE ended_at IS NULL;
+CREATE INDEX task_sessions_token ON task_sessions(token_id) WHERE ended_at IS NULL;
 
 -- instance_settings has exactly one row. public_url is the last --public-url
 -- koll serve ran with, so `koll serve sign-in-link` can build a link without
@@ -146,7 +173,8 @@ CREATE TABLE sections (
 -- owner looks. within and every are durations as written (3d), read in
 -- time_zone, the zone of whoever set them. overdue_at is when a wait step
 -- was reported past its current due, so it is reported once per due; moving
--- the due or reopening the step clears it.
+-- the due or reopening the step clears it. session_id is the task session
+-- a running step was claimed under, if any.
 CREATE TABLE steps (
     id              INTEGER PRIMARY KEY,
     task_id         INTEGER NOT NULL REFERENCES tasks(id),
@@ -178,6 +206,7 @@ CREATE TABLE steps (
     every           TEXT    CHECK (kind = 'wait' OR every IS NULL),
     time_zone       TEXT,
     overdue_at      TEXT,
+    session_id      INTEGER REFERENCES task_sessions(id),
     UNIQUE (task_id, slug),
     CHECK ((owner_kind = 'member') = (owner_member_id IS NOT NULL))
 ) STRICT;
@@ -214,7 +243,8 @@ CREATE TABLE step_fields (
 -- command's transaction. AUTOINCREMENT because id doubles as a cursor ("since
 -- you last looked", live-update replay), and a reused id would hide an entry
 -- from a client that already passed it. Tasks and steps are never deleted, so
--- every row keeps its references.
+-- every row keeps its references. session_id is the task session the change
+-- was made in, if any.
 CREATE TABLE history (
     id       INTEGER PRIMARY KEY AUTOINCREMENT,
     board_id INTEGER NOT NULL REFERENCES boards(id),
@@ -224,7 +254,8 @@ CREATE TABLE history (
     at       TEXT    NOT NULL,
     kind     TEXT    NOT NULL,
     reason   TEXT    NOT NULL DEFAULT '',
-    data     TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(data))
+    data     TEXT    NOT NULL DEFAULT '{}' CHECK (json_valid(data)),
+    session_id INTEGER REFERENCES task_sessions(id)
 ) STRICT;
 CREATE INDEX history_task ON history(task_id, id);
 CREATE INDEX history_board ON history(board_id, id);

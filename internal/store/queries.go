@@ -27,8 +27,13 @@ type QueueRow struct {
 	OwnerKind     string     // ready, wait and ask
 	OwnerMemberID int64      // ready, wait and ask
 	ClaimedBy     int64      // running
-	Wait          Wait       // ask and wait
-	Attention     Attention
+	// running: the task session the step was claimed under (0 for none),
+	// whether it is still live, and its label.
+	SessionID    int64
+	SessionLive  bool
+	SessionLabel string
+	Wait         Wait // ask and wait
+	Attention    Attention
 }
 
 // queueFrom joins a step (s) to its task (t) and board (b), and keeps only
@@ -53,18 +58,25 @@ func scanQueue(kind string, sc scanner, extra ...any) (QueueRow, error) {
 // the steps they hold, the ready steps owned by them or their pool (pool is
 // their kind) or, with unassigned, by nobody, the current asks for them or
 // their pool, and their open Attention items. Each lookup is a plain indexed
-// one; the caller orders the union.
-func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassigned bool) ([]QueueRow, error) {
+// one; the caller orders the union. A taskID other than 0 keeps only that
+// task's items: a task session's queue.
+func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassigned bool, taskID int64) ([]QueueRow, error) {
 	var out []QueueRow
 
 	running, err := list(ctx, r.q, "running steps", func(sc scanner) (QueueRow, error) {
 		var at Time
-		row, err := scanQueue("running", sc, &at)
+		var sess int64
+		var live bool
+		var label string
+		row, err := scanQueue("running", sc, &at, &sess, &live, &label)
 		row.Since, row.ClaimedBy = at.Time, memberID
+		row.SessionID, row.SessionLive, row.SessionLabel = sess, live, label
 		return row, err
 	}, `
-		SELECT `+queueCols+`, s.claimed_at FROM steps s`+queueFrom+`
-		WHERE s.claimed_by = ?1 AND s.state = 'running' AND t.state = 'active'`, memberID)
+		SELECT `+queueCols+`, s.claimed_at, COALESCE(s.session_id, 0), COALESCE(x.ended_at IS NULL, 0), COALESCE(x.label, '')
+		FROM steps s`+queueFrom+`
+		LEFT JOIN task_sessions x ON x.id = s.session_id
+		WHERE s.claimed_by = ?1 AND s.state = 'running' AND t.state = 'active' AND (?2 = 0 OR t.id = ?2)`, memberID, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -82,8 +94,8 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 		SELECT `+queueCols+`, COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.created_at, s.kind
 		FROM steps s`+queueFrom+`
 		WHERE s.ready = 1
-		  AND (s.owner_member_id = ?1 OR s.owner_kind = ?2 OR (?3 AND s.owner_kind IS NULL))`,
-		memberID, pool, unassigned)
+		  AND (s.owner_member_id = ?1 OR s.owner_kind = ?2 OR (?3 AND s.owner_kind IS NULL)) AND (?4 = 0 OR t.id = ?4)`,
+		memberID, pool, unassigned, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -101,8 +113,9 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 		SELECT `+queueCols+`, w.id, w.step_id, w.prompt, w.created_by, w.created_at, w.due
 		FROM waits w JOIN steps s ON s.id = w.step_id`+queueFrom+`
 		WHERE w.resolved_at IS NULL AND w.flavor = 'ask' AND t.state = 'active'
-		  AND EXISTS (SELECT 1 FROM wait_targets wt WHERE wt.wait_id = w.id AND (wt.member_id = ?1 OR wt.pool = ?2))`,
-		memberID, pool)
+		  AND EXISTS (SELECT 1 FROM wait_targets wt WHERE wt.wait_id = w.id AND (wt.member_id = ?1 OR wt.pool = ?2))
+		  AND (?3 = 0 OR t.id = ?3)`,
+		memberID, pool, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -123,7 +136,7 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 		JOIN boards b ON b.id = t.board_id
 		JOIN board_members bm ON bm.board_id = t.board_id AND bm.member_id = ?1
 		LEFT JOIN steps s ON s.id = a.step_id
-		WHERE a.member_id = ?1 AND a.cleared_at IS NULL AND t.state = 'active'`, memberID)
+		WHERE a.member_id = ?1 AND a.cleared_at IS NULL AND t.state = 'active' AND (?2 = 0 OR t.id = ?2)`, memberID, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -231,12 +244,12 @@ func scanHistory(sc scanner) (HistoryRow, error) {
 	var h HistoryRow
 	var at Time
 	var data string
-	err := sc.Scan(&h.ID, &h.BoardID, &h.TaskID, &h.StepID, &h.ActorID, &at, &h.Kind, &h.Reason, &data)
+	err := sc.Scan(&h.ID, &h.BoardID, &h.TaskID, &h.StepID, &h.ActorID, &at, &h.Kind, &h.Reason, &data, &h.SessionID)
 	h.At, h.Data = at.Time, []byte(data)
 	return h, err
 }
 
-const historyCols = `h.id, h.board_id, h.task_id, h.step_id, h.actor_id, h.at, h.kind, h.reason, h.data`
+const historyCols = `h.id, h.board_id, h.task_id, h.step_id, h.actor_id, h.at, h.kind, h.reason, h.data, COALESCE(h.session_id, 0)`
 
 // HistorySince lists up to limit history entries after id `after` on the
 // boards the member is on, oldest first.

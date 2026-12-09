@@ -233,9 +233,21 @@ func (s *Service) RevokeSession(ctx context.Context, actor Actor, id int64) (Ses
 
 // API tokens
 
-// CreateToken issues an API token for a member and answers it with its
+// CreateToken issues a full API token for a member and answers it with its
 // secret, which is not stored and cannot be read again. Admin only.
 func (s *Service) CreateToken(ctx context.Context, actor Actor, handle, label string) (APIToken, string, error) {
+	return s.IssueToken(ctx, actor, handle, label, TokenFull)
+}
+
+// IssueToken is CreateToken for a token of a kind: full, or session-only
+// (it writes only to tasks its member has a live task session on).
+func (s *Service) IssueToken(ctx context.Context, actor Actor, handle, label, kind string) (APIToken, string, error) {
+	if kind == "" {
+		kind = TokenFull
+	}
+	if kind != TokenFull && kind != TokenSession {
+		return APIToken{}, "", Errorf(CodeInvalid, "a token's kind is %s or %s, not %q", TokenFull, TokenSession, kind)
+	}
 	var t APIToken
 	var secret string
 	_, err := s.run(ctx, actor, func(c *cmd) error {
@@ -256,18 +268,19 @@ func (s *Service) CreateToken(ctx context.Context, actor Actor, handle, label st
 		if secret, err = auth.NewToken(); err != nil {
 			return err
 		}
-		t = APIToken{MemberID: m.ID, MemberHandle: m.Handle, Label: label, CreatedAt: c.now}
+		t = APIToken{MemberID: m.ID, MemberHandle: m.Handle, Label: label, CreatedAt: c.now, Kind: kind}
 		t.ID, err = c.tx.InsertToken(c.ctx, t, auth.Hash(secret))
 		return err
 	})
 	if err != nil {
 		return APIToken{}, "", err
 	}
-	s.audit(actor, "api_token.created", zap.String("member", handle), zap.Int64("token_id", t.ID))
+	s.audit(actor, "api_token.created", zap.String("member", handle), zap.Int64("token_id", t.ID), zap.String("kind", kind))
 	return t, secret, nil
 }
 
-// RevokeToken revokes an API token for good. Admin only.
+// RevokeToken revokes an API token for good, ending the task sessions it
+// started. Admin only.
 func (s *Service) RevokeToken(ctx context.Context, actor Actor, id int64) (APIToken, error) {
 	var t APIToken
 	_, err := s.run(ctx, actor, func(c *cmd) error {
@@ -275,6 +288,10 @@ func (s *Service) RevokeToken(ctx context.Context, actor Actor, id int64) (APITo
 			return err
 		}
 		if err := c.tx.RevokeToken(c.ctx, id, c.now); err != nil {
+			return err
+		}
+		by, _ := c.actor.MemberID()
+		if err := c.endTokenSessions(id, by); err != nil {
 			return err
 		}
 		var err error
@@ -307,32 +324,32 @@ func (s *Service) stale(last *time.Time, now time.Time) bool {
 	return last == nil || now.Sub(*last) >= touchEvery
 }
 
-// AuthenticateToken answers the member an API token acts as. An unknown or
-// revoked token, or one whose member is disabled, is refused.
-func (s *Service) AuthenticateToken(ctx context.Context, token string) (Member, error) {
+// AuthenticateToken answers the member an API token acts as, and the token.
+// An unknown or revoked token, or one whose member is disabled, is refused.
+func (s *Service) AuthenticateToken(ctx context.Context, token string) (Member, APIToken, error) {
 	if !strings.HasPrefix(token, auth.TokenPrefix) {
-		return Member{}, errUnauthenticated("not a Koll API token (they start with %s)", auth.TokenPrefix)
+		return Member{}, APIToken{}, errUnauthenticated("not a Koll API token (they start with %s)", auth.TokenPrefix)
 	}
 	t, err := s.store.TokenByHash(ctx, auth.Hash(token))
 	if errors.Is(err, store.ErrNotFound) {
-		return Member{}, errUnauthenticated("unknown API token; ask an admin for one")
+		return Member{}, APIToken{}, errUnauthenticated("unknown API token; ask an admin for one")
 	}
 	if err != nil {
-		return Member{}, err
+		return Member{}, APIToken{}, err
 	}
 	if t.RevokedAt != nil {
-		return Member{}, errUnauthenticated("this API token was revoked; ask an admin for a new one")
+		return Member{}, APIToken{}, errUnauthenticated("this API token was revoked; ask an admin for a new one")
 	}
 	m, err := s.activeMember(ctx, t.MemberID)
 	if err != nil {
-		return Member{}, err
+		return Member{}, APIToken{}, err
 	}
 	if now := s.clock.Now(); s.stale(t.LastUsedAt, now) {
 		if err := s.store.Tx(ctx, func(tx *store.Tx) error { return tx.TouchToken(ctx, t.ID, now) }); err != nil {
-			return Member{}, err
+			return Member{}, APIToken{}, err
 		}
 	}
-	return m, nil
+	return m, t, nil
 }
 
 // AuthenticateSession answers the member a session cookie belongs to, and

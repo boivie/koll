@@ -111,6 +111,28 @@ CREATE INDEX attention_open_task ON attention(task_id) WHERE cleared_at IS NULL;
 CREATE INDEX attention_open_member ON attention(member_id, task_id) WHERE cleared_at IS NULL;
 `},
 	{Version: 6, Name: "asks have dues", Go: asksHaveDues},
+	{Version: 7, Name: "task sessions", SQL: `
+ALTER TABLE api_tokens ADD COLUMN kind TEXT NOT NULL DEFAULT 'full' CHECK (kind IN ('full', 'session'));
+CREATE TABLE task_sessions (
+    id           INTEGER PRIMARY KEY,
+    member_id    INTEGER NOT NULL REFERENCES members(id),
+    task_id      INTEGER NOT NULL REFERENCES tasks(id),
+    token_id     INTEGER REFERENCES api_tokens(id),
+    label        TEXT    NOT NULL DEFAULT '',
+    created_at   TEXT    NOT NULL,
+    last_seen_at TEXT    NOT NULL,
+    ended_at     TEXT,
+    ended_reason TEXT    CHECK (ended_reason IN ('taken_over', 'switched', 'deactivated', 'ended', 'token_revoked')),
+    ended_by     INTEGER REFERENCES members(id),
+    replaced_by  INTEGER REFERENCES task_sessions(id),
+    CHECK ((ended_at IS NULL) = (ended_reason IS NULL))
+) STRICT;
+CREATE UNIQUE INDEX task_sessions_live ON task_sessions(member_id, task_id) WHERE ended_at IS NULL;
+CREATE INDEX task_sessions_task ON task_sessions(task_id) WHERE ended_at IS NULL;
+CREATE INDEX task_sessions_token ON task_sessions(token_id) WHERE ended_at IS NULL;
+ALTER TABLE steps ADD COLUMN session_id INTEGER REFERENCES task_sessions(id);
+ALTER TABLE history ADD COLUMN session_id INTEGER REFERENCES task_sessions(id);
+`},
 }
 
 // asksHaveDues is migration 6: asks get a due, reported once when it

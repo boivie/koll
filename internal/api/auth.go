@@ -83,7 +83,7 @@ func (s *server) authenticate(next http.Handler) http.Handler {
 				writeError(w, http.StatusUnauthorized, domain.CodeUnauthenticated, "the Authorization header must be: Bearer <token>")
 				return
 			}
-			m, err := s.svc.AuthenticateToken(ctx, strings.TrimSpace(token))
+			m, _, err := s.svc.AuthenticateToken(ctx, strings.TrimSpace(token))
 			if err != nil {
 				s.writeDomainError(w, err)
 				return

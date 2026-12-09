@@ -29,6 +29,9 @@ var statusOf = map[domain.Code]int{
 	domain.CodeForbiddenForAgents: http.StatusForbidden,
 	domain.CodeClientTooOld:       http.StatusBadRequest,
 	domain.CodeUnauthenticated:    http.StatusUnauthorized,
+	domain.CodeSessionEnded:       http.StatusConflict,
+	domain.CodeOutsideSession:     http.StatusForbidden,
+	domain.CodeNoSession:          http.StatusForbidden,
 }
 
 // errorResponse is every error body the API writes. It has the JSON shape of
@@ -36,7 +39,7 @@ var statusOf = map[domain.Code]int{
 // because Huma needs the error to carry its status and an Error method.
 type errorResponse struct {
 	status  int
-	Code    string              `json:"code" doc:"A stable code: not_found, invalid, conflict, claimed, missing_fields, reason_required, forbidden, forbidden_for_agents, client_too_old, unauthenticated, internal."`
+	Code    string              `json:"code" doc:"A stable code: not_found, invalid, conflict, claimed, missing_fields, reason_required, forbidden, forbidden_for_agents, client_too_old, unauthenticated, session_ended, outside_session, no_session, internal."`
 	Message string              `json:"message" doc:"What went wrong and what to do about it."`
 	Details *types.ErrorDetails `json:"details,omitempty"`
 }

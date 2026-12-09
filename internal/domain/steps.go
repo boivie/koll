@@ -105,10 +105,16 @@ func (s *Service) claimStep(ctx context.Context, actor Actor, ref SectionRef, en
 		}
 		switch st.State {
 		case StepRunning:
-			if st.ClaimedBy == pc.me.ID {
+			if st.ClaimedBy != pc.me.ID {
+				return c.claimedError(pc, st)
+			}
+			// Resuming a step held under another session (one that ended)
+			// brings it into this one.
+			if pc.session == 0 || st.SessionID == pc.session {
 				return nil
 			}
-			return c.claimedError(pc, st)
+			st.SessionID = pc.session
+			return c.tx.UpdateStep(c.ctx, st)
 		case StepOpen:
 		default:
 			return stateError(pc, st, "claim")
@@ -121,7 +127,7 @@ func (s *Service) claimStep(ctx context.Context, actor Actor, ref SectionRef, en
 		if err := c.notReady(pc, st, "claim"); err != nil {
 			return err
 		}
-		ok, err := c.tx.ClaimStep(c.ctx, st.ID, pc.me.ID, c.now)
+		ok, err := c.tx.ClaimStep(c.ctx, st.ID, pc.me.ID, pc.session, c.now)
 		if err != nil {
 			return err
 		}

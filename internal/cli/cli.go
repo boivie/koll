@@ -159,6 +159,9 @@ var exitFor = map[string]int{
 	"forbidden_for_agents": ExitRefused,
 	"client_too_old":       ExitError,
 	"unauthenticated":      ExitError,
+	"session_ended":        ExitError,
+	"outside_session":      ExitRefused,
+	"no_session":           ExitRefused,
 	"internal":             ExitError,
 }
 

@@ -588,3 +588,44 @@ INSERT INTO wait_targets (wait_id, member_id) VALUES (1, 1), (2, 1);
 		t.Fatal("a wait took a due")
 	}
 }
+
+// Migration 7 makes every existing token a full one, and adds task
+// sessions, one live per member and task, which steps and history name.
+func TestMigration7_TaskSessions(t *testing.T) {
+	const at = "2027-01-04T09:00:00.000000000Z"
+	db := migrateFrom(t, migrations, 6, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`
+INSERT INTO members (id, handle, display_name, kind, created_at) VALUES (1, 'pm', 'PM', 'agent', '` + at + `');
+INSERT INTO api_tokens (id, member_id, token_hash, label, created_at) VALUES (1, 1, 'h', 'ci', '` + at + `');
+INSERT INTO boards (id, slug, name, created_at) VALUES (1, 'home', 'Home', '` + at + `');
+INSERT INTO tasks (id, board_id, slug, title, state, driver_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'paint', 'Paint the house', 'active', 1, 1, '` + at + `', '` + at + `');
+INSERT INTO sections (id, task_id, slug, title, position) VALUES (1, 1, 'main', '', 1);
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, claimed_by, claimed_at, created_by, created_at, updated_at) VALUES
+  (1, 1, 'colour', 1, 1, 'Colour', 'running', 1, '` + at + `', 1, '` + at + `', '` + at + `');
+INSERT INTO history (id, board_id, task_id, step_id, actor_id, at, kind) VALUES (1, 1, 1, 1, 1, '` + at + `', 'step.claimed');
+`); err != nil {
+			t.Fatal(err)
+		}
+	}, 7)
+	var kind string
+	if err := db.QueryRow(`SELECT kind FROM api_tokens WHERE id = 1`).Scan(&kind); err != nil || kind != "full" {
+		t.Fatalf("token kind %q, %v; want full", kind, err)
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM steps s JOIN history h ON h.step_id = s.id
+		WHERE s.session_id IS NULL AND h.session_id IS NULL`).Scan(&n); err != nil || n != 1 {
+		t.Fatalf("%d rows without a session, %v", n, err)
+	}
+	if _, err := db.Exec(`
+INSERT INTO task_sessions (id, member_id, task_id, token_id, label, created_at, last_seen_at) VALUES (1, 1, 1, 1, 'wt', '` + at + `', '` + at + `');
+UPDATE steps SET session_id = 1 WHERE id = 1;`); err != nil {
+		t.Fatalf("a session: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO task_sessions (member_id, task_id, created_at, last_seen_at) VALUES (1, 1, '` + at + `', '` + at + `')`); err == nil {
+		t.Fatal("a second live session on the same task")
+	}
+	if _, err := db.Exec(`UPDATE api_tokens SET kind = 'other' WHERE id = 1`); err == nil {
+		t.Fatal("a token took an unknown kind")
+	}
+}

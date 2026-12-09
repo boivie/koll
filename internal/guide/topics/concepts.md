@@ -273,3 +273,6 @@ Durations (`--within`, `--every`, `--for`) are `30m`, `2h`, `3d` or `1w`.
 | `forbidden_for_agents` | 3    | only a human may do this, such as reopening a done step         |
 | `unauthenticated`      | 1    | no token, or a token that is unknown or revoked                 |
 | `client_too_old`       | 1    | this koll is older than the server accepts: install a newer one |
+| `session_ended`        | 1    | this directory's task session ended; the message says how       |
+| `outside_session`      | 3    | a write, from a task session, to another task                   |
+| `no_session`           | 3    | your token works only in a task session; activate one first     |

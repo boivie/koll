@@ -372,8 +372,8 @@ INSERT INTO boards (id, slug, name, created_at, archived_at) VALUES
 INSERT INTO board_members (board_id, member_id, added_at) VALUES
   (1, 1, '2027-01-04T08:01:00.000000000Z'),
   (1, 2, '2027-01-04T08:06:00.000000000Z');
-INSERT INTO api_tokens (id, member_id, token_hash, label, created_at, last_used_at, revoked_at) VALUES
-  (1, 2, '9b74c9897bac770ffc029102a200c5de9b74c9897bac770ffc029102a200c5de', 'laptop', '2027-01-04T08:06:00.000000000Z', '2027-01-05T10:00:00.000000000Z', NULL);
+INSERT INTO api_tokens (id, member_id, token_hash, label, created_at, last_used_at, revoked_at, kind) VALUES
+  (1, 2, '9b74c9897bac770ffc029102a200c5de9b74c9897bac770ffc029102a200c5de', 'laptop', '2027-01-04T08:06:00.000000000Z', '2027-01-05T10:00:00.000000000Z', NULL, 'session');
 INSERT INTO sign_in_links (id, member_id, token_hash, created_at, expires_at, used_at) VALUES
   (1, 1, '2c26b46b68ffc68ff99b453c1d30413413422d706483bfa0f98a5e886266e7ae', '2027-01-04T08:00:00.000000000Z', '2027-01-04T08:15:00.000000000Z', '2027-01-04T08:02:00.000000000Z');
 INSERT INTO sessions (id, member_id, token_hash, created_at, last_seen_at, revoked_at) VALUES
@@ -381,6 +381,9 @@ INSERT INTO sessions (id, member_id, token_hash, created_at, last_seen_at, revok
 INSERT INTO tasks (id, board_id, slug, title, description, summary, state, state_reason, driver_id, due, unattended, version, created_by, created_at, updated_at) VALUES
   (1, 1, 'fix-the-gate', 'Fix the gate', 'It sticks when it rains.', 'Hinges bought; asking about a painter.', 'active', '', 1,
    '2027-02-01T17:00:00.000000000Z', 0, 2, 1, '2027-01-04T09:00:00.000000000Z', '2027-01-05T10:00:00.000000000Z');
+INSERT INTO task_sessions (id, member_id, task_id, token_id, label, created_at, last_seen_at, ended_at, ended_reason, ended_by, replaced_by) VALUES
+  (1, 2, 1, 1, 'gate-a', '2027-01-05T08:00:00.000000000Z', '2027-01-05T08:30:00.000000000Z', '2027-01-05T08:55:00.000000000Z', 'taken_over', 2, 2),
+  (2, 2, 1, 1, 'gate-b', '2027-01-05T08:55:00.000000000Z', '2027-01-05T10:00:00.000000000Z', NULL, NULL, NULL, NULL);
 INSERT INTO decisions (task_id, key, value, updated_by, updated_at) VALUES
   (1, 'paint', 'green', 1, '2027-01-04T09:30:00.000000000Z');
 INSERT INTO sections (id, task_id, slug, title, position) VALUES
@@ -394,12 +397,12 @@ INSERT INTO step_after (step_id, after_step_id) VALUES
   (2, 1);
 INSERT INTO step_fields (step_id, key, label, required, position, value, filled_by, filled_at) VALUES
   (1, 'receipt', 'Receipt number', 1, 1, 'K-1042', 1, '2027-01-04T15:00:00.000000000Z');
-INSERT INTO history (id, board_id, task_id, step_id, actor_id, at, kind, reason, data) VALUES
-  (1, 1, 1, NULL, 1, '2027-01-04T09:00:00.000000000Z', 'task.created', '', '{"title":"Fix the gate"}'),
-  (2, 1, 1, 1, NULL, '2027-01-04T14:00:00.000000000Z', 'step.resumed', 'the shop called', '{}'),
-  (3, 1, 1, 1, 1, '2027-01-04T15:00:00.000000000Z', 'step.completed', '', '{}'),
-  (4, 1, 1, 2, 2, '2027-01-05T10:00:00.000000000Z', 'step.asked', '', '{"wait_id":2}'),
-  (5, 1, 1, 2, 2, '2027-01-05T10:00:00.000000000Z', 'attention.added', '', '{"member":"ada","reason":"mention"}');
+INSERT INTO history (id, board_id, task_id, step_id, actor_id, at, kind, reason, data, session_id) VALUES
+  (1, 1, 1, NULL, 1, '2027-01-04T09:00:00.000000000Z', 'task.created', '', '{"title":"Fix the gate"}', NULL),
+  (2, 1, 1, 1, NULL, '2027-01-04T14:00:00.000000000Z', 'step.resumed', 'the shop called', '{}', NULL),
+  (3, 1, 1, 1, 1, '2027-01-04T15:00:00.000000000Z', 'step.completed', '', '{}', NULL),
+  (4, 1, 1, 2, 2, '2027-01-05T10:00:00.000000000Z', 'step.asked', '', '{"wait_id":2}', 2),
+  (5, 1, 1, 2, 2, '2027-01-05T10:00:00.000000000Z', 'attention.added', '', '{"member":"ada","reason":"mention"}', 2);
 INSERT INTO attention (id, task_id, member_id, step_id, reason_kind, reason_text, source_history_id, created_at, cleared_at, cleared_by) VALUES
   (1, 1, 1, 2, 'mention', 'Which painter?', 5, '2027-01-05T10:00:00.000000000Z', NULL, NULL);
 INSERT INTO waits (id, step_id, flavor, waiting_on, until, prompt, answer, created_by, created_at, resolved_at, resolved_by) VALUES

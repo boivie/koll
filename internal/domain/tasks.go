@@ -85,6 +85,9 @@ type taskCtx struct {
 	// created is set when the command itself created the task: the plan a
 	// task is created with is part of creating it, so it needs no reason.
 	created bool
+	// session is the task session the command writes in (bindSession); 0
+	// for none.
+	session int64
 }
 
 func (tc *taskCtx) path() string { return tc.board.Slug + "/" + tc.task.Slug }
@@ -93,10 +96,24 @@ func (tc *taskCtx) itemPath(slug string) string { return tc.path() + "/" + slug 
 
 func (tc *taskCtx) isAgent() bool { return tc.me.Kind == KindAgent }
 
-// openTask loads the task at boardSlug/taskSlug for the calling member. A
-// task on a board the caller is not on is not_found, like one that does not
-// exist.
+// openTask loads the task at boardSlug/taskSlug for the calling member to
+// write to, in the task session bindSession picks. A task on a board the
+// caller is not on is not_found, like one that does not exist.
 func (c *cmd) openTask(boardSlug, taskSlug string) (*taskCtx, error) {
+	tc, err := c.loadTask(boardSlug, taskSlug)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.bindSession(tc); err != nil {
+		return nil, err
+	}
+	c.opened(tc)
+	return tc, nil
+}
+
+// loadTask is openTask without opening the task for writing: no session is
+// bound and nothing is written about it when the command ends.
+func (c *cmd) loadTask(boardSlug, taskSlug string) (*taskCtx, error) {
 	me, err := c.caller()
 	if err != nil {
 		return nil, err
@@ -113,9 +130,7 @@ func (c *cmd) openTask(boardSlug, taskSlug string) (*taskCtx, error) {
 	if err != nil {
 		return nil, err
 	}
-	tc := &taskCtx{board: b, task: t, me: me, loc: loc}
-	c.opened(tc)
-	return tc, nil
+	return &taskCtx{board: b, task: t, me: me, loc: loc}, nil
 }
 
 // location is the time zone the member's times are read in.

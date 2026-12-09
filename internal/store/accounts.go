@@ -38,6 +38,7 @@ type APIToken struct {
 	CreatedAt    time.Time
 	LastUsedAt   *time.Time
 	RevokedAt    *time.Time
+	Kind         string // "full" or "session"
 }
 
 // SignInLink is a row of sign_in_links, without its hash.
@@ -254,7 +255,7 @@ func (tx *Tx) RemoveBoardMember(ctx context.Context, boardID, memberID int64) er
 
 // API tokens
 
-const tokenCols = `x.id, x.member_id, m.handle, x.label, x.created_at, x.last_used_at, x.revoked_at`
+const tokenCols = `x.id, x.member_id, m.handle, x.label, x.created_at, x.last_used_at, x.revoked_at, x.kind`
 
 const tokenFrom = ` FROM api_tokens x JOIN members m ON m.id = x.member_id`
 
@@ -262,7 +263,7 @@ func scanToken(sc scanner) (APIToken, error) {
 	var t APIToken
 	var created Time
 	var used, revoked NullTime
-	err := sc.Scan(&t.ID, &t.MemberID, &t.MemberHandle, &t.Label, &created, &used, &revoked)
+	err := sc.Scan(&t.ID, &t.MemberID, &t.MemberHandle, &t.Label, &created, &used, &revoked, &t.Kind)
 	t.CreatedAt, t.LastUsedAt, t.RevokedAt = created.Time, ptr(used), ptr(revoked)
 	return t, err
 }
@@ -287,12 +288,20 @@ func (r Reader) Tokens(ctx context.Context) ([]APIToken, error) {
 // InsertToken adds t with the hash of its secret and answers its id.
 func (tx *Tx) InsertToken(ctx context.Context, t APIToken, hash string) (int64, error) {
 	res, err := tx.tx.ExecContext(ctx, `
-		INSERT INTO api_tokens (member_id, token_hash, label, created_at) VALUES (?, ?, ?, ?)`,
-		t.MemberID, hash, t.Label, T(t.CreatedAt))
+		INSERT INTO api_tokens (member_id, token_hash, label, created_at, kind) VALUES (?, ?, ?, ?, ?)`,
+		t.MemberID, hash, t.Label, T(t.CreatedAt), tokenKind(t.Kind))
 	if err != nil {
 		return 0, fmt.Errorf("insert api token: %w", err)
 	}
 	return res.LastInsertId()
+}
+
+// tokenKind is a token's kind as stored: one issued without one is full.
+func tokenKind(k string) string {
+	if k == "" {
+		return "full"
+	}
+	return k
 }
 
 // RevokeToken sets revoked_at unless it is already set.

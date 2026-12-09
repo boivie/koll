@@ -71,6 +71,9 @@ type Step struct {
 	// OverdueAt is when a wait step was reported past its current due. It
 	// is written only by SetStepOverdue, never by UpdateStep.
 	OverdueAt *time.Time
+	// SessionID is the task session a running step was claimed under; 0
+	// for none. UpdateStep clears it with the claim.
+	SessionID int64
 	Version   int
 	CreatedBy int64
 	CreatedAt time.Time
@@ -266,7 +269,7 @@ func (r Reader) NameTaken(ctx context.Context, taskID int64, slug string) (bool,
 const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.description, s.state,
 	COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.due, COALESCE(s.claimed_by, 0), s.claimed_at,
 	COALESCE(s.finished_by, 0), s.finished_at, s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at,
-	s.kind, s.started_at, COALESCE(s.within, ''), COALESCE(s.every, ''), COALESCE(s.time_zone, ''), s.overdue_at`
+	s.kind, s.started_at, COALESCE(s.within, ''), COALESCE(s.every, ''), COALESCE(s.time_zone, ''), s.overdue_at, COALESCE(s.session_id, 0)`
 
 func scanStep(sc scanner) (Step, error) {
 	var s Step
@@ -274,7 +277,7 @@ func scanStep(sc scanner) (Step, error) {
 	var created, updated Time
 	err := sc.Scan(&s.ID, &s.TaskID, &s.Slug, &s.SectionID, &s.Position, &s.Title, &s.Description, &s.State,
 		&s.OwnerKind, &s.OwnerMemberID, &due, &s.ClaimedBy, &claimed, &s.FinishedBy, &finished, &s.DropReason, &s.Ready, &s.Version,
-		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone, &overdue)
+		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone, &overdue, &s.SessionID)
 	s.Due, s.ClaimedAt, s.FinishedAt, s.StartedAt, s.OverdueAt = ptr(due), ptr(claimed), ptr(finished), ptr(started), ptr(overdue)
 	s.CreatedAt, s.UpdatedAt = created.Time, updated.Time
 	return s, err
@@ -317,14 +320,17 @@ func (tx *Tx) InsertStep(ctx context.Context, s Step) (int64, error) {
 // UpdateStep writes s's mutable columns. It does not touch ready, which only
 // reconcile writes.
 func (tx *Tx) UpdateStep(ctx context.Context, s Step) error {
+	if s.ClaimedBy == 0 {
+		s.SessionID = 0
+	}
 	return tx.exec(ctx, "update step", `
 		UPDATE steps SET section_id = ?, position = ?, title = ?, description = ?, state = ?, owner_kind = ?,
 			owner_member_id = ?, due = ?, claimed_by = ?, claimed_at = ?, finished_by = ?, finished_at = ?,
-			drop_reason = ?, version = ?, updated_at = ?, kind = ?, started_at = ?, within = ?, every = ?, time_zone = ?
+			drop_reason = ?, version = ?, updated_at = ?, kind = ?, started_at = ?, within = ?, every = ?, time_zone = ?, session_id = ?
 		WHERE id = ?`,
 		s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
 		nullInt(s.OwnerMemberID), null(s.Due), nullInt(s.ClaimedBy), null(s.ClaimedAt), nullInt(s.FinishedBy), null(s.FinishedAt), s.DropReason, s.Version,
-		T(s.UpdatedAt), kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), s.ID)
+		T(s.UpdatedAt), kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullInt(s.SessionID), s.ID)
 }
 
 // kindOrWork is a step's kind as stored: a step written without one is work.
@@ -371,13 +377,14 @@ func (tx *Tx) SetStepReady(ctx context.Context, id int64, ready bool) error {
 	return tx.exec(ctx, "set step ready", `UPDATE steps SET ready = ? WHERE id = ?`, ready, id)
 }
 
-// ClaimStep moves an open step to running, held by memberID, in one
-// conditional update, and reports whether it did. False means the step was
-// no longer open: someone else got there first.
-func (tx *Tx) ClaimStep(ctx context.Context, id, memberID int64, at time.Time) (bool, error) {
+// ClaimStep moves an open step to running, held by memberID under the task
+// session sessionID (0 for none), in one conditional update, and reports
+// whether it did. False means the step was no longer open: someone else got
+// there first.
+func (tx *Tx) ClaimStep(ctx context.Context, id, memberID, sessionID int64, at time.Time) (bool, error) {
 	res, err := tx.tx.ExecContext(ctx, `
-		UPDATE steps SET state = 'running', claimed_by = ?, claimed_at = ?, updated_at = ?
-		WHERE id = ? AND state = 'open'`, memberID, T(at), T(at), id)
+		UPDATE steps SET state = 'running', claimed_by = ?, claimed_at = ?, updated_at = ?, session_id = ?
+		WHERE id = ? AND state = 'open'`, memberID, T(at), T(at), nullInt(sessionID), id)
 	if err != nil {
 		return false, fmt.Errorf("claim step: %w", err)
 	}

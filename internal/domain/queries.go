@@ -33,6 +33,13 @@ type QueueItem struct {
 	AttentionID   int64  // attention
 	AttentionKind string // attention
 	AttentionText string // attention
+
+	// running: the live task session holding the step, by name, and
+	// whether it is the session the queue was read in. Empty when the step
+	// was claimed in no session or in one that has ended: then it is to be
+	// resumed.
+	Session     string
+	ThisSession bool
 }
 
 // Queue kinds.
@@ -79,12 +86,32 @@ func (q queueReader) overdue(due *time.Time) bool { return due != nil && due.Bef
 // current asks for them or their pool, and their open Attention items, all
 // on active tasks. The steps they hold come first; the rest is ordered by
 // due date (dated items first, earliest first), then by age, oldest first.
+//
+// Read in a task session it is that task's items alone, and a session-only
+// token reads it only in one. A step held under a live session is that
+// session's to work, not to resume; one held under an ended session, or
+// none, is to be resumed.
 func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 	q, err := s.queueReader(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	rows, err := s.store.Queue(ctx, q.me.ID, q.me.Kind, q.me.Kind == KindAgent)
+	var taskID int64
+	session, inSession := actor.Session()
+	if inSession {
+		if _, err := liveSession(ctx, s.store.Reader, q.me.ID, session); err != nil {
+			return nil, err
+		}
+		x, err := s.store.TaskSessionByID(ctx, session)
+		if err != nil {
+			return nil, err
+		}
+		taskID = x.TaskID
+	} else if actor.sessionOnly {
+		return nil, Errorf(CodeNoSession,
+			"your token works only in a task session: run koll activate <task> in the directory you work on it from, then koll next there")
+	}
+	rows, err := s.store.Queue(ctx, q.me.ID, q.me.Kind, q.me.Kind == KindAgent, taskID)
 	if err != nil {
 		return nil, err
 	}
@@ -100,7 +127,16 @@ func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 		it.Overdue = q.overdue(it.Due)
 		switch r.Kind {
 		case QueueRunning:
-			it.Reason = "running, claimed by you: resume it"
+			switch {
+			case r.SessionID == 0 || !r.SessionLive:
+				it.Reason = "running, claimed by you: resume it"
+			case r.SessionID == session:
+				it.Session, it.ThisSession = sessionName(r.SessionID, r.SessionLabel), true
+				it.Reason = "running in this session"
+			default:
+				it.Session = sessionName(r.SessionID, r.SessionLabel)
+				it.Reason = "running in session " + it.Session
+			}
 		case QueueReady:
 			it.Owner, it.StepKind = r.OwnerKind, r.StepKind
 			switch {

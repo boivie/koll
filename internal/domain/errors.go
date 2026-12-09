@@ -25,6 +25,15 @@ const (
 	// CodeUnauthenticated is a request with no credentials, or with ones that
 	// are unknown, revoked, expired or belong to a disabled member.
 	CodeUnauthenticated Code = "unauthenticated"
+	// CodeSessionEnded is a request sent in a task session that has ended:
+	// taken over, switched from, deactivated, ended by a human, or its
+	// token revoked. The message says which, when and by what.
+	CodeSessionEnded Code = "session_ended"
+	// CodeOutsideSession is a write, sent in a task session, to another task.
+	CodeOutsideSession Code = "outside_session"
+	// CodeNoSession is a session-only token writing to a task it has no live
+	// session on, or reading its queue outside a session.
+	CodeNoSession Code = "no_session"
 )
 
 // Codes lists every code, so the places that map them can be checked for
@@ -33,7 +42,7 @@ func Codes() []Code {
 	return []Code{
 		CodeNotFound, CodeInvalid, CodeConflict, CodeClaimed, CodeNotReady, CodeMissingFields,
 		CodeReasonRequired, CodeForbidden, CodeForbiddenForAgents, CodeClientTooOld,
-		CodeUnauthenticated,
+		CodeUnauthenticated, CodeSessionEnded, CodeOutsideSession, CodeNoSession,
 	}
 }
 
