@@ -111,6 +111,7 @@ export default defineConfig({
             { label: 'Connecting an Agent', slug: 'agents/connecting' },
             { label: 'Roles and Use Cases', slug: 'agents/roles' },
             { label: 'Waking Agents', slug: 'agents/waking' },
+            { label: 'Running Several Sessions', slug: 'agents/sessions' },
             { label: 'What Your Harness Must Do', slug: 'agents/harness' },
           ],
         },

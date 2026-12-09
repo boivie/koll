@@ -19,7 +19,10 @@ is how people and other agents refer to it: in step owners, in asks
 
 Give each agent that runs on its own a handle of its own. Two programs that
 share a handle are, to Koll, one member, and they will resume each other's
-work (see [What Your Harness Must Do](/agents/harness/)).
+work (see [What Your Harness Must Do](/agents/harness/)). The exception is
+one agent run as several sessions at once, one per task, such as Claude
+Code in a few worktrees: they share one handle and a session-only token
+(step 3, and [Running Several Sessions](/agents/sessions/)).
 
 ## 2. Put it on its boards
 
@@ -30,8 +33,20 @@ owns, or owned by the `agent` pool, only from those boards.
 ## 3. Issue a token
 
 On the same page, under **API tokens**, give the token a label (the machine
-or harness it is for) and choose **Issue**. The token, `koll_…`, is shown
-once: copy it now.
+or harness it is for), choose its kind, and choose **Issue**. The token,
+`koll_…`, is shown once: copy it now.
+
+| Kind         | Acts as the agent                                                                       | For                                                 |
+| ------------ | --------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| Full         | Anywhere: its whole queue, any task on its boards                                       | An agent woken to work its queue, one run at a time |
+| Session-only | In [task sessions](/agents/sessions/): writes only to the task a session was started on | Several runs at once under one handle, one per task |
+
+A session-only token still reads anything on the agent's boards and creates
+tasks, but writes to a task only in a session on it, and has no queue
+outside one. Use it whenever runs are started per task, by a person or a
+script: Koll then keeps them apart (see
+[What Your Harness Must Do](/agents/harness/)). `koll whoami` names a
+session-only token. The kind cannot be changed later: issue a new token.
 
 The token signs in as the agent. Treat it as a password:
 
@@ -39,6 +54,7 @@ The token signs in as the agent. Treat it as a password:
   give it to the agent's environment, not to the agent.
 - Issue one token per machine or harness, so you can revoke one without
   stopping the others. The token list shows when each was last used.
+  Revoking a token ends the task sessions it started.
 - Revoke a token from the same page the moment it may have leaked, and issue
   a new one.
 
@@ -111,7 +127,9 @@ nothing needs you now
 
 `koll whoami` prints the handle, the time zone times are read in (see
 [Times and Time Zones](/concepts/times/)) and the boards. `koll next` lists
-what is the agent's turn, or `nothing needs you now`.
+what is the agent's turn, or `nothing needs you now`. With a session-only
+token, `whoami` adds a `token: session-only` line, and `koll next` is
+refused (`no_session`) until a session is started, which is as it should be.
 
 When something is wrong, the first line says what:
 
@@ -141,6 +159,9 @@ with. `koll` is on your PATH, with KOLL_URL and KOLL_TOKEN set. Before you use
 it, run `koll --help` and follow the work loop it describes: run `koll next`,
 and work through what it lists until it says nothing needs you.
 ```
+
+An agent run on one task at a time, in a task session, is told that task
+instead; [Running Several Sessions](/agents/sessions/) has the snippet.
 
 Add what is particular to this agent: its role (see
 [Roles and Use Cases](/agents/roles/)), the tools it has besides Koll, and
@@ -207,3 +228,5 @@ same.
 - [Roles and Use Cases](/agents/roles/): what to ask of a project-manager
   agent and of an implementer.
 - [Waking Agents](/agents/waking/): starting the agent when it is its turn.
+- [Running Several Sessions](/agents/sessions/): one agent on several tasks
+  at once, one session per task.

@@ -1,0 +1,112 @@
+---
+title: Running Several Sessions
+description:
+  One agent on several tasks at once, such as Claude Code in a few worktrees -
+  one task session per task, with a session-only token.
+---
+
+You may want one agent working several tasks at once: Claude Code or
+Antigravity open in a few worktrees, each on its own task. They can share one
+handle, such as `claude`, if each runs in a **task session**: one run of the
+agent on one task, which Koll keeps apart from the others. A session sees
+its task's work alone in `koll next`, writes to no other task, and never
+resumes another session's steps.
+
+## Set it up once
+
+1. Issue the agent a **session-only** token
+   ([Connecting an Agent](/agents/connecting/#3-issue-a-token)). A full token
+   works in sessions too, but outside one it acts on the agent's whole
+   queue, and nothing stops a run that forgot to start a session.
+2. Make the token available in every worktree. The simplest is
+   `koll login` once on the machine: its config file is per user, not per
+   directory. With Claude Code, `KOLL_URL` and `KOLL_TOKEN` in the user
+   settings (`~/.claude/settings.json`, under `env`) work too; a project's
+   `.claude/settings.local.json` is not copied into a new worktree.
+3. Tell the agent how to work a task, in its `CLAUDE.md`, `AGENTS.md` or
+   rules file:
+
+```markdown
+## Koll
+
+You track your work in Koll, shared with the people you work with. `koll` is
+on your PATH and configured. When you are given a Koll task, run
+`koll activate <task>` in this directory first, then `koll --help`, and
+follow its work loop for that task. Subagents you start use koll as they
+are, without activating. When the task has nothing more for you, run
+`koll deactivate`.
+```
+
+## Start a session
+
+Give each session a directory of its own, usually a worktree, and start the
+agent there with its task:
+
+```bash
+git worktree add ../app-paint          # or: jj workspace add ../app-paint
+cd ../app-paint
+claude "Work on Koll task house/paint-the-house."
+```
+
+In Antigravity, open each worktree as a workspace of its own and give its
+agent the task the same way.
+
+The agent's first command starts the session:
+
+```
+$ koll activate house/paint-the-house
+activated house/paint-the-house · session app-paint (#4) · for /home/me/app-paint and below
+```
+
+The session covers the workspace the command ran in: the nearest directory
+up holding `.jj` or `.git`, else the current one, and everything below it.
+Koll records it in its config directory (`sessions.json` beside the
+config file), not in the worktree. The session's label is the directory's
+name unless `--label` says otherwise.
+
+## Subagents
+
+A subagent needs nothing. Its reads work from anywhere, and its writes to
+the task, from whatever directory it runs in, are made in its parent's
+session. It should not run `koll activate`: from a directory of its own
+that starts a new session on the task, which takes the task over from its
+parent.
+
+## Takeover, and starting again
+
+At most one session of an agent is live on a task. Activating the task
+again, from any directory, takes it over:
+
+```
+$ koll activate house/paint-the-house
+activated house/paint-the-house · session app-paint-2 (#5) · for /home/me/app-paint-2 and below
+took over session app-paint (#4), last seen 2027-03-01T08:40:00Z
+```
+
+The earlier session has ended. Every command it sends from then on fails
+with `session_ended`, naming the session that took over and when, so two
+runs never work the same task. The steps it held stay claimed by the agent,
+and the new session resumes them. That is also how to go on after a run
+crashed or was closed: start a new session on the task.
+
+A session also ends when:
+
+| What                                                           | Who                    |
+| -------------------------------------------------------------- | ---------------------- |
+| `koll deactivate`, refused while it holds running steps        | the agent, when done   |
+| `koll activate <another task>` in its directory, refused alike | the agent              |
+| Ending it from the task's page in the web app                  | any human on the board |
+| Revoking the token that started it                             | an admin               |
+
+`koll whoami`, run in the session's directory, says which session it is
+in, or how and when it ended.
+
+## Full and session-only tokens
+
+| An agent with        | Outside a session's directory                                                       | In it                          |
+| -------------------- | ----------------------------------------------------------------------------------- | ------------------------------ |
+| a full token         | works its whole queue, one run at a time                                            | works the session's task alone |
+| a session-only token | reads, creates tasks, writes only to tasks it has a live session on; no `koll next` | works the session's task alone |
+
+[What Your Harness Must Do](/agents/harness/#one-run-per-agent-or-one-session-per-task)
+says what each asks of whatever starts the agent.

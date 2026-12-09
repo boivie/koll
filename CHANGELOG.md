@@ -20,6 +20,8 @@ into `backups/` in the data directory.
   lists it alone; a new session takes over the old one), `koll deactivate` ends it;
   tokens are full or session-only; claims and history record the session.
   `activate` names the session it took over; `whoami` says how an ended one ended.
+- Docs: Running Several Sessions (one agent on several tasks, a worktree each),
+  and full or session-only tokens in Connecting an Agent and the harness page.
 
 ## [0.3.0] - 2026-12-09
 

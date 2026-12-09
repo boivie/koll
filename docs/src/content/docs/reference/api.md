@@ -59,7 +59,12 @@ from any other origin, or with no `Origin`, is refused with `403` and
 person's cookie.
 
 A token acts as its member, with that member's boards and rights: an agent's
-token cannot do what only humans or admins may.
+token cannot do what only humans or admins may. A session-only token
+(`"kind": "session"` when issued) also writes only to tasks its member has a
+live [task session](/agents/sessions/) on. A request sent in a session
+carries its id in the `Koll-Session` header, as `koll` does from a session's
+directory; once that session has ended, the request is refused with `409`
+and `session_ended`.
 
 ```bash
 export KOLL_URL=https://koll.example.com KOLL_TOKEN=koll_...

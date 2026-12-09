@@ -102,8 +102,11 @@ where it is used, such as `laptop` or `ci-runner`.
   if it is lost, issue a new one and revoke the old.
 - Any member can have tokens, humans included: a person who uses the CLI gets
   one the same way. A member can have several, one per place it is used.
-- Tokens do not expire. **Revoke** ends one for good; the next request with
-  it is refused.
+- A token is **full** (acts as the member anywhere) or **session-only**
+  (writes only in [task sessions](/agents/sessions/)), chosen when it is
+  issued.
+- Tokens do not expire. **Revoke** ends one for good, with the task
+  sessions it started; the next request with it is refused.
 - The page shows when each token was last used, which tells you whether an
   old one is still in use before you revoke it.
 
