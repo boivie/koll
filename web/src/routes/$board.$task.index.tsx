@@ -9,6 +9,7 @@ import { CaseFile } from '../components/task/Artifacts';
 import { AttentionCard, Brief, TaskHeader } from '../components/task/Brief';
 import { CommentsCard } from '../components/task/Comments';
 import { Plan } from '../components/task/Plan';
+import { TimeStrip } from '../components/task/TimeStrip';
 import { ErrorNote, Loading } from '../ui';
 
 export const Route = createFileRoute('/$board/$task/')({ component: TaskPage });
@@ -32,7 +33,7 @@ function TaskPage() {
 
 // The task view, in the order a person reads it: questions waiting on
 // them, the brief, what they are asked to look at, the conversation, then
-// the plan, the case file and the activity log.
+// the plan, where the time went, the case file and the activity log.
 function TaskView({ task }: { task: Task }) {
   const me = useHandle();
   // The questions for the member are in Needs me already, prompts and all,
@@ -73,6 +74,7 @@ function TaskView({ task }: { task: Task }) {
           stepTitle={stepTitle}
         />
         <Plan task={task} />
+        <TimeStrip task={task} />
         <CaseFile
           title="Case file"
           board={task.board}

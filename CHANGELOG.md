@@ -14,6 +14,8 @@ into `backups/` in the data directory.
 
 - `GET …/tasks/{task}/time`: where a task's time went, read from its history
   (work, asks, the world, queues, nothing), and since when each step is queued.
+- The web app's task page shows where the time went as a strip, with the share
+  of work and the days in a queue; a ready step's row says how long it has waited.
 
 ## [0.3.0] - 2026-12-09
 

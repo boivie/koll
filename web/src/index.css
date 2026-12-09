@@ -28,6 +28,7 @@
   --color-err-soft: oklch(0.955 0.03 27);
   --color-on-err-soft: oklch(0.45 0.16 27);
 
+  --color-warn: oklch(0.8 0.12 80);
   --color-warn-soft: oklch(0.96 0.05 85);
   --color-on-warn-soft: oklch(0.45 0.09 70);
 

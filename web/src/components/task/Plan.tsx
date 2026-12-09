@@ -17,6 +17,7 @@ import {
   useAfterWrite,
   useMember,
   useStep,
+  useTaskTime,
   type Section,
   type StepSummary,
   type Task,
@@ -44,6 +45,7 @@ import {
   waitPhase,
   watches,
 } from '../../task/waits';
+import { readyWords } from '../../task/strip';
 import { copyText } from '../../clipboard';
 import { dueText, moment, shortDate } from '../../time';
 import {
@@ -362,16 +364,23 @@ function StepRow({
 // StepMeta is the little the line says on its right: the step's due date
 // while it is due, then who it is with or what it waits on. Only the
 // member's own turn is in colour, and an overdue date. A wait step or a
-// timer says how its wait goes instead (see WatchMeta).
+// timer says how its wait goes instead (see WatchMeta). A ready step says
+// how long it has waited for someone once that is an hour: the waiting
+// worth fixing.
 function StepMeta({ step }: { step: StepSummary }) {
   const me = useHandle();
   const tz = useTimeZone();
   const now = useNow();
+  const { board, task } = splitPath(step.path);
+  const queued = useTaskTime(board, task).data?.queued;
   if (watches(step)) return <WatchMeta step={step} />;
   const done = finished(step.state);
   const overdue = !!step.due && !done && new Date(step.due) < now;
   const mine = yourTurn(step, me);
-  const board = splitPath(step.path).board;
+  const age =
+    step.state === 'open' && step.ready
+      ? readyWords(queued?.find((x) => x.path === step.path)?.since, now)
+      : undefined;
   let what: ReactNode;
   switch (step.state) {
     case 'waiting':
@@ -406,6 +415,7 @@ function StepMeta({ step }: { step: StepSummary }) {
             : dueText(new Date(step.due), false, now, tz).replace(/^due /, '')}
         </span>
       )}
+      {age && <span className="shrink-0">{age}</span>}
       {what && (
         <span
           className={`min-w-0 truncate ${mine ? 'font-medium text-primary' : ''}`}

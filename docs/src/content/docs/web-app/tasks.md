@@ -39,16 +39,17 @@ approve before the work starts.
 
 A task's page reads from top to bottom in the order you act on it:
 
-| Part              | What it holds                                                |
-| ----------------- | ------------------------------------------------------------ |
-| The header        | The board, the title, the state, the due date and the driver |
-| Questions for you | Anything on this task waiting on your answer                 |
-| **The Brief**     | The summary, the Decisions and the description               |
-| **For you**       | Why you are asked to look at the task                        |
-| **Comments**      | The conversation about the task                              |
-| **Plan**          | The steps, under their sections                              |
-| **Case file**     | Notes, links, photos and files                               |
-| **Activity**      | Every change, with who made it and why                       |
+| Part                    | What it holds                                                |
+| ----------------------- | ------------------------------------------------------------ |
+| The header              | The board, the title, the state, the due date and the driver |
+| Questions for you       | Anything on this task waiting on your answer                 |
+| **The Brief**           | The summary, the Decisions and the description               |
+| **For you**             | Why you are asked to look at the task                        |
+| **Comments**            | The conversation about the task                              |
+| **Plan**                | The steps, under their sections                              |
+| **Where the time went** | What the task was doing, from its start to now               |
+| **Case file**           | Notes, links, photos and files                               |
+| **Activity**            | Every change, with who made it and why                       |
 
 Parts with nothing in them are left out.
 
@@ -91,6 +92,20 @@ When you drive the task and every step is finished, the box also offers
 **Mark the task done**.
 
 Under it, **Also asked to look** names others asked to look, and why.
+
+### Where the time went
+
+A strip of what the task was doing at each moment, read from its activity
+log. Each moment counts as the first of these that applies: **Work**
+(someone held a step), **Ask** (a step waited on an answer), **World** (a
+wait step or timer was waiting), **Queue** (a step was ready and nobody had
+taken it) and **Nothing** (none of these, or the task was on hold). Above
+it are the share of the time that was work and the time spent in a queue:
+the waiting worth fixing. Point at a stretch, or tap it, to see which steps
+and from when to when. The strip ends when the task is done or abandoned.
+
+A ready step's row in the plan says how long it has waited for someone,
+such as _Ready 3 days_, once that is an hour or more.
 
 ### Activity
 

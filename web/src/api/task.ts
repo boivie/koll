@@ -21,6 +21,7 @@ export type Wait = NonNull<schemas['Wait']>;
 export type Comment = NonNull<schemas['Comment']>;
 export type Artifact = NonNull<schemas['Artifact']>;
 export type MemberRef = schemas['MemberRef'];
+export type TaskTime = NonNull<schemas['TaskTime']>;
 
 export function useTask(board: string, task: string) {
   return $api.useQuery(
@@ -28,6 +29,17 @@ export function useTask(board: string, task: string) {
     '/api/v1/boards/{board}/tasks/{task}',
     { params: { path: { board, task } } },
     { select: (d) => d as Task }
+  );
+}
+
+// useTaskTime is where a task's time went, read from its history: the
+// strip on the task page, and since when each ready step has been queued.
+export function useTaskTime(board: string, task: string) {
+  return $api.useQuery(
+    'get',
+    '/api/v1/boards/{board}/tasks/{task}/time',
+    { params: { path: { board, task } } },
+    { select: (d) => d as TaskTime }
   );
 }
 

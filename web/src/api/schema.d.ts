@@ -970,6 +970,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/boards/{board}/tasks/{task}/time': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Where a task's time went: work, asks, the world, queues */
+    get: operations['get-task-time'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/guide': {
     parameters: {
       query?: never;
@@ -1732,6 +1749,11 @@ export interface components {
       /** Format: int64 */
       wait_id?: number;
     };
+    QueuedStep: {
+      path: string;
+      /** Format: date-time */
+      since: string;
+    };
     ReopenStep: {
       /** @description Required from agents reopening a dropped step. */
       reason?: string;
@@ -2018,6 +2040,57 @@ export interface components {
       /** @description The task's path. */
       task: string;
       title: string;
+    };
+    TaskTime: {
+      /** @description The task is done or abandoned: the strip ends at to. */
+      ended: boolean;
+      /**
+       * Format: date-time
+       * @description When the task was created.
+       */
+      from: string;
+      /** @description Work steps ready and unclaimed now, with since when. */
+      queued: components['schemas']['QueuedStep'][] | null;
+      /** @description What the task was doing, from from to to, oldest first. */
+      segments: components['schemas']['TimeSegment'][] | null;
+      /** @description The task's path. */
+      task: string;
+      /**
+       * Format: date-time
+       * @description Now, or when the task was done or abandoned.
+       */
+      to: string;
+      /** @description Seconds spent each way. */
+      totals: components['schemas']['TimeTotals'];
+    };
+    TimeSegment: {
+      /** Format: date-time */
+      from: string;
+      /**
+       * @description By precedence: work, someone held a step; ask, a step was paused on an ask; world, a wait step or timer was waiting; queue, a work step was ready and nobody held it; nothing, none of these or the task was not active.
+       * @enum {string}
+       */
+      kind: 'work' | 'ask' | 'world' | 'queue' | 'nothing';
+      /** @description The steps that made it so. */
+      steps: components['schemas']['TimeStep'][] | null;
+      /** Format: date-time */
+      to: string;
+    };
+    TimeStep: {
+      path: string;
+      title: string;
+    };
+    TimeTotals: {
+      /** Format: int64 */
+      ask: number;
+      /** Format: int64 */
+      nothing: number;
+      /** Format: int64 */
+      queue: number;
+      /** Format: int64 */
+      work: number;
+      /** Format: int64 */
+      world: number;
     };
     Turn: {
       /** @description Who the task needs and how many things of each: ready steps they own, asks for them, their Attention items. */
@@ -4899,6 +4972,40 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Task'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'get-task-time': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+        /** @description The task's slug. */
+        task: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskTime'];
         };
       };
       /** @description Error */
