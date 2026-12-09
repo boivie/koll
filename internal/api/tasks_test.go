@@ -278,3 +278,22 @@ func TestWaitsAndComments(t *testing.T) {
 		t.Fatalf("attention: %d %s", r.status, r.body)
 	}
 }
+
+func TestTaskTime(t *testing.T) {
+	f, victor, _, eva := taskFixture(t)
+	f.do("POST", "/api/v1/boards/house/tasks", req{token: victor, body: types.CreateTask{Title: "Paint"}})
+	f.do("POST", "/api/v1/boards/house/tasks/paint/steps", req{token: victor, body: types.CreateStep{Title: "Call", Owner: "victor"}})
+	r := f.do("GET", "/api/v1/boards/house/tasks/paint/time", req{token: victor})
+	tt := decode[types.TaskTime](t, r)
+	if r.status != http.StatusOK || tt.Task != "house/paint" || tt.Ended || len(tt.Segments) == 0 ||
+		len(tt.Queued) != 1 || tt.Queued[0].Path != "house/paint/call" {
+		t.Fatalf("time: %d %s", r.status, r.body)
+	}
+	last := tt.Segments[len(tt.Segments)-1]
+	if last.Kind != "queue" || len(last.Steps) != 1 || last.Steps[0].Title != "Call" {
+		t.Fatalf("last segment %+v", last)
+	}
+	if r := f.do("GET", "/api/v1/boards/house/tasks/paint/time", req{token: eva}); r.status != http.StatusNotFound {
+		t.Fatalf("outsider: %d %s", r.status, r.body)
+	}
+}

@@ -632,6 +632,48 @@ type TaskHistory struct {
 	Before  int64          `json:"before,omitempty" doc:"Pass as before for the next older page; absent when there is none."`
 }
 
+// TaskTime is GET /boards/{board}/tasks/{task}/time: where the task's time
+// went, read from its history, from its creation to now or to when it was
+// finished.
+type TaskTime struct {
+	Task     string        `json:"task" doc:"The task's path."`
+	From     time.Time     `json:"from" doc:"When the task was created."`
+	To       time.Time     `json:"to" doc:"Now, or when the task was done or abandoned."`
+	Ended    bool          `json:"ended" doc:"The task is done or abandoned: the strip ends at to."`
+	Segments []TimeSegment `json:"segments" doc:"What the task was doing, from from to to, oldest first."`
+	Totals   TimeTotals    `json:"totals" doc:"Seconds spent each way."`
+	Queued   []QueuedStep  `json:"queued" doc:"Work steps ready and unclaimed now, with since when."`
+}
+
+// TimeSegment is a stretch of a task's time spent one way.
+type TimeSegment struct {
+	Kind  string     `json:"kind" enum:"work,ask,world,queue,nothing" doc:"By precedence: work, someone held a step; ask, a step was paused on an ask; world, a wait step or timer was waiting; queue, a work step was ready and nobody held it; nothing, none of these or the task was not active."`
+	From  time.Time  `json:"from"`
+	To    time.Time  `json:"to"`
+	Steps []TimeStep `json:"steps" doc:"The steps that made it so."`
+}
+
+// TimeStep names a step in a time segment.
+type TimeStep struct {
+	Path  string `json:"path"`
+	Title string `json:"title"`
+}
+
+// TimeTotals is how many seconds a task spent each way.
+type TimeTotals struct {
+	Work    int64 `json:"work"`
+	Ask     int64 `json:"ask"`
+	World   int64 `json:"world"`
+	Queue   int64 `json:"queue"`
+	Nothing int64 `json:"nothing"`
+}
+
+// QueuedStep is a work step in a queue: ready and unclaimed since Since.
+type QueuedStep struct {
+	Path  string    `json:"path"`
+	Since time.Time `json:"since"`
+}
+
 // Turn is whose turn an active task is.
 type Turn struct {
 	Needs      []TurnNeed    `json:"needs" doc:"Who the task needs and how many things of each: ready steps they own, asks for them, their Attention items."`

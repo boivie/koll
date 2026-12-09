@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 	"net/http"
+	"slices"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -164,6 +166,15 @@ func (s *server) registerQueries(a huma.API) {
 		return out(res), nil
 	})
 
+	huma.Register(a, taskOp("get-task-time", http.MethodGet, "/time", "Where a task's time went: work, asks, the world, queues"),
+		func(ctx context.Context, in *taskPath) (*body[types.TaskTime], error) {
+			v, err := s.svc.TaskTime(ctx, actor(ctx), domain.TaskRef{Board: in.Board, Task: in.Task})
+			if err != nil {
+				return nil, s.fail(err)
+			}
+			return out(toTaskTime(v)), nil
+		})
+
 	huma.Register(a, taskOp("get-task-history", http.MethodGet, "/history", "A page of a task's activity log, oldest first"),
 		func(ctx context.Context, in *struct {
 			Board  string `path:"board"`
@@ -181,4 +192,39 @@ func (s *server) registerQueries(a huma.API) {
 			}
 			return out(res), nil
 		})
+}
+
+func toTaskTime(v domain.TaskTimeView) types.TaskTime {
+	path := v.Board.Slug + "/" + v.Task.Slug
+	tl := v.Timeline
+	step := func(id int64) types.TimeStep {
+		st := v.Steps[id]
+		return types.TimeStep{Path: path + "/" + st.Slug, Title: st.Title}
+	}
+	secs := func(k string) int64 { return int64(tl.Totals[k] / time.Second) }
+	res := types.TaskTime{
+		Task: path, From: tl.From, To: tl.To, Ended: tl.Ended, Segments: []types.TimeSegment{}, Queued: []types.QueuedStep{},
+		Totals: types.TimeTotals{
+			Work: secs(domain.TimeWork), Ask: secs(domain.TimeAsk), World: secs(domain.TimeWorld),
+			Queue: secs(domain.TimeQueue), Nothing: secs(domain.TimeNothing),
+		},
+	}
+	for _, sg := range tl.Segments {
+		ts := types.TimeSegment{Kind: sg.Kind, From: sg.From, To: sg.To, Steps: []types.TimeStep{}}
+		for _, id := range sg.Steps {
+			if _, ok := v.Steps[id]; ok {
+				ts.Steps = append(ts.Steps, step(id))
+			}
+		}
+		res.Segments = append(res.Segments, ts)
+	}
+	ids := make([]int64, 0, len(tl.ReadySince))
+	for id := range tl.ReadySince {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	for _, id := range ids {
+		res.Queued = append(res.Queued, types.QueuedStep{Path: step(id).Path, Since: tl.ReadySince[id]})
+	}
+	return res
 }

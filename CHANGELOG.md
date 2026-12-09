@@ -10,6 +10,11 @@ into `backups/` in the data directory.
 
 ## [Unreleased]
 
+### Added
+
+- `GET …/tasks/{task}/time`: where a task's time went, read from its history
+  (work, asks, the world, queues, nothing), and since when each step is queued.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added
