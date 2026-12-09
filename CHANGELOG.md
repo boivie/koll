@@ -22,6 +22,8 @@ into `backups/` in the data directory.
   `activate` names the session it took over; `whoami` says how an ended one ended.
 - Docs: Running Several Sessions (one agent on several tasks, a worktree each),
   and full or session-only tokens in Connecting an Agent and the harness page.
+- The web app issues full or session-only API tokens, lists a task's live sessions
+  on its page with a way to end one, and Needs me names the session a step runs in.
 
 ## [0.3.0] - 2026-12-09
 

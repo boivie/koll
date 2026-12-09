@@ -1212,6 +1212,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/task-sessions/{id}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** A task session, live or ended: yours, or one on a board you are on */
+    get: operations['get-task-session'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/task-sessions/{id}/deactivate': {
     parameters: {
       query?: never;
@@ -1295,6 +1312,39 @@ export interface components {
        * @description The session the directory was in, if any: one on another task ends (refused while it holds running steps); one on this task is taken over like any other.
        */
       replaces?: number;
+    };
+    Activated: {
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      ended_at?: string;
+      /** @description Who ended it, when a member did. */
+      ended_by?: string;
+      /** @enum {string} */
+      ended_reason?:
+        'taken_over' | 'switched' | 'deactivated' | 'ended' | 'token_revoked';
+      /** Format: int64 */
+      id: number;
+      /** @description What the session is, such as its directory's name. */
+      label?: string;
+      /**
+       * Format: date-time
+       * @description When a request was last made in it, to the minute.
+       */
+      last_seen_at: string;
+      member: string;
+      /**
+       * Format: int64
+       * @description The session that took it over, or that its directory switched to.
+       */
+      replaced_by?: number;
+      /** @description The label of the session that replaced it. */
+      replaced_by_label?: string;
+      /** @description The task's path. */
+      task: string;
+      task_title: string;
+      /** @description Your live session on the task that this one took over, as it ended. */
+      took_over?: components['schemas']['TaskSession'];
     };
     AddAttention: {
       /** @description A board member's handle; yourself, to keep something open for later. */
@@ -2150,6 +2200,8 @@ export interface components {
        * @description The session that took it over, or that its directory switched to.
        */
       replaced_by?: number;
+      /** @description The label of the session that replaced it. */
+      replaced_by_label?: string;
       /** @description The task's path. */
       task: string;
       task_title: string;
@@ -4507,7 +4559,7 @@ export interface operations {
           [name: string]: unknown;
         };
         content: {
-          'application/json': components['schemas']['TaskSession'];
+          'application/json': components['schemas']['Activated'];
         };
       };
       /** @description Error */
@@ -5654,6 +5706,37 @@ export interface operations {
         };
         content: {
           'application/json': string;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'get-task-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskSession'];
         };
       };
       /** @description Error */

@@ -9,6 +9,7 @@ import { CaseFile } from '../components/task/Artifacts';
 import { AttentionCard, Brief, TaskHeader } from '../components/task/Brief';
 import { CommentsCard } from '../components/task/Comments';
 import { Plan } from '../components/task/Plan';
+import { Sessions } from '../components/task/Sessions';
 import { TimeStrip } from '../components/task/TimeStrip';
 import { ErrorNote, Loading } from '../ui';
 
@@ -32,8 +33,9 @@ function TaskPage() {
 }
 
 // The task view, in the order a person reads it: questions waiting on
-// them, the brief, what they are asked to look at, the conversation, then
-// the plan, where the time went, the case file and the activity log.
+// them, the brief, what they are asked to look at, the conversation, the
+// agents' sessions on it, then the plan, where the time went, the case
+// file and the activity log.
 function TaskView({ task }: { task: Task }) {
   const me = useHandle();
   // The questions for the member are in Needs me already, prompts and all,
@@ -73,6 +75,7 @@ function TaskView({ task }: { task: Task }) {
           comments={task.comments}
           stepTitle={stepTitle}
         />
+        <Sessions board={task.board} task={task.slug} />
         <Plan task={task} />
         <TimeStrip task={task} />
         <CaseFile

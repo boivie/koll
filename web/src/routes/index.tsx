@@ -188,6 +188,9 @@ function QueueRow({ item }: { item: Item }) {
             {looking && !item.overdue && (
               <span className="font-medium text-primary">Did it happen?</span>
             )}
+            {item.kind === 'running' &&
+              item.session &&
+              `In session ${item.session}`}
             {item.kind === 'ready' && item.owner === 'human' && 'Any human'}
             {item.due && <DueNote due={item.due} overdue={item.overdue} />}
             {!onTask && item.task_title}

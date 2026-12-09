@@ -283,12 +283,30 @@ function SignInLinks({ m }: { m: Member }) {
   );
 }
 
+type TokenKind = schemas['APIToken']['kind'];
+
+// The kinds of API token: a full one acts as its member anywhere; a
+// session-only one writes only to tasks its member has a live session on
+// (koll activate), for an agent run once per task.
+const tokenKinds: { kind: TokenKind; label: string; about: string }[] = [
+  { kind: 'full', label: 'Full', about: 'Acts as them on every task.' },
+  {
+    kind: 'session',
+    label: 'Session-only',
+    about: 'Writes only to a task it has a live session on.',
+  },
+];
+
+const kindLabel = (k: TokenKind) =>
+  tokenKinds.find((x) => x.kind === k)?.label ?? k;
+
 function Tokens({ m }: { m: Member }) {
   const tz = useTimeZone();
   const now = useNow();
   const q = $api.useQuery('get', '/api/v1/admin/tokens');
   const refetch = useAdminRefetch();
   const [label, setLabel] = useState('');
+  const [kind, setKind] = useState<TokenKind>('full');
   const [secret, setSecret] = useState<string>();
   const create = $api.useMutation(
     'post',
@@ -328,7 +346,7 @@ function Tokens({ m }: { m: Member }) {
             e.preventDefault();
             create.mutate({
               params: { path: { handle: m.handle } },
-              body: { label: label.trim() || undefined },
+              body: { label: label.trim() || undefined, kind },
             });
           }}
         >
@@ -349,6 +367,29 @@ function Tokens({ m }: { m: Member }) {
             Issue
           </Button>
         </form>
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div
+            role="radiogroup"
+            aria-label="Kind of token"
+            className="flex rounded-lg bg-sunken p-0.5"
+          >
+            {tokenKinds.map((k) => (
+              <button
+                key={k.kind}
+                type="button"
+                role="radio"
+                aria-checked={kind === k.kind}
+                onClick={() => setKind(k.kind)}
+                className={`rounded-md px-2.5 py-1 text-sm font-medium ${kind === k.kind ? 'bg-surface text-ink shadow-card' : 'text-ink-3 hover:text-ink'}`}
+              >
+                {k.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-sm text-ink-3">
+            {tokenKinds.find((k) => k.kind === kind)?.about}
+          </p>
+        </div>
         <ErrorLine error={create.error ?? undefined} />
       </Card>
       {tokens.length > 0 && (
@@ -357,7 +398,7 @@ function Tokens({ m }: { m: Member }) {
             <Row
               key={t.id}
               title={t.label || `Token ${t.id}`}
-              sub={`made ${ago(new Date(t.created_at), now, tz)} · ${
+              sub={`${kindLabel(t.kind)} · made ${ago(new Date(t.created_at), now, tz)} · ${
                 t.last_used_at
                   ? `used ${ago(new Date(t.last_used_at), now, tz)}`
                   : 'never used'
