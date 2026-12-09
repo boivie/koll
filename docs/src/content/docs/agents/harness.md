@@ -35,7 +35,7 @@ Two runs at once would both take it as theirs and both work it. So:
   lets only one of them claim a step.
 
 **With a session-only token, each run works one task, in a task session.**
-It starts with `koll activate <task>` in its own directory, and from there
+It starts with `koll session start <task>` in its own directory, and from there
 sees and writes that task alone. A second run on the same task takes the
 task over: the first one's session ends, every command it sends from then on
 fails with `session_ended`, and the new run resumes the steps it held. Runs

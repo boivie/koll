@@ -31,10 +31,10 @@ resumes another session's steps.
 
 You track your work in Koll, shared with the people you work with. `koll` is
 on your PATH and configured. When you are given a Koll task, run
-`koll activate <task>` in this directory first, then `koll --help`, and
-follow its work loop for that task. Subagents you start use koll as they
-are, without activating. When the task has nothing more for you, run
-`koll deactivate`.
+`koll session start <task>` in this directory first, then `koll --help` and
+`koll session --help`, and follow its work loop for that task. Subagents you
+start use koll as they are, without starting a session. When the task has
+nothing more for you, run `koll session end`.
 ```
 
 ## Start a session
@@ -54,8 +54,8 @@ agent the task the same way.
 The agent's first command starts the session:
 
 ```
-$ koll activate house/paint-the-house
-activated house/paint-the-house · session app-paint (#4) · for /home/me/app-paint and below
+$ koll session start house/paint-the-house
+started session app-paint (#4) on house/paint-the-house · for /home/me/app-paint and below
 ```
 
 The session covers the workspace the command ran in: the nearest directory
@@ -68,18 +68,18 @@ name unless `--label` says otherwise.
 
 A subagent needs nothing. Its reads work from anywhere, and its writes to
 the task, from whatever directory it runs in, are made in its parent's
-session. It should not run `koll activate`: from a directory of its own
-that starts a new session on the task, which takes the task over from its
-parent.
+session. It should not run `koll session start`: from a directory of its
+own that starts a new session on the task, which takes the task over from
+its parent.
 
 ## Takeover, and starting again
 
-At most one session of an agent is live on a task. Activating the task
-again, from any directory, takes it over:
+At most one session of an agent is live on a task. Starting another on the
+task, from any directory, takes it over:
 
 ```
-$ koll activate house/paint-the-house
-activated house/paint-the-house · session app-paint-2 (#5) · for /home/me/app-paint-2 and below
+$ koll session start house/paint-the-house
+started session app-paint-2 (#5) on house/paint-the-house · for /home/me/app-paint-2 and below
 took over session app-paint (#4), last seen 2027-03-01T08:40:00Z
 ```
 
@@ -91,15 +91,16 @@ crashed or was closed: start a new session on the task.
 
 A session also ends when:
 
-| What                                                           | Who                    |
-| -------------------------------------------------------------- | ---------------------- |
-| `koll deactivate`, refused while it holds running steps        | the agent, when done   |
-| `koll activate <another task>` in its directory, refused alike | the agent              |
-| Ending it from the task's page in the web app                  | any human on the board |
-| Revoking the token that started it                             | an admin               |
+| What                                                                | Who                    |
+| ------------------------------------------------------------------- | ---------------------- |
+| `koll session end`, refused while it holds running steps            | the agent, when done   |
+| `koll session start <another task>` in its directory, refused alike | the agent              |
+| Ending it from the task's page in the web app                       | any human on the board |
+| Revoking the token that started it                                  | an admin               |
 
-`koll whoami`, run in the session's directory, says which session it is
-in, or how and when it ended.
+`koll session show` (or `koll whoami`), run in the session's directory, says
+which session it is in, or how and when it ended. `koll session --help` is
+the agent's own short guide to sessions.
 
 ## Full and session-only tokens
 

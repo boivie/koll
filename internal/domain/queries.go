@@ -109,7 +109,7 @@ func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 		taskID = x.TaskID
 	} else if actor.sessionOnly {
 		return nil, Errorf(CodeNoSession,
-			"your token works only in a task session: run koll activate <task> in the directory you work on it from, then koll next there")
+			"your token works only in a task session: run koll session start <task> in the directory you work on it from, then koll next there")
 	}
 	rows, err := s.store.Queue(ctx, q.me.ID, q.me.Kind, q.me.Kind == KindAgent, taskID)
 	if err != nil {

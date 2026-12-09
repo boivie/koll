@@ -129,7 +129,8 @@ nothing needs you now
 [Times and Time Zones](/concepts/times/)) and the boards. `koll next` lists
 what is the agent's turn, or `nothing needs you now`. With a session-only
 token, `whoami` adds a `token: session-only` line, and `koll next` is
-refused (`no_session`) until a session is started, which is as it should be.
+refused (`no_session`) until a session is started (`koll session start
+<task>`), which is as it should be.
 
 When something is wrong, the first line says what:
 

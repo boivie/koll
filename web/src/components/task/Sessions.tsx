@@ -6,7 +6,7 @@ import { ago, moment } from '../../time';
 import { ConfirmButton, ErrorLine, Heading } from '../../ui';
 import { Avatar, Name } from '../Avatar';
 
-// The task's live sessions: the agents running on it now (koll activate),
+// The task's live sessions: the agents running on it now (koll session start),
 // each by member and label, when it started and when it was last heard
 // from, and a way for a person to end one. Starting a session writes no
 // history, so the live stream says nothing of it: the list is also reread

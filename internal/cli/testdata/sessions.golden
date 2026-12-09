@@ -14,20 +14,27 @@ victor:$WORK/scratch/subagent$ koll step add house/fence Measure
 added step house/fence/measure (open, ready)
 
 pm-wt:$WORK/wt-a/src/pkg$ koll next
-stderr| error (no_session): your token works only in a task session: run koll activate <task> in the directory you work on it from, then koll next there
+stderr| error (no_session): your token works only in a task session: run koll session start <task> in the directory you work on it from, then koll next there
 [exit 3]
 
 pm-wt:$WORK/wt-a/src/pkg$ koll claim house/paint/buy-paint
-stderr| error (no_session): you have no live session on house/paint, and your token writes only in one: run koll activate house/paint in the directory you work on it from
+stderr| error (no_session): you have no live session on house/paint, and your token writes only in one: run koll session start house/paint in the directory you work on it from
 [exit 3]
 
-pm-wt:$WORK/wt-a/src/pkg$ koll activate house/paint
-activated house/paint · session wt-a (#1) · for $WORK/wt-a and below
+pm-wt:$WORK/wt-a/src/pkg$ koll session show
+this directory is in no task session (koll session start <task> starts one)
+
+pm-wt:$WORK/wt-a/src/pkg$ koll session start house/paint
+started session wt-a (#1) on house/paint · for $WORK/wt-a and below
 
 pm-wt:$WORK/wt-a/src/pkg$ koll whoami
 pm (agent) · time zone UTC
 boards: house
-token: session-only (writes need a task session: koll activate <task>)
+token: session-only (writes need a task session: koll session start <task>)
+session: wt-a (#1) on house/paint, since 2027-03-01T09:00:00Z
+
+pm-wt:$WORK/wt-a$ koll session show
+workspace: $WORK/wt-a and below
 session: wt-a (#1) on house/paint, since 2027-03-01T09:00:00Z
 
 pm-wt:$WORK/wt-a$ koll next
@@ -42,11 +49,11 @@ pm-wt:$WORK/scratch/subagent$ koll claim house/paint/prime-the-walls
 house/paint/prime-the-walls is running, claimed by pm since 2027-03-01T09:00:00Z
 
 pm-wt:$WORK/scratch/subagent$ koll claim house/fence/measure
-stderr| error (no_session): you have no live session on house/fence, and your token writes only in one: run koll activate house/fence in the directory you work on it from
+stderr| error (no_session): you have no live session on house/fence, and your token writes only in one: run koll session start house/fence in the directory you work on it from
 [exit 3]
 
 pm-wt:$WORK/wt-a$ koll claim house/fence/measure
-stderr| error (outside_session): this directory is in a session on house/paint, and house/fence is another task: work on it from a directory of its own (koll activate house/fence there)
+stderr| error (outside_session): this directory is in a session on house/paint, and house/fence is another task: work on it from a directory of its own (koll session start house/fence there)
 [exit 3]
 
 pm-wt:$WORK/wt-a/src/pkg$ koll next
@@ -59,32 +66,94 @@ house/paint/buy-paint · Buy paint · running in session wt-a since 2027-03-01T0
 house/paint/prime-the-walls · Prime the walls · running in session wt-a since 2027-03-01T09:00:00Z
 house/fence/measure · Measure · ready, unassigned
 
-pm-wt:$WORK/wt-a$ koll deactivate
-stderr| error (conflict): cannot deactivate: session "wt-a" holds running steps (house/paint/buy-paint, house/paint/prime-the-walls); complete or release them first
+pm-wt:$WORK/wt-a$ koll session end
+stderr| error (conflict): cannot end the session: session "wt-a" holds running steps (house/paint/buy-paint, house/paint/prime-the-walls); complete or release them first
 [exit 3]
 
-pm-wt:$WORK/wt-a$ koll activate house/fence
+pm-wt:$WORK/wt-a$ koll session start house/fence
 stderr| error (conflict): cannot switch this directory to house/fence: session "wt-a" holds running steps (house/paint/buy-paint, house/paint/prime-the-walls); complete or release them first
 [exit 3]
 
-pm-wt:$WORK/wt-b$ koll activate house/paint --label rerun
-activated house/paint · session rerun (#2) · for $WORK/wt-b and below
+pm-wt:$WORK/wt-b$ koll session start house/paint --label rerun
+started session rerun (#2) on house/paint · for $WORK/wt-b and below
 took over session wt-a (#1), last seen 2027-03-01T09:00:00Z
 
 pm-wt:$WORK/wt-a$ koll next
-stderr| error (session_ended): this directory's session "wt-a" on house/paint was taken over at 2027-03-01T09:10:00Z by session "rerun", activated on the same task from another directory; stop working on house/paint here, or run koll activate house/paint to take it back
+stderr| error (session_ended): this directory's session "wt-a" on house/paint was taken over at 2027-03-01T09:10:00Z by session "rerun", started on the same task from another directory; stop working on house/paint here, or run koll session start house/paint to take it back
 [exit 1]
 
 pm-wt:$WORK/wt-a/src/pkg$ koll complete house/paint/buy-paint
-stderr| error (session_ended): this directory's session "wt-a" on house/paint was taken over at 2027-03-01T09:10:00Z by session "rerun", activated on the same task from another directory; stop working on house/paint here, or run koll activate house/paint to take it back
+stderr| error (session_ended): this directory's session "wt-a" on house/paint was taken over at 2027-03-01T09:10:00Z by session "rerun", started on the same task from another directory; stop working on house/paint here, or run koll session start house/paint to take it back
 [exit 1]
 
 pm-wt:$WORK/wt-a/src/pkg$ koll whoami
 pm (agent) · time zone UTC
 boards: house
-token: session-only (writes need a task session: koll activate <task>)
+token: session-only (writes need a task session: koll session start <task>)
 session: wt-a (#1) on house/paint, ended: taken over by session rerun (#2) at 2027-03-01T09:10:00Z
-other commands fail here until koll activate house/paint (take it back) or koll deactivate (leave it)
+other commands fail here until koll session start house/paint (take it back) or koll session end (leave it)
+
+pm-wt:$WORK/wt-a/src/pkg$ koll session show
+workspace: $WORK/wt-a and below
+session: wt-a (#1) on house/paint, ended: taken over by session rerun (#2) at 2027-03-01T09:10:00Z
+other commands fail here until koll session start house/paint (take it back) or koll session end (leave it)
+
+pm-wt:$WORK/wt-a$ koll session --help
+A task session ties the workspace you are in (the nearest directory up
+holding .jj or .git, else this one) to one task, for one run of you. Every
+koll command run there is sent in it: koll next lists that task's work
+alone, and writes to other tasks are refused. Other runs of you may work
+other tasks at the same time, each from a workspace and session of its own.
+
+Start one when you were given one task to work on in this run, or when a
+command fails with no_session:
+
+  koll session start <task>   in the directory you work from
+  koll next                   then work the loop as always
+  koll session end            when you are done; refused while the session
+                              holds running steps: complete, ask or release
+                              them first
+
+Subagents you start in other directories need nothing: their reads work
+from anywhere, and their writes to your task are made in your session.
+They must not run koll session start, which from another directory takes
+the task over from you; tell them so, and give them step paths.
+
+When a command fails:
+
+  no_session (exit 3)       your token writes only in a task session, and
+                            you have none on that task: run koll session
+                            start <task> here, then the command again.
+  outside_session (exit 3)  from here you write only to the session's
+                            task. Leave the other task alone unless you
+                            were told to work on it; then work on it from a
+                            directory of its own.
+  session_ended (exit 1)    your session ended, most often because another
+                            run of you started one on the same task and
+                            took it over: stop working on the task here.
+                            koll session show says how and when, and koll
+                            session end forgets it here. Take the task
+                            back (koll session start <task>) only when a
+                            person tells you to.
+
+Usage:
+  koll session [flags]
+  koll session [command]
+
+Available Commands:
+  end         End this directory's task session
+  show        This directory's task session: its task, and how it ended if it has
+  start       Start a task session for this directory: work on one task from here
+
+Flags:
+  -h, --help[=true|false]   help for session
+
+Global Flags:
+      --json[=true|false]   print the API's JSON response instead of text
+
+Use "koll session [command] --help" for more information about a command.
+
+See also: koll help concepts
 
 pm-wt:$WORK/wt-b$ koll next
 in session rerun (#2) on house/paint: its work alone
@@ -104,27 +173,27 @@ pm-wt:$WORK/wt-b$ koll next
 in session rerun (#2) on house/paint: its work alone
 nothing needs you now
 
-pm-wt:$WORK/wt-a$ koll deactivate
+pm-wt:$WORK/wt-a$ koll session end
 session wt-a (#1) on house/paint had already ended (taken over)
 $WORK/wt-a is in no task session now
 
 pm-wt:$WORK/wt-a$ koll next
-stderr| error (no_session): your token works only in a task session: run koll activate <task> in the directory you work on it from, then koll next there
+stderr| error (no_session): your token works only in a task session: run koll session start <task> in the directory you work on it from, then koll next there
 [exit 3]
 
-pm-wt:$WORK/wt-b$ koll activate house/fence
+pm-wt:$WORK/wt-b$ koll session start house/fence
 left session rerun (#2) on house/paint
-activated house/fence · session wt-b (#3) · for $WORK/wt-b and below
+started session wt-b (#3) on house/fence · for $WORK/wt-b and below
 
 pm-wt:$WORK/wt-b$ koll next
 in session wt-b (#3) on house/fence: its work alone
 house/fence/measure · Measure · ready, unassigned
 
-pm-wt:$WORK/wt-b$ koll deactivate
-deactivated session wt-b (#3) on house/fence
+pm-wt:$WORK/wt-b$ koll session end
+ended session wt-b (#3) on house/fence
 $WORK/wt-b is in no task session now
 
-pm-wt:$WORK/wt-b$ koll deactivate
+pm-wt:$WORK/wt-b$ koll session end
 stderr| error: this directory is in no task session
 [exit 2]
 

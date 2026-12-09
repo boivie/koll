@@ -13,7 +13,7 @@ import (
 	"github.com/boivie/koll/internal/store"
 )
 
-// A task session is one run of an agent on one task (koll activate). A
+// A task session is one run of an agent on one task (koll session start). A
 // member may run several at once, one per task. A request sent in a session
 // writes only to its task and reads its task's queue; a request sent in
 // none writes in the member's live session on the task it writes to, if
@@ -22,8 +22,8 @@ import (
 // How a task session ended.
 const (
 	SessionTakenOver    = "taken_over"    // a newer session of the member's started on the same task
-	SessionSwitched     = "switched"      // its directory activated another task
-	SessionDeactivated  = "deactivated"   // koll deactivate
+	SessionSwitched     = "switched"      // its directory started a session on another task
+	SessionDeactivated  = "deactivated"   // koll session end
 	SessionEnded        = "ended"         // a member ended it, such as a human in the web app
 	SessionTokenRevoked = "token_revoked" // the API token that started it was revoked
 )
@@ -110,11 +110,11 @@ func endedError(ts TaskSession) error {
 	var how string
 	switch ts.EndedReason {
 	case SessionTakenOver:
-		how = fmt.Sprintf("was taken over at %s by session %s, activated on the same task from another directory", at, by)
+		how = fmt.Sprintf("was taken over at %s by session %s, started on the same task from another directory", at, by)
 	case SessionSwitched:
 		how = fmt.Sprintf("ended at %s when this directory switched to another task (session %s)", at, by)
 	case SessionDeactivated:
-		how = fmt.Sprintf("was deactivated at %s", at)
+		how = fmt.Sprintf("was ended with koll session end at %s", at)
 	case SessionEnded:
 		how = fmt.Sprintf("was ended by %s at %s", ts.EndedBy, at)
 	case SessionTokenRevoked:
@@ -122,7 +122,7 @@ func endedError(ts TaskSession) error {
 	default:
 		how = "ended at " + at
 	}
-	return Errorf(CodeSessionEnded, "this directory's session %s on %s %s; stop working on %s here, or run koll activate %s to take it back",
+	return Errorf(CodeSessionEnded, "this directory's session %s on %s %s; stop working on %s here, or run koll session start %s to take it back",
 		name, path, how, path, path)
 }
 
@@ -132,7 +132,7 @@ func liveSession(ctx context.Context, r store.Reader, memberID, id int64) (TaskS
 	x, err := r.TaskSessionByID(ctx, id)
 	if errors.Is(err, store.ErrNotFound) || (err == nil && x.MemberID != memberID) {
 		return TaskSession{}, Errorf(CodeSessionEnded,
-			"this directory's task session %d is not one of yours on this server: run koll activate <task> again", id)
+			"this directory's task session %d is not one of yours on this server: run koll session start <task> again", id)
 	}
 	if err != nil {
 		return TaskSession{}, err
@@ -179,7 +179,7 @@ func (c *cmd) bindSession(tc *taskCtx) error {
 		}
 		if v.Board != tc.board.Slug || v.Task != tc.task.Slug {
 			return Errorf(CodeOutsideSession,
-				"this directory is in a session on %s, and %s is another task: work on it from a directory of its own (koll activate %s there)",
+				"this directory is in a session on %s, and %s is another task: work on it from a directory of its own (koll session start %s there)",
 				v.Path(), tc.path(), tc.path())
 		}
 		tc.session = id
@@ -194,7 +194,7 @@ func (c *cmd) bindSession(tc *taskCtx) error {
 		return err
 	case c.actor.sessionOnly:
 		return Errorf(CodeNoSession,
-			"you have no live session on %s, and your token writes only in one: run koll activate %s in the directory you work on it from",
+			"you have no live session on %s, and your token writes only in one: run koll session start %s in the directory you work on it from",
 			tc.path(), tc.path())
 	}
 	return nil
@@ -344,7 +344,7 @@ func (s *Service) Deactivate(ctx context.Context, actor Actor, id int64) (TaskSe
 			return err
 		}
 		if x.EndedAt == nil {
-			if err := c.refuseRunning(x, "deactivate"); err != nil {
+			if err := c.refuseRunning(x, "end the session"); err != nil {
 				return err
 			}
 			if err := c.tx.EndTaskSession(c.ctx, id, c.now, SessionDeactivated, me.ID, 0); err != nil {

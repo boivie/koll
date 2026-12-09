@@ -121,7 +121,7 @@ func TestSession_WritesOnlyToItsTask(t *testing.T) {
 	w.must(w.s.ClaimStep(w.ctx, in, SectionRef{Board: "house", Task: "paint", Name: "buy-paint"}))
 	err := w.s.ClaimStep(w.ctx, in, SectionRef{Board: "house", Task: "fence", Name: "measure"})
 	e := wantCode(t, err, CodeOutsideSession)
-	if !strings.Contains(e.Message, "session on house/paint") || !strings.Contains(e.Message, "koll activate house/fence") {
+	if !strings.Contains(e.Message, "session on house/paint") || !strings.Contains(e.Message, "koll session start house/fence") {
 		t.Errorf("message: %s", e.Message)
 	}
 	_, err = w.s.AddComment(w.ctx, in, w.fence, NewComment{Body: "hello"})
@@ -157,7 +157,7 @@ func TestSession_AWriteFromElsewhereLandsInTheTasksSession(t *testing.T) {
 	// A session-only token with no session on the task is refused.
 	err = w.s.ClaimStep(w.ctx, w.only, SectionRef{Board: "house", Task: "fence", Name: "measure"})
 	e := wantCode(t, err, CodeNoSession)
-	if !strings.Contains(e.Message, "koll activate house/fence") {
+	if !strings.Contains(e.Message, "koll session start house/fence") {
 		t.Errorf("message: %s", e.Message)
 	}
 	_, err = w.s.Queue(w.ctx, w.only)

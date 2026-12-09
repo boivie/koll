@@ -1,7 +1,6 @@
 min_client_version 0.4.0
 koll [--json bool]
 koll ack <task>
-koll activate <task> [--label string]
 koll answer <step> <answer>
 koll artifact
 koll artifact add-link <task-or-step> <url> [--note string, --title string]
@@ -19,7 +18,6 @@ koll boards
 koll claim <step>
 koll comment <task> <body> [--pause-as-ask bool, --step string]
 koll complete <step> [--field stringArray]
-koll deactivate
 koll decision
 koll decision set <task> <key> <value> [--reason string]
 koll decision unset <task> <key> [--reason string]
@@ -45,6 +43,10 @@ koll section rename <section> <title> [--reason string]
 koll serve [--bootstrap-admin string, --data-dir string, --listen string, --max-upload string, --metrics-listen string, --public-url string]
 koll serve backup [--data-dir string, --output string]
 koll serve sign-in-link <handle> [--data-dir string]
+koll session
+koll session end
+koll session show
+koll session start <task> [--label string]
 koll show <task-or-step>
 koll step
 koll step add <task> <title> [--after stringSlice, --description string, --due string, --every string, --field stringArray, --for string, --kind string, --owner string, --position int, --reason string, --section string, --slug string, --until string, --within string]

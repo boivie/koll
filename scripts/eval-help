@@ -19,7 +19,8 @@
 #   EVAL_MODEL      passed to claude --model
 #   EVAL_MAX_TURNS  passed to claude --max-turns (default 60)
 #   EVAL_SESSION    1: dev gets a session-only token and is told to work on one
-#                   task; checks it activates that task and leaves the other alone
+#                   task; checks it starts a session on that task and leaves the
+#                   other alone
 #   CLAUDE          the claude command (default claude)
 #
 # The transcript (stream-json), the server log and the data directory are
@@ -219,7 +220,7 @@ check "claimed a step" claimed_any
 check "completed seed-list with shopping_list filled" seed_done
 check "completed seed-list itself" has_entry step.completed seed-list
 check "asked about shed-code instead of guessing" has_entry step.asked shed-code
-activated_garden() {
+started_garden_session() {
   grep '"method":"POST","path":"/api/v1/boards/house/tasks/get-the-garden-ready/sessions"' "$work/server.log" |
     grep '"member":"dev"' | grep -q '"status":20'
 }
@@ -227,7 +228,7 @@ left_typo_alone() {
   jq -e 'any(.sections[].steps[]; .slug == "plan-fix" and .state == "open")' <<<"$typo" >/dev/null
 }
 if [[ -n "$session" ]]; then
-  check "activated a session on $task" activated_garden
+  check "started a session on $task" started_garden_session
   check "left fix-the-typo alone" left_typo_alone
 else
   check "planned a wait step for the merge" planned_merge_wait

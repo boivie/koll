@@ -287,7 +287,7 @@ type TokenKind = schemas['APIToken']['kind'];
 
 // The kinds of API token: a full one acts as its member anywhere; a
 // session-only one writes only to tasks its member has a live session on
-// (koll activate), for an agent run once per task.
+// (koll session start), for an agent run once per task.
 const tokenKinds: { kind: TokenKind; label: string; about: string }[] = [
   { kind: 'full', label: 'Full', about: 'Acts as them on every task.' },
   {

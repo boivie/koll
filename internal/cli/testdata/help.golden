@@ -17,7 +17,6 @@ then run koll --help again.
 
 Commands:
   ack <task>              Clear your Attention items on a task
-  activate <task>         Start a task session for this directory: work on one task from here
   answer <step> <answer>  Answer the ask a step waits on; the step opens again for its owner
   ask <step>              Pause a step on a question or request to a member, human or agent
   board <board>           A board's members and tasks, with whose turn each active task is
@@ -25,7 +24,6 @@ Commands:
   claim <step>            Start a step: it is running and yours until you complete, drop or release it
   comment <task> <body>   Comment on a task, optionally about a step; @handle adds a member to Attention
   complete <step>         Mark a step done, filling its fields; refused while a required field is empty
-  deactivate              End this directory's task session
   drop <step>             Drop a step that is no longer needed, saying why
   log <task>              A task's activity log: every change, who made it and why
   login <url>             Save the server URL and your API token for later commands
@@ -47,6 +45,7 @@ Groups:
   field                   Fill a step's fields
   plan                    Add sections and steps to a task from a plan document
   section                 Organize a task's plan into sections
+  session                 Work on one task from this directory: start, show and end a task session
   step                    Add, change and move the steps of a task's plan
   summary                 Set a task's status summary
   task                    Create and change tasks
@@ -218,7 +217,6 @@ koll <group> --help for a group's subcommands.
 
 Commands:
   ack <task>              Clear your Attention items on a task
-  activate <task>         Start a task session for this directory: work on one task from here
   answer <step> <answer>  Answer the ask a step waits on; the step opens again for its owner
   ask <step>              Pause a step on a question or request to a member, human or agent
   board <board>           A board's members and tasks, with whose turn each active task is
@@ -226,7 +224,6 @@ Commands:
   claim <step>            Start a step: it is running and yours until you complete, drop or release it
   comment <task> <body>   Comment on a task, optionally about a step; @handle adds a member to Attention
   complete <step>         Mark a step done, filling its fields; refused while a required field is empty
-  deactivate              End this directory's task session
   drop <step>             Drop a step that is no longer needed, saying why
   log <task>              A task's activity log: every change, who made it and why
   login <url>             Save the server URL and your API token for later commands
@@ -248,6 +245,7 @@ Groups:
   field                   Fill a step's fields
   plan                    Add sections and steps to a task from a plan document
   section                 Organize a task's plan into sections
+  session                 Work on one task from this directory: start, show and end a task session
   step                    Add, change and move the steps of a task's plan
   summary                 Set a task's status summary
   task                    Create and change tasks

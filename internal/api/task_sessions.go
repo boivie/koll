@@ -32,7 +32,7 @@ func sessionOp(id, method, path, summary string) huma.Operation {
 
 func (s *server) registerTaskSessions(a huma.API) {
 	huma.Register(a, created(taskOp("activate-task-session", http.MethodPost, "/sessions",
-		"Start a task session on the task (koll activate); your live session on it, if any, is taken over")),
+		"Start a task session on the task (koll session start); your live session on it, if any, is taken over")),
 		func(ctx context.Context, in *taskInput[types.Activate]) (*body[types.Activated], error) {
 			v, took, err := s.svc.Activate(ctx, actor(ctx), in.ref(), in.Body.Label, in.Body.Replaces)
 			if err != nil {
@@ -70,7 +70,7 @@ func (s *server) registerTaskSessions(a huma.API) {
 		})
 
 	huma.Register(a, sessionOp("deactivate-task-session", http.MethodPost, "/deactivate",
-		"End one of your task sessions (koll deactivate); refused while it holds running steps"),
+		"End one of your task sessions (koll session end); refused while it holds running steps"),
 		func(ctx context.Context, in *idPath) (*body[types.TaskSession], error) {
 			v, err := s.svc.Deactivate(ctx, actor(ctx), in.ID)
 			if err != nil {

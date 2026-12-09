@@ -77,7 +77,7 @@ CREATE TABLE sessions (
 ) STRICT;
 CREATE INDEX sessions_member ON sessions(member_id);
 
--- A task session is one run of an agent on one task (koll activate): a
+-- A task session is one run of an agent on one task (koll session start): a
 -- member may have several, on different tasks, but one live session per
 -- task. It is live until ended_at is set: taken over by a newer session on
 -- the same task, or switched from to another task (replaced_by is the

@@ -70,6 +70,7 @@ var commandTopics = map[string][]string{
 	"koll reopen":      {"concepts"},
 	"koll resume":      {"concepts"},
 	"koll section":     {"gardening", "concepts"},
+	"koll session":     {"concepts"},
 	"koll step":        {"gardening", "concepts"},
 	"koll summary":     {"gardening"},
 	"koll task":        {"concepts"},

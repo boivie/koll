@@ -707,7 +707,7 @@ export interface paths {
     /** The task's live task sessions */
     get: operations['list-task-sessions'];
     put?: never;
-    /** Start a task session on the task (koll activate); your live session on it, if any, is taken over */
+    /** Start a task session on the task (koll session start); your live session on it, if any, is taken over */
     post: operations['activate-task-session'];
     delete?: never;
     options?: never;
@@ -1238,7 +1238,7 @@ export interface paths {
     };
     get?: never;
     put?: never;
-    /** End one of your task sessions (koll deactivate); refused while it holds running steps */
+    /** End one of your task sessions (koll session end); refused while it holds running steps */
     post: operations['deactivate-task-session'];
     delete?: never;
     options?: never;
@@ -1488,7 +1488,7 @@ export interface components {
     };
     CreateAPIToken: {
       /**
-       * @description full (the default) acts as its member anywhere; session writes only to tasks its member has a live task session on (koll activate).
+       * @description full (the default) acts as its member anywhere; session writes only to tasks its member has a live task session on (koll session start).
        * @enum {string}
        */
       kind?: 'full' | 'session';

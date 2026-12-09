@@ -44,7 +44,7 @@ missing fields: call_notes
 | `client_too_old`       | 1    | this koll is older than the server accepts: install a newer one |
 | `session_ended`        | 1    | this directory's task session ended; the message says how       |
 | `outside_session`      | 3    | a write, from a task session, to another task                   |
-| `no_session`           | 3    | your token works only in a task session: `koll activate` first  |
+| `no_session`           | 3    | your token works only in a task session: `koll session start`   |
 
 A failure on the server's side, such as a bug or a broken disk, has the code
 `internal` (exit 1); the server logs what went wrong.

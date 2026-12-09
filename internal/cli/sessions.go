@@ -17,8 +17,8 @@ import (
 	"github.com/boivie/koll/internal/api/types"
 )
 
-// A task session belongs to a directory: koll activate records it in the
-// config directory, under the workspace it was run in, and every later
+// A task session belongs to a directory: koll session start records it in
+// the config directory, under the workspace it was run in, and every later
 // command run in that workspace sends it. Nothing is written into the
 // workspace itself.
 
@@ -59,7 +59,7 @@ func (a *app) readSessions() ([]sessionEntry, error) {
 	}
 	var f sessionFile
 	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, fmt.Errorf("read %s: %w; delete it and run koll activate again", p, err)
+		return nil, fmt.Errorf("read %s: %w; delete it and run koll session start again", p, err)
 	}
 	keep := f.Sessions[:0]
 	for _, e := range f.Sessions {
@@ -71,7 +71,7 @@ func (a *app) readSessions() ([]sessionEntry, error) {
 }
 
 // updateSessions rewrites the recorded sessions as change makes them, under
-// a lock and from a fresh read, so two directories activating at once both
+// a lock and from a fresh read, so two directories starting sessions at once both
 // keep their entry. Directories that are gone are forgotten on the way.
 func (a *app) updateSessions(change func([]sessionEntry) []sessionEntry) error {
 	p, err := a.sessionsPath()
@@ -220,10 +220,56 @@ func sessionWords(id int64, label string) string {
 	return fmt.Sprintf("%s (#%d)", label, id)
 }
 
-func (a *app) activateCmd() *cobra.Command {
+// sessionLong is koll session --help: all an agent needs to work in a
+// session, since an agent given one task may read nothing else.
+const sessionLong = `A task session ties the workspace you are in (the nearest directory up
+holding .jj or .git, else this one) to one task, for one run of you. Every
+koll command run there is sent in it: koll next lists that task's work
+alone, and writes to other tasks are refused. Other runs of you may work
+other tasks at the same time, each from a workspace and session of its own.
+
+Start one when you were given one task to work on in this run, or when a
+command fails with no_session:
+
+  koll session start <task>   in the directory you work from
+  koll next                   then work the loop as always
+  koll session end            when you are done; refused while the session
+                              holds running steps: complete, ask or release
+                              them first
+
+Subagents you start in other directories need nothing: their reads work
+from anywhere, and their writes to your task are made in your session.
+They must not run koll session start, which from another directory takes
+the task over from you; tell them so, and give them step paths.
+
+When a command fails:
+
+  no_session (exit 3)       your token writes only in a task session, and
+                            you have none on that task: run koll session
+                            start <task> here, then the command again.
+  outside_session (exit 3)  from here you write only to the session's
+                            task. Leave the other task alone unless you
+                            were told to work on it; then work on it from a
+                            directory of its own.
+  session_ended (exit 1)    your session ended, most often because another
+                            run of you started one on the same task and
+                            took it over: stop working on the task here.
+                            koll session show says how and when, and koll
+                            session end forgets it here. Take the task
+                            back (koll session start <task>) only when a
+                            person tells you to.`
+
+func (a *app) sessionCmd() *cobra.Command {
+	g := group("session", "Work on one task from this directory: start, show and end a task session",
+		a.sessionStartCmd(), a.sessionShowCmd(), a.sessionEndCmd())
+	g.Long = sessionLong
+	return g
+}
+
+func (a *app) sessionStartCmd() *cobra.Command {
 	var label string
 	cmd := &cobra.Command{
-		Use:   "activate <task>",
+		Use:   "start <task>",
 		Short: "Start a task session for this directory: work on one task from here",
 		Long: `Start a task session on a task for the workspace you are in (the nearest
 directory up holding .jj or .git, else this one). From then on every koll
@@ -231,9 +277,10 @@ command run in it is sent in the session: koll next lists that task's work
 alone, and writes to other tasks are refused. Your live session on the
 task, if one runs elsewhere, is taken over: commands there fail from now
 on, saying so. A subagent working in another directory needs no session:
-its writes to this task land in yours. Activating another task from here
-switches this directory to it, refused while this session holds running
-steps. The session's label is the workspace's name unless --label says.`,
+its writes to this task land in yours. Starting a session on another task
+from here switches this directory to it, refused while this session holds
+running steps. The session's label is the workspace's name unless --label
+says.`,
 		Args: exactArgs("<task>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := a.config()
@@ -288,7 +335,7 @@ steps. The session's label is the workspace's name unless --label says.`,
 				if had && old.Task != ts.Task {
 					fmt.Fprintf(w, "left session %s on %s\n", sessionWords(old.ID, old.Label), old.Task)
 				}
-				fmt.Fprintf(w, "activated %s · session %s · for %s and below\n", ts.Task, sessionWords(ts.ID, ts.Label), root)
+				fmt.Fprintf(w, "started session %s on %s · for %s and below\n", sessionWords(ts.ID, ts.Label), ts.Task, root)
 				if t := ts.TookOver; t != nil {
 					fmt.Fprintf(w, "took over session %s, last seen %s\n", sessionWords(t.ID, t.Label), fmtTime(t.LastSeenAt))
 				}
@@ -299,13 +346,78 @@ steps. The session's label is the workspace's name unless --label says.`,
 	return cmd
 }
 
-func (a *app) deactivateCmd() *cobra.Command {
+// dirSession is the task session recorded for the current directory, read
+// from the server by id, so it answers also where that session has ended.
+// unknown is a session recorded here that the server does not know as the
+// caller's.
+func (a *app) dirSession(cmd *cobra.Command, c *client, cfg config) (e sessionEntry, ts *types.TaskSession, unknown bool, err error) {
+	e, in, err := a.currentSession(cfg.URL)
+	if err != nil || !in {
+		return e, nil, false, err
+	}
+	var s types.TaskSession
+	_, err = c.do(cmd.Context(), http.MethodGet, fmt.Sprintf("/task-sessions/%d", e.ID), nil, nil, &s)
+	var ae *APIError
+	switch {
+	case err == nil:
+		return e, &s, false, nil
+	case errors.As(err, &ae) && ae.Body.Code == "not_found":
+		return e, nil, true, nil
+	}
+	return e, nil, false, err
+}
+
+// printUnknownSession says a session recorded here is not the caller's.
+func printUnknownSession(w io.Writer, e sessionEntry) {
+	fmt.Fprintf(w, "session: %s on %s, recorded here, is not one of yours on this server: koll session end forgets it\n",
+		sessionWords(e.ID, e.Label), e.Task)
+}
+
+func (a *app) sessionShowCmd() *cobra.Command {
 	return &cobra.Command{
-		Use:   "deactivate",
+		Use:   "show",
+		Short: "This directory's task session: its task, and how it ended if it has",
+		Long: `Show the task session this directory is in: its task and since when, or,
+once it has ended, how and when, and what to do. It works also in a
+directory whose session has ended, where other commands fail.`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := a.config()
+			if err != nil {
+				return err
+			}
+			e, ts, unknown, err := a.dirSession(cmd, a.clientFor(cfg), cfg)
+			if err != nil {
+				return err
+			}
+			raw := []byte("null")
+			if ts != nil {
+				if raw, err = json.Marshal(ts); err != nil {
+					return err
+				}
+			}
+			return a.emit(raw, func(w io.Writer) {
+				switch {
+				case unknown:
+					printUnknownSession(w, e)
+				case ts != nil:
+					fmt.Fprintf(w, "workspace: %s and below\n", e.Root)
+					printSession(w, *ts)
+				default:
+					fmt.Fprintln(w, "this directory is in no task session (koll session start <task> starts one)")
+				}
+			})
+		},
+	}
+}
+
+func (a *app) sessionEndCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "end",
 		Short: "End this directory's task session",
-		Long: `End the task session this directory is in (koll activate). It is refused
-while the session holds running steps: complete or release them first.
-A session that has already ended is forgotten here.`,
+		Long: `End the task session this directory is in (koll session start). It is
+refused while the session holds running steps: complete or release them
+first. A session that has already ended is forgotten here.`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := a.config()
@@ -341,7 +453,7 @@ A session that has already ended is forgotten here.`,
 			}
 			return a.emit(raw, func(w io.Writer) {
 				if ts.EndedReason == "deactivated" {
-					fmt.Fprintf(w, "deactivated session %s on %s\n", sessionWords(ts.ID, ts.Label), ts.Task)
+					fmt.Fprintf(w, "ended session %s on %s\n", sessionWords(ts.ID, ts.Label), ts.Task)
 				} else {
 					fmt.Fprintf(w, "session %s on %s had already ended (%s)\n", sessionWords(ts.ID, ts.Label), ts.Task, strings.ReplaceAll(ts.EndedReason, "_", " "))
 				}

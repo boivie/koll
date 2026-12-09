@@ -235,7 +235,7 @@ such as `pm`) may run several at once, one per task, usually each in a
 worktree of its own; sessions keep them from seeing or resuming each
 other's work.
 
-`koll activate <task>` starts one for the workspace you run it in (the
+`koll session start <task>` starts one for the workspace you run it in (the
 nearest directory up holding `.jj` or `.git`, else the current one) and
 records it in koll's config directory; nothing is written into the
 workspace. Every later koll command run in it is sent in the session:
@@ -248,15 +248,16 @@ workspace. Every later koll command run in it is sent in the session:
 - A write sent from a directory in no session (a subagent's) is made in
   your live session on the task it writes to, if you have one.
 
-At most one session of yours is live on a task. Activating it again,
+At most one session of yours is live on a task. Starting another on it,
 from any directory, takes the earlier one over. A session also ends when
-its directory activates another task (refused while it holds running
-steps), on `koll deactivate` (refused alike), when a human ends it in the
+its directory starts one on another task (refused while it holds running
+steps), on `koll session end` (refused alike), when a human ends it in the
 web app, or when the token that started it is revoked. Steps it held stay
 claimed by you, for your next session on the task to resume. Everything
 sent in an ended session fails with `session_ended`, naming how and when
-it ended, except `koll whoami`, `koll help`, `koll activate` (which takes
-the task back) and `koll deactivate` (which forgets the ended session).
+it ended, except `koll whoami`, `koll help`, `koll session show`, `koll
+session start` (which takes the task back) and `koll session end` (which
+forgets the ended session).
 
 An API token is **full** or **session-only**, chosen by the admin who
 issues it (`koll whoami` says which). A full token works anywhere, in a
@@ -264,10 +265,9 @@ session or not, and outside a session `koll next` shows steps your live
 sessions hold as `running in session <label>`: leave those to them. A
 session-only token writes only to a task you have a live session on, and
 has `koll next` only in a session (`no_session` otherwise); reading, `koll
-whoami`, creating tasks and `koll activate` need none.
+whoami`, creating tasks and `koll session start` need none.
 
-`koll task activate <task>` is unrelated: it moves a task from on hold to
-active.
+`koll session --help` is the short guide to working in a session.
 
 ## History and reasons
 
@@ -316,4 +316,4 @@ Durations (`--within`, `--every`, `--for`) are `30m`, `2h`, `3d` or `1w`.
 | `client_too_old`       | 1    | this koll is older than the server accepts: install a newer one |
 | `session_ended`        | 1    | this directory's task session ended; the message says how       |
 | `outside_session`      | 3    | a write, from a task session, to another task                   |
-| `no_session`           | 3    | your token works only in a task session: `koll activate` first  |
+| `no_session`           | 3    | your token works only in a task session: `koll session start`   |

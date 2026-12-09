@@ -153,7 +153,7 @@ type APITokens struct {
 // CreateAPIToken is POST /admin/members/{handle}/tokens.
 type CreateAPIToken struct {
 	Label string `json:"label,omitempty" doc:"What the token is for, such as the machine it runs on."`
-	Kind  string `json:"kind,omitempty" enum:"full,session" doc:"full (the default) acts as its member anywhere; session writes only to tasks its member has a live task session on (koll activate)."`
+	Kind  string `json:"kind,omitempty" enum:"full,session" doc:"full (the default) acts as its member anywhere; session writes only to tasks its member has a live task session on (koll session start)."`
 }
 
 // Session is a browser session.
@@ -185,10 +185,10 @@ type UpdateSettings struct {
 const ClientVersionHeader = "Koll-Client-Version"
 
 // SessionHeader carries the id of the task session a request is sent in:
-// the CLI sends it from a directory koll activate was run in.
+// the CLI sends it from a directory koll session start was run in.
 const SessionHeader = "Koll-Session"
 
-// TaskSession is one run of an agent on one task, started by koll activate.
+// TaskSession is one run of an agent on one task, started by koll session start.
 type TaskSession struct {
 	ID          int64      `json:"id"`
 	Member      string     `json:"member"`

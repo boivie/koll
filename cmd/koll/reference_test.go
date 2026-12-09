@@ -125,6 +125,8 @@ func cliPage(root *cobra.Command) string {
 		// A group with flags of its own (koll serve) is a command too.
 		if len(guide.Flags(g)) > 0 {
 			commandBody(&b, g)
+		} else if g.Long != "" {
+			b.WriteString(description(g.Long))
 		} else {
 			fmt.Fprintf(&b, "\n%s\n", prose(g.Short))
 		}

@@ -22,18 +22,6 @@ koll ack <task>
 
 Clear your Attention items on a task
 
-### koll activate
-
-```text
-koll activate <task>
-```
-
-Start a task session on a task for the workspace you are in (the nearest directory up holding .jj or .git, else this one). From then on every koll command run in it is sent in the session: `koll next` lists that task's work alone, and writes to other tasks are refused. Your live session on the task, if one runs elsewhere, is taken over: commands there fail from now on, saying so. A subagent working in another directory needs no session: its writes to this task land in yours. Activating another task from here switches this directory to it, refused while this session holds running steps. The session's label is the workspace's name unless `--label` says.
-
-| Flag | Description |
-| ---- | ----------- |
-| `--label string` | what the session is called (default: the workspace directory's name) |
-
 ### koll answer
 
 ```text
@@ -104,14 +92,6 @@ Mark a step done. `--field` key=value fills an empty field first. While a requir
 | Flag | Description |
 | ---- | ----------- |
 | `--field string` | a field's value, key=value (repeatable) |
-
-### koll deactivate
-
-```text
-koll deactivate
-```
-
-End the task session this directory is in (`koll activate`). It is refused while the session holds running steps: complete or release them first. A session that has already ended is forgotten here.
 
 ### koll drop
 
@@ -545,6 +525,69 @@ Print a new one-time sign-in link for a human, such as an admin who is locked ou
 | Flag | Description |
 | ---- | ----------- |
 | `--data-dir string` | the server's data directory (required) |
+
+## koll session
+
+A task session ties the workspace you are in (the nearest directory up holding .jj or .git, else this one) to one task, for one run of you. Every koll command run there is sent in it: `koll next` lists that task's work alone, and writes to other tasks are refused. Other runs of you may work other tasks at the same time, each from a workspace and session of its own.
+
+Start one when you were given one task to work on in this run, or when a command fails with no_session:
+
+```text
+koll session start <task>   in the directory you work from
+koll next                   then work the loop as always
+koll session end            when you are done; refused while the session
+                            holds running steps: complete, ask or release
+                            them first
+```
+
+Subagents you start in other directories need nothing: their reads work from anywhere, and their writes to your task are made in your session. They must not run `koll session start`, which from another directory takes the task over from you; tell them so, and give them step paths.
+
+When a command fails:
+
+```text
+no_session (exit 3)       your token writes only in a task session, and
+                          you have none on that task: run koll session
+                          start <task> here, then the command again.
+outside_session (exit 3)  from here you write only to the session's
+                          task. Leave the other task alone unless you
+                          were told to work on it; then work on it from a
+                          directory of its own.
+session_ended (exit 1)    your session ended, most often because another
+                          run of you started one on the same task and
+                          took it over: stop working on the task here.
+                          koll session show says how and when, and koll
+                          session end forgets it here. Take the task
+                          back (koll session start <task>) only when a
+                          person tells you to.
+```
+
+### koll session end
+
+```text
+koll session end
+```
+
+End the task session this directory is in (`koll session start`). It is refused while the session holds running steps: complete or release them first. A session that has already ended is forgotten here.
+
+### koll session show
+
+```text
+koll session show
+```
+
+Show the task session this directory is in: its task and since when, or, once it has ended, how and when, and what to do. It works also in a directory whose session has ended, where other commands fail.
+
+### koll session start
+
+```text
+koll session start <task>
+```
+
+Start a task session on a task for the workspace you are in (the nearest directory up holding .jj or .git, else this one). From then on every koll command run in it is sent in the session: `koll next` lists that task's work alone, and writes to other tasks are refused. Your live session on the task, if one runs elsewhere, is taken over: commands there fail from now on, saying so. A subagent working in another directory needs no session: its writes to this task land in yours. Starting a session on another task from here switches this directory to it, refused while this session holds running steps. The session's label is the workspace's name unless `--label` says.
+
+| Flag | Description |
+| ---- | ----------- |
+| `--label string` | what the session is called (default: the workspace directory's name) |
 
 ## koll step
 
