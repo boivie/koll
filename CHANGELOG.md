@@ -16,8 +16,9 @@ into `backups/` in the data directory.
   (work, asks, the world, queues, nothing), and since when each step is queued.
 - The web app's task page shows where the time went as a strip, with the share
   of work and the days in a queue; a ready step's row says how long it has waited.
-- Task sessions: one agent runs a session per task, one live per task (a new
-  one takes over); tokens are full or session-only; claims and history record the session.
+- Task sessions: `koll activate <task>` ties a workspace to one task (`koll next`
+  lists it alone; a new session takes over the old one), `koll deactivate` ends it;
+  tokens are full or session-only; claims and history record the session.
 
 ## [0.3.0] - 2026-12-09
 

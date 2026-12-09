@@ -36,7 +36,9 @@ type harness struct {
 	clock  *clockwork.FakeClock
 	tokens map[string]string
 	cfgDir string
-	out    strings.Builder // the transcript
+	// workDir holds the directories a test runs commands in, if any.
+	workDir string
+	out     strings.Builder // the transcript
 	// delivered is how many outbox rows the transcript has shown.
 	delivered int
 }
@@ -99,6 +101,7 @@ type run struct {
 	version string // the CLI's version; dev when empty
 	stdin   string
 	args    []string
+	dir     string // the directory it runs in; the test's own when empty
 }
 
 // exec runs the CLI as main does and appends it to the transcript.
@@ -118,6 +121,9 @@ func (h *harness) exec(r run) int {
 		ConfigDir: func() (string, error) { return h.cfgDir, nil },
 		HTTP:      h.srv.Client(), Version: "dev",
 	}
+	if r.dir != "" {
+		env.Getwd = func() (string, error) { return r.dir, nil }
+	}
 	if r.version != "" {
 		env.Version = r.version
 	}
@@ -133,8 +139,16 @@ func (h *harness) exec(r run) int {
 	if who == "" {
 		who = "-"
 	}
-	// The server's port and the temporary directory change between runs.
-	scrub := strings.NewReplacer(h.srv.URL, "$URL", h.cfgDir, "$CONFIG").Replace
+	// The server's port and the temporary directories change between runs.
+	pairs := []string{h.srv.URL, "$URL", h.cfgDir, "$CONFIG"}
+	if h.workDir != "" {
+		canon, _ := filepath.EvalSymlinks(h.workDir)
+		pairs = append(pairs, canon, "$WORK", h.workDir, "$WORK")
+	}
+	scrub := strings.NewReplacer(pairs...).Replace
+	if r.dir != "" {
+		who += ":" + scrub(r.dir)
+	}
 	fmt.Fprintf(&h.out, "%s$ koll %s\n", who, scrub(quoteArgs(r.args)))
 	h.out.WriteString(scrub(stdout.String()))
 	for _, line := range strings.SplitAfter(scrub(stderr.String()), "\n") {

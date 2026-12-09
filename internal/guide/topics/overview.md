@@ -31,7 +31,10 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
 
 - `running, claimed by you …: resume it` is a step you hold. An earlier run
   of yours stopped before finishing it. These always come first: finish them
-  before starting anything new.
+  before starting anything new. In a task session (below),
+  `running in this session` is a step this session holds, maybe through a
+  subagent: carry on with it; `running in session <label>` is held by
+  another live session of yours: leave it to that one.
 - `ready, yours`, `ready, for any agent` and `ready, unassigned` are steps
   whose turn has come, owned by you, by any agent (the `agent` pool) or by
   nobody. Claim one to work it.
@@ -59,6 +62,16 @@ should stay available instead (you were asked to keep working the queue),
 `koll next --wait 30m` waits until something is your turn and lists it the
 moment it is, or says `nothing needs you now` when the time is up; run it
 again to keep waiting.
+
+**Task sessions.** When you run on one task from a directory of your own
+(a worktree, say), run `koll activate <task>` there first. Every koll
+command run in that directory is then sent in the task session: `koll next`
+lists that task's work alone, and writes to other tasks are refused
+(`outside_session`). Subagents working in other directories need nothing:
+their writes to the task land in your session. `koll deactivate` ends the
+session once nothing is running. If a command fails with `session_ended`,
+another run took the task over: stop, unless you were told to take it back
+with `koll activate <task>`.
 
 **2. Read before you act.** `koll show <task>` gives the task's brief (its
 description, summary, Decisions, Attention, recent comments) and a compact

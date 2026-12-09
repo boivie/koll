@@ -122,6 +122,12 @@ func (a *app) whoamiCmd() *cobra.Command {
 					slugs[i] = b.Slug
 				}
 				fmt.Fprintf(w, "boards: %s\n", orNone(strings.Join(slugs, ", ")))
+				if me.TokenKind == "session" {
+					fmt.Fprintln(w, "token: session-only (writes need a task session: koll activate <task>)")
+				}
+				if s := me.Session; s != nil {
+					fmt.Fprintf(w, "session: %s on %s, since %s\n", sessionWords(s.ID, s.Label), s.Task, fmtTime(s.CreatedAt))
+				}
 			})
 		},
 	}

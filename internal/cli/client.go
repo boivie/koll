@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -87,20 +88,31 @@ func (a *app) writeConfig(c config) (string, error) {
 	return p, os.Chmod(p, 0o600)
 }
 
-// client talks to one server as one member.
+// client talks to one server as one member, in a task session or none.
 type client struct {
 	base    string
 	token   string
 	http    *http.Client
 	version string
+	session int64 // sent as Koll-Session when not 0
 }
 
+// client is the client for a command: in the task session the current
+// directory is in, if any.
 func (a *app) client() (*client, error) {
-	c, err := a.config()
+	cfg, err := a.config()
 	if err != nil {
 		return nil, err
 	}
-	return a.clientFor(c), nil
+	c := a.clientFor(cfg)
+	e, ok, err := a.currentSession(cfg.URL)
+	if err != nil {
+		return nil, err
+	}
+	if ok {
+		c.session = e.ID
+	}
+	return c, nil
 }
 
 func (a *app) clientFor(c config) *client {
@@ -182,6 +194,9 @@ func (c *client) request(ctx context.Context, method, path string, query url.Val
 		req.Header.Set("Authorization", "Bearer "+c.token)
 	}
 	req.Header.Set(types.ClientVersionHeader, c.version)
+	if c.session != 0 {
+		req.Header.Set(types.SessionHeader, strconv.FormatInt(c.session, 10))
+	}
 	resp, err := c.http.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("cannot reach the Koll server at %s: %w", c.base, err)
@@ -212,7 +227,7 @@ func (c *client) watch(ctx context.Context, changed chan<- struct{}) {
 	// timeout for ordinary requests; ctx bounds it instead.
 	hc := *c.http
 	hc.Timeout = 0
-	sc := &client{base: c.base, token: c.token, http: &hc, version: c.version}
+	sc := &client{base: c.base, token: c.token, http: &hc, version: c.version, session: c.session}
 	for ctx.Err() == nil {
 		resp, err := sc.request(ctx, http.MethodGet, "/live", nil, "", nil)
 		if err == nil {

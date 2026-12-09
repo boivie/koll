@@ -36,6 +36,7 @@ func toQueue(items []domain.QueueItem) types.Queue {
 			TaskTitle: it.TaskTitle, Title: title, Reason: it.Reason, Due: it.Due, Overdue: it.Overdue, Since: it.Since,
 			StepKind: it.StepKind, Owner: it.Owner, AskedBy: it.AskedBy, Prompt: it.Prompt, WaitID: it.WaitID,
 			AttentionID: it.AttentionID, AttentionKind: it.AttentionKind, AttentionText: it.AttentionText,
+			Session: it.Session, ThisSession: it.ThisSession,
 		})
 	}
 	return out
@@ -89,7 +90,9 @@ func (s *server) registerQueries(a huma.API) {
 		if err != nil {
 			return nil, s.fail(err)
 		}
-		return out(toQueue(items)), nil
+		q := toQueue(items)
+		q.Session = callerSession(ctx)
+		return out(q), nil
 	}
 	huma.Register(a, meOp("get-next", http.MethodGet, "/next",
 		"What is your turn now across your boards: steps you hold, ready steps for you, asks for you and your Attention items"), queue)

@@ -31,7 +31,7 @@ func toLink(l domain.SignInLink) types.SignInLink {
 
 func toToken(t domain.APIToken) types.APIToken {
 	return types.APIToken{ID: t.ID, Member: t.MemberHandle, Label: t.Label, CreatedAt: t.CreatedAt,
-		LastUsedAt: t.LastUsedAt, RevokedAt: t.RevokedAt}
+		LastUsedAt: t.LastUsedAt, RevokedAt: t.RevokedAt, Kind: t.Kind}
 }
 
 func toSession(s domain.Session) types.Session {
@@ -94,7 +94,11 @@ func (s *server) me(ctx context.Context) (*body[types.Me], error) {
 	if err != nil {
 		return nil, s.fail(err)
 	}
-	res := types.Me{Member: toMember(me.Member), EffectiveTimeZone: me.EffectiveTimeZone, Boards: []types.Board{}}
+	res := types.Me{Member: toMember(me.Member), EffectiveTimeZone: me.EffectiveTimeZone, Boards: []types.Board{},
+		Session: callerSession(ctx)}
+	if c, _ := callerOf(ctx); c.token.ID != 0 {
+		res.TokenKind = c.token.Kind
+	}
 	for _, b := range me.Boards {
 		res.Boards = append(res.Boards, toBoard(b, nil))
 	}
@@ -185,7 +189,7 @@ func (s *server) registerAdmin(a huma.API) {
 			Handle string `path:"handle"`
 			Body   types.CreateAPIToken
 		}) (*body[types.CreatedAPIToken], error) {
-			t, secret, err := s.svc.CreateToken(ctx, actor(ctx), in.Handle, in.Body.Label)
+			t, secret, err := s.svc.IssueToken(ctx, actor(ctx), in.Handle, in.Body.Label, in.Body.Kind)
 			if err != nil {
 				return nil, s.fail(err)
 			}

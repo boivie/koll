@@ -42,16 +42,23 @@ func joinParts(parts ...string) string {
 }
 
 func printQueue(w io.Writer, q types.Queue) {
+	if s := q.Session; s != nil {
+		fmt.Fprintf(w, "in session %s on %s: its work alone\n", sessionWords(s.ID, s.Label), s.Task)
+	}
 	if len(q.Items) == 0 {
 		fmt.Fprintln(w, "nothing needs you now")
 		return
 	}
 	for _, it := range q.Items {
 		reason := it.Reason
-		switch it.Kind {
-		case "running":
+		switch {
+		case it.Kind == "running" && it.ThisSession:
+			reason = "running in this session since " + fmtTime(it.Since)
+		case it.Kind == "running" && it.Session != "":
+			reason = "running in session " + it.Session + " since " + fmtTime(it.Since)
+		case it.Kind == "running":
 			reason = "running, claimed by you since " + fmtTime(it.Since) + ": resume it"
-		case "ask":
+		case it.Kind == "ask":
 			reason += ": " + firstLine(it.Prompt)
 		}
 		fmt.Fprintln(w, joinParts(it.Path, it.Title, reason, dueWords(it.Due, it.Overdue)))

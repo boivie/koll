@@ -697,6 +697,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/boards/{board}/tasks/{task}/sessions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** The task's live task sessions */
+    get: operations['list-task-sessions'];
+    put?: never;
+    /** Start a task session on the task (koll activate); your live session on it, if any, is taken over */
+    post: operations['activate-task-session'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/boards/{board}/tasks/{task}/state': {
     parameters: {
       query?: never;
@@ -1194,6 +1212,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/task-sessions/{id}/deactivate': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** End one of your task sessions (koll deactivate); refused while it holds running steps */
+    post: operations['deactivate-task-session'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  '/api/v1/task-sessions/{id}/end': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** End a task session: its member, or a human on its task's board, may; the steps it holds stay claimed */
+    post: operations['end-task-session'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/version': {
     parameters: {
       query?: never;
@@ -1220,6 +1272,11 @@ export interface components {
       created_at: string;
       /** Format: int64 */
       id: number;
+      /**
+       * @description full: acts as its member anywhere; session: writes only to tasks its member has a live task session on.
+       * @enum {string}
+       */
+      kind: 'full' | 'session';
       label?: string;
       /** Format: date-time */
       last_used_at?: string;
@@ -1229,6 +1286,15 @@ export interface components {
     };
     APITokens: {
       tokens: components['schemas']['APIToken'][] | null;
+    };
+    Activate: {
+      /** @description What the session is, such as its directory's name. */
+      label?: string;
+      /**
+       * Format: int64
+       * @description The session the directory was in, if any: one on another task ends (refused while it holds running steps); one on this task is taken over like any other.
+       */
+      replaces?: number;
     };
     AddAttention: {
       /** @description A board member's handle; yourself, to keep something open for later. */
@@ -1371,6 +1437,11 @@ export interface components {
       };
     };
     CreateAPIToken: {
+      /**
+       * @description full (the default) acts as its member anywhere; session writes only to tasks its member has a live task session on (koll activate).
+       * @enum {string}
+       */
+      kind?: 'full' | 'session';
       /** @description What the token is for, such as the machine it runs on. */
       label?: string;
     };
@@ -1515,7 +1586,7 @@ export interface components {
       missing_fields?: string[] | null;
     };
     ErrorResponse: {
-      /** @description A stable code: not_found, invalid, conflict, claimed, missing_fields, reason_required, forbidden, forbidden_for_agents, client_too_old, unauthenticated, internal. */
+      /** @description A stable code: not_found, invalid, conflict, claimed, missing_fields, reason_required, forbidden, forbidden_for_agents, client_too_old, unauthenticated, session_ended, outside_session, no_session, internal. */
       code: string;
       details?: components['schemas']['ErrorDetails'];
       /** @description What went wrong and what to do about it. */
@@ -1580,6 +1651,13 @@ export interface components {
       /** @description The zone times are read in: the member's own, else the instance default. */
       effective_time_zone: string;
       member: components['schemas']['Member'];
+      /** @description The task session the request was sent in (the Koll-Session header). */
+      session?: components['schemas']['TaskSession'];
+      /**
+       * @description The kind of API token the request was sent with; empty for a browser session.
+       * @enum {string}
+       */
+      token_kind?: 'full' | 'session';
     };
     Member: {
       /** Format: date-time */
@@ -1702,6 +1780,8 @@ export interface components {
     };
     Queue: {
       items: components['schemas']['QueueItem'][] | null;
+      /** @description The task session the queue was read in. */
+      session?: components['schemas']['TaskSession'];
     };
     QueueItem: {
       /** @description ask: who asked. */
@@ -1731,6 +1811,8 @@ export interface components {
       prompt?: string;
       /** @description Why it is yours, in a few words. */
       reason: string;
+      /** @description running: the live task session holding the step, by label; empty when it is to be resumed. */
+      session?: string;
       /**
        * Format: date-time
        * @description When it became yours: claimed, created, asked or added.
@@ -1744,6 +1826,8 @@ export interface components {
       /** @description The task's path. */
       task: string;
       task_title: string;
+      /** @description running: the step is held in the session the queue was read in. */
+      this_session?: boolean;
       /** @description The step's title, or the task's. */
       title: string;
       /** Format: int64 */
@@ -2040,6 +2124,38 @@ export interface components {
       /** @description The task's path. */
       task: string;
       title: string;
+    };
+    TaskSession: {
+      /** Format: date-time */
+      created_at: string;
+      /** Format: date-time */
+      ended_at?: string;
+      /** @description Who ended it, when a member did. */
+      ended_by?: string;
+      /** @enum {string} */
+      ended_reason?:
+        'taken_over' | 'switched' | 'deactivated' | 'ended' | 'token_revoked';
+      /** Format: int64 */
+      id: number;
+      /** @description What the session is, such as its directory's name. */
+      label?: string;
+      /**
+       * Format: date-time
+       * @description When a request was last made in it, to the minute.
+       */
+      last_seen_at: string;
+      member: string;
+      /**
+       * Format: int64
+       * @description The session that took it over, or that its directory switched to.
+       */
+      replaced_by?: number;
+      /** @description The task's path. */
+      task: string;
+      task_title: string;
+    };
+    TaskSessions: {
+      sessions: components['schemas']['TaskSession'][] | null;
     };
     TaskTime: {
       /** @description The task is done or abandoned: the strip ends at to. */
@@ -4333,6 +4449,78 @@ export interface operations {
       };
     };
   };
+  'list-task-sessions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+        /** @description The task's slug. */
+        task: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskSessions'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'activate-task-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+        /** @description The task's slug. */
+        task: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['Activate'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskSession'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
   'set-task-state': {
     parameters: {
       query?: never;
@@ -5466,6 +5654,68 @@ export interface operations {
         };
         content: {
           'application/json': string;
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'deactivate-task-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskSession'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'end-task-session': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        id: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskSession'];
         };
       };
       /** @description Error */

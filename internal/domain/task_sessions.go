@@ -56,12 +56,21 @@ type TaskSession struct {
 // Path is the session's task, board/task.
 func (ts TaskSession) Path() string { return ts.Board + "/" + ts.Task }
 
-// sessionName is how a message names a session: by its label, else its id.
+// sessionLabel is a session's label, else its id: #12.
+func sessionLabel(id int64, label string) string {
+	if label != "" {
+		return label
+	}
+	return "#" + strconv.FormatInt(id, 10)
+}
+
+// sessionName is how a message names a session: by its label, quoted, else
+// its id.
 func sessionName(id int64, label string) string {
 	if label != "" {
 		return strconv.Quote(label)
 	}
-	return "#" + strconv.FormatInt(id, 10)
+	return sessionLabel(id, label)
 }
 
 // taskSessionView reads what a TaskSession shows beyond its row.

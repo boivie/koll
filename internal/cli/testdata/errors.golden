@@ -11,7 +11,7 @@ stderr| error: cannot reach the Koll server at http://127.0.0.1:1: Get "http://1
 [exit 1]
 
 pm$ koll whoami
-stderr| error (client_too_old): this koll is version 0.0.0, older than the 0.3.0 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
+stderr| error (client_too_old): this koll is version 0.0.0, older than the 0.4.0 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
 [exit 1]
 
 pm$ koll whoami

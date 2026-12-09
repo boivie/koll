@@ -34,7 +34,7 @@ type QueueItem struct {
 	AttentionKind string // attention
 	AttentionText string // attention
 
-	// running: the live task session holding the step, by name, and
+	// running: the live task session holding the step, by label, and
 	// whether it is the session the queue was read in. Empty when the step
 	// was claimed in no session or in one that has ended: then it is to be
 	// resumed.
@@ -131,11 +131,11 @@ func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 			case r.SessionID == 0 || !r.SessionLive:
 				it.Reason = "running, claimed by you: resume it"
 			case r.SessionID == session:
-				it.Session, it.ThisSession = sessionName(r.SessionID, r.SessionLabel), true
+				it.Session, it.ThisSession = sessionLabel(r.SessionID, r.SessionLabel), true
 				it.Reason = "running in this session"
 			default:
-				it.Session = sessionName(r.SessionID, r.SessionLabel)
-				it.Reason = "running in session " + it.Session
+				it.Session = sessionLabel(r.SessionID, r.SessionLabel)
+				it.Reason = "running in session " + sessionName(r.SessionID, r.SessionLabel)
 			}
 		case QueueReady:
 			it.Owner, it.StepKind = r.OwnerKind, r.StepKind

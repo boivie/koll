@@ -61,9 +61,11 @@ type Members struct {
 
 // Me is the calling member, GET /me.
 type Me struct {
-	Member            Member  `json:"member"`
-	EffectiveTimeZone string  `json:"effective_time_zone" doc:"The zone times are read in: the member's own, else the instance default."`
-	Boards            []Board `json:"boards" doc:"The boards the member is on."`
+	Member            Member       `json:"member"`
+	EffectiveTimeZone string       `json:"effective_time_zone" doc:"The zone times are read in: the member's own, else the instance default."`
+	Boards            []Board      `json:"boards" doc:"The boards the member is on."`
+	TokenKind         string       `json:"token_kind,omitempty" enum:"full,session" doc:"The kind of API token the request was sent with; empty for a browser session."`
+	Session           *TaskSession `json:"session,omitempty" doc:"The task session the request was sent in (the Koll-Session header)."`
 }
 
 // UpdateMe is PATCH /me.
@@ -134,6 +136,7 @@ type APIToken struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at,omitempty"`
 	RevokedAt  *time.Time `json:"revoked_at,omitempty"`
+	Kind       string     `json:"kind" enum:"full,session" doc:"full: acts as its member anywhere; session: writes only to tasks its member has a live task session on."`
 }
 
 // CreatedAPIToken is a new API token with its secret, shown this once.
@@ -150,6 +153,7 @@ type APITokens struct {
 // CreateAPIToken is POST /admin/members/{handle}/tokens.
 type CreateAPIToken struct {
 	Label string `json:"label,omitempty" doc:"What the token is for, such as the machine it runs on."`
+	Kind  string `json:"kind,omitempty" enum:"full,session" doc:"full (the default) acts as its member anywhere; session writes only to tasks its member has a live task session on (koll activate)."`
 }
 
 // Session is a browser session.
@@ -179,6 +183,36 @@ type UpdateSettings struct {
 // ClientVersionHeader carries the CLI's version on every request, so the
 // server can refuse a CLI older than the help it serves describes.
 const ClientVersionHeader = "Koll-Client-Version"
+
+// SessionHeader carries the id of the task session a request is sent in:
+// the CLI sends it from a directory koll activate was run in.
+const SessionHeader = "Koll-Session"
+
+// TaskSession is one run of an agent on one task, started by koll activate.
+type TaskSession struct {
+	ID          int64      `json:"id"`
+	Member      string     `json:"member"`
+	Task        string     `json:"task" doc:"The task's path."`
+	TaskTitle   string     `json:"task_title"`
+	Label       string     `json:"label,omitempty" doc:"What the session is, such as its directory's name."`
+	CreatedAt   time.Time  `json:"created_at"`
+	LastSeenAt  time.Time  `json:"last_seen_at" doc:"When a request was last made in it, to the minute."`
+	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	EndedReason string     `json:"ended_reason,omitempty" enum:"taken_over,switched,deactivated,ended,token_revoked"`
+	EndedBy     string     `json:"ended_by,omitempty" doc:"Who ended it, when a member did."`
+	ReplacedBy  int64      `json:"replaced_by,omitempty" doc:"The session that took it over, or that its directory switched to."`
+}
+
+// TaskSessions is a task's live sessions, GET .../sessions.
+type TaskSessions struct {
+	Sessions []TaskSession `json:"sessions"`
+}
+
+// Activate is POST .../sessions: start a task session.
+type Activate struct {
+	Label    string `json:"label,omitempty" doc:"What the session is, such as its directory's name."`
+	Replaces int64  `json:"replaces,omitempty" doc:"The session the directory was in, if any: one on another task ends (refused while it holds running steps); one on this task is taken over like any other."`
+}
 
 // Task is task-level inspect, GET /boards/{board}/tasks/{task}: the Task
 // Brief, the sections and a compact list of steps, without step
@@ -546,12 +580,15 @@ type QueueItem struct {
 	AttentionID   int64      `json:"attention_id,omitempty"`
 	AttentionKind string     `json:"attention_reason,omitempty" enum:"mention,steering,unattended,driver,manual,overdue"`
 	AttentionText string     `json:"attention_text,omitempty"`
+	Session       string     `json:"session,omitempty" doc:"running: the live task session holding the step, by label; empty when it is to be resumed."`
+	ThisSession   bool       `json:"this_session,omitempty" doc:"running: the step is held in the session the queue was read in."`
 }
 
 // Queue is GET /me/next (and /me/needs): what is your turn now, across your
-// boards, by due date then age.
+// boards, by due date then age; in a task session, that task's alone.
 type Queue struct {
-	Items []QueueItem `json:"items"`
+	Session *TaskSession `json:"session,omitempty" doc:"The task session the queue was read in."`
+	Items   []QueueItem  `json:"items"`
 }
 
 // WaitingItem is something in flight outside your hands.

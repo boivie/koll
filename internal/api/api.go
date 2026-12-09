@@ -89,6 +89,7 @@ func New(svc *domain.Service, log *zap.Logger, publicURL *url.URL, commands *cob
 	s.registerTasks(a)
 	s.registerPlans(a)
 	s.registerQueries(a)
+	s.registerTaskSessions(a)
 	s.registerArtifacts(a)
 	s.registerWebhooks(a)
 	s.registerNtfy(a)

@@ -22,6 +22,18 @@ koll ack <task>
 
 Clear your Attention items on a task
 
+### koll activate
+
+```text
+koll activate <task>
+```
+
+Start a task session on a task for the workspace you are in (the nearest directory up holding .jj or .git, else this one). From then on every koll command run in it is sent in the session: `koll next` lists that task's work alone, and writes to other tasks are refused. Your live session on the task, if one runs elsewhere, is taken over: commands there fail from now on, saying so. A subagent working in another directory needs no session: its writes to this task land in yours. Activating another task from here switches this directory to it, refused while this session holds running steps. The session's label is the workspace's name unless `--label` says.
+
+| Flag | Description |
+| ---- | ----------- |
+| `--label string` | what the session is called (default: the workspace directory's name) |
+
 ### koll answer
 
 ```text
@@ -92,6 +104,14 @@ Mark a step done. `--field` key=value fills an empty field first. While a requir
 | Flag | Description |
 | ---- | ----------- |
 | `--field string` | a field's value, key=value (repeatable) |
+
+### koll deactivate
+
+```text
+koll deactivate
+```
+
+End the task session this directory is in (`koll activate`). It is refused while the session holds running steps: complete or release them first. A session that has already ended is forgotten here.
 
 ### koll drop
 

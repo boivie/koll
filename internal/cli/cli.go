@@ -28,7 +28,10 @@ type Env struct {
 	Stderr    io.Writer
 	Getenv    func(string) string
 	ConfigDir func() (string, error)
-	HTTP      *http.Client
+	// Getwd is the directory the command runs in, which decides the task
+	// session it is sent in; os.Getwd when nil.
+	Getwd func() (string, error)
+	HTTP  *http.Client
 	// Version is the version the CLI reports to the server.
 	Version string
 
@@ -40,7 +43,7 @@ type Env struct {
 func DefaultEnv() *Env {
 	return &Env{
 		Stdin: os.Stdin, Stdout: os.Stdout, Stderr: os.Stderr, Getenv: os.Getenv,
-		ConfigDir: os.UserConfigDir, HTTP: &http.Client{Timeout: 60 * time.Second},
+		ConfigDir: os.UserConfigDir, Getwd: os.Getwd, HTTP: &http.Client{Timeout: 60 * time.Second},
 		Version: version.Version,
 	}
 }
@@ -76,7 +79,7 @@ func Root(env *Env, extra ...*cobra.Command) *cobra.Command {
 		a.decisionCmd(), a.sectionCmd(), a.stepCmd(), a.claimCmd(), a.releaseCmd(), a.completeCmd(), a.fieldCmd(),
 		a.dropCmd(), a.reopenCmd(), a.driverCmd(), a.ackCmd(), a.askCmd(), a.answerCmd(), a.waitCmd(),
 		a.resumeCmd(), a.commentCmd(), a.attentionCmd(), a.nextCmd(), a.needsCmd(), a.waitingCmd(), a.boardCmd(),
-		a.logCmd(), a.artifactCmd())
+		a.logCmd(), a.artifactCmd(), a.activateCmd(), a.deactivateCmd())
 	root.AddCommand(extra...)
 	return root
 }

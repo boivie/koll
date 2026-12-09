@@ -75,11 +75,12 @@ func newFixture(t *testing.T) *fixture {
 
 // req is one request's options.
 type req struct {
-	token  string // Authorization: Bearer
-	cookie string // the session cookie
-	origin string // the Origin header
-	body   any
-	yaml   string // a raw body, sent as application/yaml
+	token   string // Authorization: Bearer
+	cookie  string // the session cookie
+	origin  string // the Origin header
+	body    any
+	yaml    string // a raw body, sent as application/yaml
+	session string // the Koll-Session header
 }
 
 type resp struct {
@@ -129,6 +130,9 @@ func (f *fixture) do(method, path string, o req) resp {
 	}
 	if o.origin != "" {
 		r.Header.Set("Origin", o.origin)
+	}
+	if o.session != "" {
+		r.Header.Set(types.SessionHeader, o.session)
 	}
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	res, err := client.Do(r)

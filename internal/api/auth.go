@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -47,10 +48,13 @@ type reqInfo struct {
 	route  string // the pattern the request matched; empty when none did
 }
 
-// caller is who a request was authenticated as.
+// caller is who a request was authenticated as: a member, with the API
+// token they sent if any, and the task session the request was sent in.
 type caller struct {
 	member   domain.Member
 	byCookie bool
+	token    domain.APIToken // ID 0 when signed in by cookie
+	session  *domain.TaskSession
 }
 
 func callerOf(ctx context.Context) (caller, bool) {
@@ -62,7 +66,14 @@ func callerOf(ctx context.Context) (caller, bool) {
 // not public never run without one.
 func actor(ctx context.Context) domain.Actor {
 	c, _ := callerOf(ctx)
-	return domain.MemberActor(c.member.ID)
+	a := domain.MemberActor(c.member.ID)
+	if c.token.ID != 0 {
+		a = a.WithToken(c.token.ID, c.token.Kind == domain.TokenSession)
+	}
+	if c.session != nil {
+		a = a.InSession(c.session.ID)
+	}
+	return a
 }
 
 // authenticate resolves the request's credentials to a member before anything
@@ -71,7 +82,8 @@ func actor(ctx context.Context) domain.Actor {
 // not is ignored, so a browser holding an old cookie can still open a sign-in
 // link. A request that changes state with a cookie must come from the
 // server's own origin, since a browser attaches the cookie to a cross-site
-// form post too.
+// form post too. A request sent in a task session (the Koll-Session
+// header) is refused once that session has ended, whatever it asks.
 func (s *server) authenticate(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx := r.Context()
@@ -83,12 +95,12 @@ func (s *server) authenticate(next http.Handler) http.Handler {
 				writeError(w, http.StatusUnauthorized, domain.CodeUnauthenticated, "the Authorization header must be: Bearer <token>")
 				return
 			}
-			m, _, err := s.svc.AuthenticateToken(ctx, strings.TrimSpace(token))
+			m, t, err := s.svc.AuthenticateToken(ctx, strings.TrimSpace(token))
 			if err != nil {
 				s.writeDomainError(w, err)
 				return
 			}
-			c, found = caller{member: m}, true
+			c, found = caller{member: m, token: t}, true
 		} else if ck, err := r.Cookie(SessionCookie); err == nil && ck.Value != "" {
 			m, renewed, err := s.svc.AuthenticateSession(ctx, ck.Value)
 			if de, ok := domain.AsError(err); ok && de.Code == domain.CodeUnauthenticated {
@@ -111,6 +123,19 @@ func (s *server) authenticate(next http.Handler) http.Handler {
 				writeError(w, http.StatusForbidden, domain.CodeForbidden,
 					"a request that changes something with a session cookie must come from "+s.origin)
 				return
+			}
+			if h := r.Header.Get(types.SessionHeader); h != "" {
+				id, err := strconv.ParseInt(h, 10, 64)
+				if err != nil || id <= 0 {
+					writeError(w, http.StatusBadRequest, domain.CodeInvalid, types.SessionHeader+" must be a task session's id")
+					return
+				}
+				ts, err := s.svc.ResolveSession(ctx, c.member.ID, id)
+				if err != nil {
+					s.writeDomainError(w, err)
+					return
+				}
+				c.session = &ts
 			}
 			ctx = context.WithValue(ctx, memberKey, c)
 		}

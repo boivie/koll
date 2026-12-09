@@ -1,0 +1,122 @@
+victor:$WORK/scratch/subagent$ koll task create --board house --title Paint
+created house/paint (active, driver victor, version 1)
+
+victor:$WORK/scratch/subagent$ koll step add house/paint "Buy paint"
+added step house/paint/buy-paint (open, ready)
+
+victor:$WORK/scratch/subagent$ koll step add house/paint "Prime the walls"
+added step house/paint/prime-the-walls (open, ready)
+
+victor:$WORK/scratch/subagent$ koll task create --board house --title Fence
+created house/fence (active, driver victor, version 1)
+
+victor:$WORK/scratch/subagent$ koll step add house/fence Measure
+added step house/fence/measure (open, ready)
+
+pm-wt:$WORK/wt-a/src/pkg$ koll next
+stderr| error (no_session): your token works only in a task session: run koll activate <task> in the directory you work on it from, then koll next there
+[exit 3]
+
+pm-wt:$WORK/wt-a/src/pkg$ koll claim house/paint/buy-paint
+stderr| error (no_session): you have no live session on house/paint, and your token writes only in one: run koll activate house/paint in the directory you work on it from
+[exit 3]
+
+pm-wt:$WORK/wt-a/src/pkg$ koll activate house/paint
+activated house/paint · session wt-a (#1) · for $WORK/wt-a and below
+
+pm-wt:$WORK/wt-a/src/pkg$ koll whoami
+pm (agent) · time zone UTC
+boards: house
+token: session-only (writes need a task session: koll activate <task>)
+session: wt-a (#1) on house/paint, since 2027-03-01T09:00:00Z
+
+pm-wt:$WORK/wt-a$ koll next
+in session wt-a (#1) on house/paint: its work alone
+house/paint/buy-paint · Buy paint · ready, unassigned
+house/paint/prime-the-walls · Prime the walls · ready, unassigned
+
+pm-wt:$WORK/wt-a$ koll claim house/paint/buy-paint
+house/paint/buy-paint is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm-wt:$WORK/scratch/subagent$ koll claim house/paint/prime-the-walls
+house/paint/prime-the-walls is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm-wt:$WORK/scratch/subagent$ koll claim house/fence/measure
+stderr| error (no_session): you have no live session on house/fence, and your token writes only in one: run koll activate house/fence in the directory you work on it from
+[exit 3]
+
+pm-wt:$WORK/wt-a$ koll claim house/fence/measure
+stderr| error (outside_session): this directory is in a session on house/paint, and house/fence is another task: work on it from a directory of its own (koll activate house/fence there)
+[exit 3]
+
+pm-wt:$WORK/wt-a/src/pkg$ koll next
+in session wt-a (#1) on house/paint: its work alone
+house/paint/buy-paint · Buy paint · running in this session since 2027-03-01T09:00:00Z
+house/paint/prime-the-walls · Prime the walls · running in this session since 2027-03-01T09:00:00Z
+
+pm:$WORK/scratch/subagent$ koll next
+house/paint/buy-paint · Buy paint · running in session wt-a since 2027-03-01T09:00:00Z
+house/paint/prime-the-walls · Prime the walls · running in session wt-a since 2027-03-01T09:00:00Z
+house/fence/measure · Measure · ready, unassigned
+
+pm-wt:$WORK/wt-a$ koll deactivate
+stderr| error (conflict): cannot deactivate: session "wt-a" holds running steps (house/paint/buy-paint, house/paint/prime-the-walls); complete or release them first
+[exit 3]
+
+pm-wt:$WORK/wt-a$ koll activate house/fence
+stderr| error (conflict): cannot switch this directory to house/fence: session "wt-a" holds running steps (house/paint/buy-paint, house/paint/prime-the-walls); complete or release them first
+[exit 3]
+
+pm-wt:$WORK/wt-b$ koll activate house/paint --label rerun
+activated house/paint · session rerun (#2) · for $WORK/wt-b and below
+
+pm-wt:$WORK/wt-a$ koll next
+stderr| error (session_ended): this directory's session "wt-a" on house/paint was taken over at 2027-03-01T09:10:00Z by session "rerun", activated on the same task from another directory; stop working on house/paint here, or run koll activate house/paint to take it back
+[exit 1]
+
+pm-wt:$WORK/wt-a/src/pkg$ koll complete house/paint/buy-paint
+stderr| error (session_ended): this directory's session "wt-a" on house/paint was taken over at 2027-03-01T09:10:00Z by session "rerun", activated on the same task from another directory; stop working on house/paint here, or run koll activate house/paint to take it back
+[exit 1]
+
+pm-wt:$WORK/wt-b$ koll next
+in session rerun (#2) on house/paint: its work alone
+house/paint/buy-paint · Buy paint · running, claimed by you since 2027-03-01T09:00:00Z: resume it
+house/paint/prime-the-walls · Prime the walls · running, claimed by you since 2027-03-01T09:00:00Z: resume it
+
+pm-wt:$WORK/wt-b$ koll claim house/paint/buy-paint
+house/paint/buy-paint is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm-wt:$WORK/wt-b$ koll complete house/paint/buy-paint
+completed house/paint/buy-paint
+
+pm-wt:$WORK/wt-b$ koll complete house/paint/prime-the-walls
+completed house/paint/prime-the-walls
+
+pm-wt:$WORK/wt-b$ koll next
+in session rerun (#2) on house/paint: its work alone
+nothing needs you now
+
+pm-wt:$WORK/wt-a$ koll deactivate
+session wt-a (#1) on house/paint had already ended (taken over)
+$WORK/wt-a is in no task session now
+
+pm-wt:$WORK/wt-a$ koll next
+stderr| error (no_session): your token works only in a task session: run koll activate <task> in the directory you work on it from, then koll next there
+[exit 3]
+
+pm-wt:$WORK/wt-b$ koll activate house/fence
+left session rerun (#2) on house/paint
+activated house/fence · session wt-b (#3) · for $WORK/wt-b and below
+
+pm-wt:$WORK/wt-b$ koll next
+in session wt-b (#3) on house/fence: its work alone
+house/fence/measure · Measure · ready, unassigned
+
+pm-wt:$WORK/wt-b$ koll deactivate
+deactivated session wt-b (#3) on house/fence
+$WORK/wt-b is in no task session now
+
+pm-wt:$WORK/wt-b$ koll deactivate
+stderr| error: this directory is in no task session
+[exit 2]
+

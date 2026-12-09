@@ -17,6 +17,7 @@ then run koll --help again.
 
 Commands:
   ack <task>              Clear your Attention items on a task
+  activate <task>         Start a task session for this directory: work on one task from here
   answer <step> <answer>  Answer the ask a step waits on; the step opens again for its owner
   ask <step>              Pause a step on a question or request to a member, human or agent
   board <board>           A board's members and tasks, with whose turn each active task is
@@ -24,6 +25,7 @@ Commands:
   claim <step>            Start a step: it is running and yours until you complete, drop or release it
   comment <task> <body>   Comment on a task, optionally about a step; @handle adds a member to Attention
   complete <step>         Mark a step done, filling its fields; refused while a required field is empty
+  deactivate              End this directory's task session
   drop <step>             Drop a step that is no longer needed, saying why
   log <task>              A task's activity log: every change, who made it and why
   login <url>             Save the server URL and your API token for later commands
@@ -79,7 +81,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.3.0. An older koll is
+- The oldest koll it accepts: 0.4.0. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -173,7 +175,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.3.0. An older koll is
+- The oldest koll it accepts: 0.4.0. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -202,7 +204,7 @@ koll login $URL
 `KOLL_URL` and `KOLL_TOKEN` win over the saved file.
 
 pm$ koll --help
-stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.3.0 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
+stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.4.0 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
 [exit 1]
 
 -$ koll --help
@@ -216,6 +218,7 @@ koll <group> --help for a group's subcommands.
 
 Commands:
   ack <task>              Clear your Attention items on a task
+  activate <task>         Start a task session for this directory: work on one task from here
   answer <step> <answer>  Answer the ask a step waits on; the step opens again for its owner
   ask <step>              Pause a step on a question or request to a member, human or agent
   board <board>           A board's members and tasks, with whose turn each active task is
@@ -223,6 +226,7 @@ Commands:
   claim <step>            Start a step: it is running and yours until you complete, drop or release it
   comment <task> <body>   Comment on a task, optionally about a step; @handle adds a member to Attention
   complete <step>         Mark a step done, filling its fields; refused while a required field is empty
+  deactivate              End this directory's task session
   drop <step>             Drop a step that is no longer needed, saying why
   log <task>              A task's activity log: every change, who made it and why
   login <url>             Save the server URL and your API token for later commands
