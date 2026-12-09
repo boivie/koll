@@ -71,7 +71,9 @@ much you may do without asking a human.
 **3. `koll claim <step>`.** The step moves to `running`, held by you, and
 nobody else can start it. Claiming a step you already hold resumes it. If
 someone else holds it, the claim is refused (`claimed`, exit 3): pick
-another item.
+another item. A step whose turn has not come (a step it comes after is not
+done, such as a timer still running) is refused too (`not_ready`, exit 3),
+with what holds it.
 
 **4. Do the work, then end your turn on the step** with one of:
 

@@ -35,6 +35,7 @@ missing fields: call_notes
 | `not_found`            | 2    | nothing by that name on your boards                             |
 | `conflict`             | 3    | the state does not allow it, or it changed since you read it    |
 | `claimed`              | 3    | someone else holds the step                                     |
+| `not_ready`            | 3    | its turn has not come; what holds it is named                   |
 | `missing_fields`       | 3    | required fields are empty; they are listed                      |
 | `reason_required`      | 3    | agents must give `--reason` for this change                     |
 | `forbidden`            | 3    | not yours to do, such as answering an ask meant for others      |

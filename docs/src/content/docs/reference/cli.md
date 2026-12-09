@@ -66,7 +66,7 @@ The boards you are on
 koll claim <step>
 ```
 
-Claim a step: it moves to running, held by you, so nobody else starts it. Claiming a step you already hold resumes it and changes nothing. A step someone else holds is refused with the claimant's name (exit 3).
+Claim a step: it moves to running, held by you, so nobody else starts it. Claiming a step you already hold resumes it and changes nothing. A step someone else holds is refused with the claimant's name (exit 3), and so is one that is not ready (not_ready), with the steps that hold it: a timer among them is ended early with `koll complete`.
 
 ### koll comment
 
@@ -87,7 +87,7 @@ Comment on a task. @handle mentions a board member and adds them to the task's A
 koll complete <step>
 ```
 
-Mark a step done. `--field` key=value fills an empty field first. While a required field is still empty the step stays as it is, the attempt is recorded, and the missing fields are listed (exit 3). A field that is already filled keeps its value; change it with `koll field set`.
+Mark a step done. `--field` key=value fills an empty field first. While a required field is still empty the step stays as it is, the attempt is recorded, and the missing fields are listed (exit 3). A field that is already filled keeps its value; change it with `koll field set`. An open step that is not ready is refused (not_ready), as `koll claim` is.
 
 | Flag | Description |
 | ---- | ----------- |

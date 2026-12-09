@@ -143,7 +143,7 @@ The HTTP status follows the code:
 | 401    | `unauthenticated`                                                                                        |
 | 403    | `forbidden`, `forbidden_for_agents`                                                                      |
 | 404    | `not_found`                                                                                              |
-| 409    | `conflict`, `claimed`                                                                                    |
+| 409    | `conflict`, `claimed`, `not_ready`                                                                       |
 | 422    | `missing_fields`, `reason_required`, and `invalid` for a body that does not match the operation's schema |
 | 500    | `internal`: a failure on the server's side, which it logs                                                |
 

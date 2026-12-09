@@ -1,0 +1,51 @@
+victor$ koll task create --board house --title "Paint the house" --driver pm
+created house/paint-the-house (active, driver pm, version 1)
+
+victor$ koll step add paint-the-house "Pick a colour" --slug colour --owner victor
+added step house/paint-the-house/colour (open, ready)
+
+victor$ koll step add paint-the-house "Not before Wednesday" --slug wednesday --kind timer --until "wed 09:00"
+added step house/paint-the-house/wednesday (waiting until 2027-03-03T09:00:00Z)
+
+victor$ koll step add paint-the-house "Call the painters" --slug call --owner pm --after wednesday
+added step house/paint-the-house/call (open)
+
+victor$ koll step add paint-the-house Paint --slug paint --after colour,wednesday,call
+added step house/paint-the-house/paint (open)
+
+pm$ koll claim paint-the-house/call
+stderr| error (not_ready): step house/paint-the-house/call is not ready: it comes after house/paint-the-house/wednesday, a timer until 2027-03-03T09:00:00Z: end it now with koll complete house/paint-the-house/wednesday, then claim house/paint-the-house/call
+[exit 3]
+
+pm$ koll complete paint-the-house/call
+stderr| error (not_ready): step house/paint-the-house/call is not ready: it comes after house/paint-the-house/wednesday, a timer until 2027-03-03T09:00:00Z: end it now with koll complete house/paint-the-house/wednesday, then complete house/paint-the-house/call
+[exit 3]
+
+pm$ koll claim paint-the-house/paint
+stderr| error (not_ready): step house/paint-the-house/paint is not ready: it comes after 3 steps that are not done or dropped:
+stderr|   - house/paint-the-house/colour, open and owned by victor
+stderr|   - house/paint-the-house/wednesday, a timer until 2027-03-03T09:00:00Z: end it now with koll complete house/paint-the-house/wednesday
+stderr|   - house/paint-the-house/call, open and owned by pm
+stderr| claim house/paint-the-house/paint when none is left
+[exit 3]
+
+pm$ koll complete paint-the-house/wednesday
+completed house/paint-the-house/wednesday
+
+pm$ koll claim paint-the-house/call
+house/paint-the-house/call is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll log paint-the-house --limit 3
+house/paint-the-house · Paint the house
+#10 2027-03-01T09:00:00Z pm: completed house/paint-the-house/wednesday
+#11 2027-03-01T09:00:00Z pm: house/paint-the-house/call became ready (owner pm)
+#12 2027-03-01T09:00:00Z pm: claimed house/paint-the-house/call
+older entries: koll log house/paint-the-house --before 10
+
+victor$ koll task hold paint-the-house
+house/paint-the-house is on hold
+
+victor$ koll claim paint-the-house/colour
+stderr| error (not_ready): step house/paint-the-house/colour is not ready: task house/paint-the-house is on hold; make it active again (koll task activate house/paint-the-house), then claim the step
+[exit 3]
+

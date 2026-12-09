@@ -354,6 +354,27 @@ func TestWaiting(t *testing.T) {
 	h.golden("waiting")
 }
 
+// A step is claimed only once the steps it comes after are done. The
+// painters are to be called on Wednesday, but Tuesday turns out to suit:
+// the timer is ended, on the record, and then the call is claimed.
+func TestNotReady(t *testing.T) {
+	h := newHarness(t)
+	h.koll("victor", "task", "create", "--board", "house", "--title", "Paint the house", "--driver", "pm")
+	h.koll("victor", "step", "add", "paint-the-house", "Pick a colour", "--slug", "colour", "--owner", "victor")
+	h.koll("victor", "step", "add", "paint-the-house", "Not before Wednesday", "--slug", "wednesday", "--kind", "timer", "--until", "wed 09:00")
+	h.koll("victor", "step", "add", "paint-the-house", "Call the painters", "--slug", "call", "--owner", "pm", "--after", "wednesday")
+	h.koll("victor", "step", "add", "paint-the-house", "Paint", "--slug", "paint", "--after", "colour,wednesday,call")
+	h.koll("pm", "claim", "paint-the-house/call")
+	h.koll("pm", "complete", "paint-the-house/call")
+	h.koll("pm", "claim", "paint-the-house/paint")
+	h.koll("pm", "complete", "paint-the-house/wednesday")
+	h.koll("pm", "claim", "paint-the-house/call")
+	h.koll("pm", "log", "paint-the-house", "--limit", "3")
+	h.koll("victor", "task", "hold", "paint-the-house")
+	h.koll("victor", "claim", "paint-the-house/colour")
+	h.golden("ready")
+}
+
 func TestComments(t *testing.T) {
 	h := newHarness(t)
 	h.koll("victor", "task", "create", "--board", "house", "--title", "Paint the house", "--driver", "pm")

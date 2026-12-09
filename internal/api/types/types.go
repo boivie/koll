@@ -14,7 +14,7 @@ type Version struct {
 
 // Error is the body of every error response.
 type Error struct {
-	Code    string        `json:"code" doc:"A stable code: not_found, invalid, conflict, claimed, missing_fields, reason_required, forbidden, forbidden_for_agents, client_too_old, unauthenticated, internal."`
+	Code    string        `json:"code" doc:"A stable code: not_found, invalid, conflict, claimed, not_ready, missing_fields, reason_required, forbidden, forbidden_for_agents, client_too_old, unauthenticated, internal."`
 	Message string        `json:"message" doc:"What went wrong and what to do about it."`
 	Details *ErrorDetails `json:"details,omitempty"`
 }

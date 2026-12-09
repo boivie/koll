@@ -70,9 +70,12 @@ func TestClaim(t *testing.T) {
 			t.Fatalf("claimant %q", e.Details.Claimant)
 		}
 	}
-	// Order is advice: a step that is not ready can still be claimed.
+	// A step that is not ready is not claimed: it says what holds it.
 	later := w.step(ref, "Later", "call")
-	w.must(w.s.ClaimStep(w.ctx, impl, later))
+	e := wantCode(t, w.s.ClaimStep(w.ctx, impl, later), CodeNotReady)
+	if want := "step house/paint/later is not ready: it comes after house/paint/call, running and claimed by pm; claim it when that is done or dropped"; e.Message != want {
+		t.Fatalf("message %q", e.Message)
+	}
 	// Done and dropped steps are not claimed.
 	other := w.step(ref, "Other")
 	w.must(w.s.CompleteStep(w.ctx, w.victor, other, nil))

@@ -16,6 +16,7 @@ const (
 	CodeInvalid            Code = "invalid"
 	CodeConflict           Code = "conflict"
 	CodeClaimed            Code = "claimed"
+	CodeNotReady           Code = "not_ready" // a step it comes after is not done, or its task is not active
 	CodeMissingFields      Code = "missing_fields"
 	CodeReasonRequired     Code = "reason_required"
 	CodeForbidden          Code = "forbidden"
@@ -30,7 +31,7 @@ const (
 // completeness.
 func Codes() []Code {
 	return []Code{
-		CodeNotFound, CodeInvalid, CodeConflict, CodeClaimed, CodeMissingFields,
+		CodeNotFound, CodeInvalid, CodeConflict, CodeClaimed, CodeNotReady, CodeMissingFields,
 		CodeReasonRequired, CodeForbidden, CodeForbiddenForAgents, CodeClientTooOld,
 		CodeUnauthenticated,
 	}

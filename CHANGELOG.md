@@ -60,6 +60,14 @@ into `backups/` in the data directory.
 
 ### Changed
 
+- A step is claimed, or completed while open, only once it is ready: its
+  task is active and every step it comes after is done or dropped. Until
+  now `after` was advice, which let a claim skip a timer ("let it soak")
+  by accident. The refusal is the new code `not_ready` (exit 3, HTTP 409),
+  and it names each step that holds it and how it moves on: a timer is
+  ended early with `koll complete <timer>`, a wait step is completed by its
+  owner once it has happened. `POST …/steps/{step}/start-now` ends the
+  timers holding a step and claims it in one change.
 - The web app's Waiting view keeps a wait step whose look has come: under
   Today ("Did it happen?", in its owner's colour), and under Late once past
   its due. Its diamonds fill towards their due, and Look now is offered

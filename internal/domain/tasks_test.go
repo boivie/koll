@@ -598,6 +598,9 @@ func TestHistory_EveryChangeIsAttributedAndTimed(t *testing.T) {
 			}
 			return err
 		}},
+		{"the wait step happened", w.pm, false, func() error {
+			return w.s.CompleteStep(w.ctx, w.pm, SectionRef{Board: ref.Board, Task: ref.Task, Name: "callback"}, nil)
+		}},
 		{"complete", w.pm, false, func() error { return w.s.CompleteStep(w.ctx, w.pm, call, nil) }},
 		{"reopen", w.victor, false, func() error { return w.s.ReopenStep(w.ctx, w.victor, call, "wrong number") }},
 		{"drop", w.pm, false, func() error { return w.s.DropStep(w.ctx, w.pm, call, "not needed") }},

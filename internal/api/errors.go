@@ -22,6 +22,7 @@ var statusOf = map[domain.Code]int{
 	domain.CodeInvalid:            http.StatusBadRequest,
 	domain.CodeConflict:           http.StatusConflict,
 	domain.CodeClaimed:            http.StatusConflict,
+	domain.CodeNotReady:           http.StatusConflict,
 	domain.CodeMissingFields:      http.StatusUnprocessableEntity,
 	domain.CodeReasonRequired:     http.StatusUnprocessableEntity,
 	domain.CodeForbidden:          http.StatusForbidden,

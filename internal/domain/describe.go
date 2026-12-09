@@ -78,6 +78,9 @@ func describe(kind string, d map[string]any) string {
 	case "step.field_set":
 		return fmt.Sprintf("set field %s of %s: %s", str("key"), step, oneLine(str("value")))
 	case "step.completed":
+		if f := str("ended_for"); f != "" {
+			return fmt.Sprintf("ended %s early to start %s", step, f)
+		}
 		return "completed " + step
 	case "step.completion_failed":
 		return fmt.Sprintf("could not complete %s: missing %s", step, list("missing"))

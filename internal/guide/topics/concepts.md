@@ -96,9 +96,12 @@ Step states:
 | `done`    | finished, with its required fields filled                                                   |
 | `dropped` | no longer needed, with a reason                                                             |
 
-`after` is advice, not a lock: it decides when a step's **turn** comes,
-but any member can claim an `open` work step out of order. A dropped step
-does not hold up the steps after it. Steps can run in parallel.
+`after` is the plan's order: it decides when a step's **turn** comes, and
+a step is claimed or completed only once it is ready. Claiming or
+completing one that is not is refused (`not_ready`, exit 3) with what
+holds it and how each holder moves on. When the order itself is wrong,
+change the plan (`koll step edit <step> --after …`). A dropped step does
+not hold up the steps after it. Steps can run in parallel.
 
 A step's turn comes when its task is active, it is `open`, and everything
 in its `after` is finished. A work step then becomes ready. A wait step or
@@ -143,7 +146,8 @@ At its next look (its `every`, or its due) it is ready for its owner, and
 Once its due has passed, a wait step is **overdue**: "not yet" then needs
 a new due (`--due`). When its owner is not a person (an agent, the `agent`
 pool, or nobody), the task's driver also gets an `overdue` Attention item.
-Anyone may complete a wait step, at any time, and anyone may move its due.
+Anyone may complete a wait step once its turn has come, without waiting
+for a look, and anyone may move its due.
 Wait steps are never claimed.
 
 **Timers.** A step of kind `timer` waits for time to pass: `--for 2d`
@@ -151,7 +155,10 @@ from its turn, or `--until <time>`. It has no owner and no fields, and the
 clock completes it, which makes the steps after it ready. To put a step off
 until a date, plan a timer in front of it:
 `koll step add <task> "Not before May 1" --kind timer --until 2027-05-01`,
-and give the step `--after` it. Complete a timer to end it early, or move
+and give the step `--after` it. Until the timer is done, the step is not
+ready and cannot be claimed. To start earlier than the timer allows (it
+says Wednesday, and Tuesday turns out to suit), end it now with
+`koll complete <timer>`, which is recorded, then claim the step. Or move
 its due with `koll step edit <step> --until <time>`.
 
 **`koll wait` on a work step.** When work you are doing turns out to need
@@ -257,6 +264,7 @@ Durations (`--within`, `--every`, `--for`) are `30m`, `2h`, `3d` or `1w`.
 | `not_found`            | 2    | nothing by that name on your boards                             |
 | `conflict`             | 3    | the state does not allow it, or it changed since you read it    |
 | `claimed`              | 3    | someone else holds the step                                     |
+| `not_ready`            | 3    | its turn has not come; what holds it is named                   |
 | `missing_fields`       | 3    | required fields are empty; they are listed                      |
 | `reason_required`      | 3    | agents must give `--reason` for this change                     |
 | `forbidden`            | 3    | not yours to do, such as answering an ask meant for others      |

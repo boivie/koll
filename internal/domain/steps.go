@@ -73,11 +73,24 @@ func stateError(pc *planCtx, st store.Step, what string) error {
 	return Errorf(CodeConflict, "step %s is %s; you cannot %s it", path, st.State, what)
 }
 
-// ClaimStep moves an open step to running, held by the caller, so nobody else
-// starts it. Claiming a step the caller already holds resumes it and changes
-// nothing. Any member may claim any open step, ready or not: the order
-// steps come in is advice.
+// ClaimStep moves a ready step to running, held by the caller, so nobody
+// else starts it. Claiming a step the caller already holds resumes it and
+// changes nothing. A step that is not ready is refused with not_ready,
+// naming what holds it: the plan's order is what keeps a step from starting
+// before a timer has run, so claiming past it is never an accident.
 func (s *Service) ClaimStep(ctx context.Context, actor Actor, ref SectionRef) error {
+	return s.claimStep(ctx, actor, ref, false)
+}
+
+// ClaimStepNow claims a step held only by timers whose turn has come,
+// ending them first (each is completed, as koll complete would), all in one
+// change: starting a step earlier than its timers allow, said once. Any
+// other holder refuses it as ClaimStep does.
+func (s *Service) ClaimStepNow(ctx context.Context, actor Actor, ref SectionRef) error {
+	return s.claimStep(ctx, actor, ref, true)
+}
+
+func (s *Service) claimStep(ctx context.Context, actor Actor, ref SectionRef, endTimers bool) error {
 	_, err := s.run(ctx, actor, func(c *cmd) error {
 		pc, st, err := c.openStep(ref)
 		if err != nil {
@@ -99,6 +112,14 @@ func (s *Service) ClaimStep(ctx context.Context, actor Actor, ref SectionRef) er
 		case StepOpen:
 		default:
 			return stateError(pc, st, "claim")
+		}
+		if endTimers {
+			if err := c.endHoldingTimers(pc, st); err != nil {
+				return err
+			}
+		}
+		if err := c.notReady(pc, st, "claim"); err != nil {
+			return err
 		}
 		ok, err := c.tx.ClaimStep(c.ctx, st.ID, pc.me.ID, c.now)
 		if err != nil {
@@ -243,8 +264,9 @@ func (s *Service) SetField(ctx context.Context, actor Actor, ref SectionRef, key
 	return err
 }
 
-// CompleteStep marks an open, running or waiting step done, first filling
-// the fields given; a waiting step's wait ends with it. It is refused with missing_fields while a required field is empty;
+// CompleteStep marks a ready open step, or a running or waiting one, done,
+// first filling the fields given; a waiting step's wait ends with it, so
+// completing a timer ends it early. It is refused with missing_fields while a required field is empty;
 // the failed attempt is still recorded in history, but nothing else changes
 // (the fields given are not kept). A given field that is already filled with
 // another value is refused: that overwrites, which koll field set does with a
@@ -261,6 +283,14 @@ func (s *Service) CompleteStep(ctx context.Context, actor Actor, ref SectionRef,
 		}
 		if err := c.heldByOther(pc, st); err != nil {
 			return err
+		}
+		// Completing an open step is claiming and finishing it at once, so it
+		// takes a ready step too. A running or waiting step already had its
+		// turn.
+		if st.State == StepOpen {
+			if err := c.notReady(pc, st, "complete"); err != nil {
+				return err
+			}
 		}
 		fields, err := c.tx.Fields(c.ctx, st.ID)
 		if err != nil {

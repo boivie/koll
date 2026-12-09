@@ -152,6 +152,7 @@ var exitFor = map[string]int{
 	"not_found":            ExitUsage,
 	"conflict":             ExitRefused,
 	"claimed":              ExitRefused,
+	"not_ready":            ExitRefused,
 	"missing_fields":       ExitRefused,
 	"reason_required":      ExitRefused,
 	"forbidden":            ExitRefused,

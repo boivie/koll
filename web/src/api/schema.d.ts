@@ -919,6 +919,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/boards/{board}/tasks/{task}/steps/{step}/start-now': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Claim a step that only timers hold, ending them first: each is completed, then the step is claimed, in one change */
+    post: operations['start-step-now'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/boards/{board}/tasks/{task}/steps/{step}/wait': {
     parameters: {
       query?: never;
@@ -4746,6 +4763,42 @@ export interface operations {
     };
   };
   'resume-step': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+        /** @description The task's slug. */
+        task: string;
+        /** @description The step's slug. */
+        step: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['Step'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'start-step-now': {
     parameters: {
       query?: never;
       header?: never;

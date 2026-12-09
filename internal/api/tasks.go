@@ -371,6 +371,12 @@ func (s *server) registerTasks(a huma.API) {
 			return s.step(ctx, in.ref(), s.svc.ClaimStep(ctx, actor(ctx), in.ref()))
 		})
 
+	huma.Register(a, taskOp("start-step-now", http.MethodPost, "/steps/{step}/start-now",
+		"Claim a step that only timers hold, ending them first: each is completed, then the step is claimed, in one change"),
+		func(ctx context.Context, in *stepPath) (*body[types.Step], error) {
+			return s.step(ctx, in.ref(), s.svc.ClaimStepNow(ctx, actor(ctx), in.ref()))
+		})
+
 	huma.Register(a, taskOp("release-step", http.MethodPost, "/steps/{step}/release", "Give up a claim: the step is open again"),
 		func(ctx context.Context, in *stepPath) (*body[types.Step], error) {
 			return s.step(ctx, in.ref(), s.svc.ReleaseStep(ctx, actor(ctx), in.ref()))

@@ -28,7 +28,9 @@ owner when to look.
 - Give it fields for what it brings back, such as `merge_sha`, and let the
   next step come after it.
 - When time alone must pass ("paint dries", "not before May 1"), plan a
-  timer: `kind: timer` with `for` or `until`.
+  timer: `kind: timer` with `for` or `until`. The step after it cannot be
+  claimed until the timer is done; to start early, someone ends the timer
+  with `koll complete`.
 
 ```yaml
 sections:

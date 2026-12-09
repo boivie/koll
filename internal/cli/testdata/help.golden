@@ -63,7 +63,9 @@ stderr| error: no server configured: set KOLL_URL, or run koll login <url>, to r
 -$ koll help claim
 Claim a step: it moves to running, held by you, so nobody else starts it.
 Claiming a step you already hold resumes it and changes nothing. A step
-someone else holds is refused with the claimant's name (exit 3).
+someone else holds is refused with the claimant's name (exit 3), and so is
+one that is not ready (not_ready), with the steps that hold it: a timer
+among them is ended early with koll complete.
 
 Usage:
   koll claim <step> [flags]
@@ -112,7 +114,9 @@ stderr| error (not_found): no guide topic "nope"; the topics are concepts, garde
 pm$ koll help claim
 Claim a step: it moves to running, held by you, so nobody else starts it.
 Claiming a step you already hold resumes it and changes nothing. A step
-someone else holds is refused with the claimant's name (exit 3).
+someone else holds is refused with the claimant's name (exit 3), and so is
+one that is not ready (not_ready), with the steps that hold it: a timer
+among them is ended early with koll complete.
 
 Usage:
   koll claim <step> [flags]
@@ -150,7 +154,9 @@ See also: koll help gardening, koll help concepts
 pm$ koll claim --help
 Claim a step: it moves to running, held by you, so nobody else starts it.
 Claiming a step you already hold resumes it and changes nothing. A step
-someone else holds is refused with the claimant's name (exit 3).
+someone else holds is refused with the claimant's name (exit 3), and so is
+one that is not ready (not_ready), with the steps that hold it: a timer
+among them is ended early with koll complete.
 
 Usage:
   koll claim <step> [flags]

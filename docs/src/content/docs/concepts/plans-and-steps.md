@@ -115,10 +115,12 @@ A ready step is in its owner's queue. A step with no `after` is ready as soon
 as it is open. For a wait step or a timer, the moment it would first be
 ready is its turn, and it starts waiting instead.
 
-`after` is advice, not a lock. It decides when a step becomes ready and so
-when it reaches someone's queue, but any member can claim an open step that
-is not ready yet. Steps without an `after` between them can run at the same
-time, by different members.
+`after` is the plan's order. It decides when a step becomes ready and so
+when it reaches someone's queue, and a step is started only once it is
+ready: claiming or completing an open step that is not is refused
+(`not_ready`), with the steps that hold it and what moves each on. When the
+order itself is wrong, change the plan. Steps without an `after` between
+them can run at the same time, by different members.
 
 - A dropped step does not hold up the steps after it.
 - `after` can name a step in another section.

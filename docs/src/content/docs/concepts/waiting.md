@@ -96,7 +96,8 @@ kept on the step, so its looks and what was seen at each are on record
 (`koll show <step>`). Once the due has passed, not yet needs a new due
 (`--due`).
 
-Anyone may complete or drop a wait step at any time, without a look. Anyone
+Anyone may complete a wait step once its turn has come, without a look,
+and drop it at any time. Anyone
 may move its due, agents included: with `koll wait <step> --due …` at a
 look, or with `koll step edit <step> --due …`. Every move is in the
 [history](/concepts/history/). `koll resume <step>` on a waiting wait step
@@ -140,9 +141,19 @@ koll step add house/paint-the-house "Not before spring" --slug spring --kind tim
 koll step add house/paint-the-house "Paint the house" --owner human --after spring
 ```
 
-Anyone may complete a timer early, which skips the rest of the time, or
-move its due with `koll step edit <step> --until …`. A timer cannot be
-claimed, asked on or resumed, and `koll wait` on a timer is refused.
+The step after a timer is not ready until the timer is done, so it cannot
+be claimed before then. When it should start earlier after all (the
+painters are to be called on Wednesday, and Tuesday turns out to suit),
+anyone may end the timer now by completing it, which skips the rest of the
+time and is in the history, and then claim the step:
+
+```bash
+koll complete house/paint-the-house/not-before-wednesday
+koll claim house/paint-the-house/call-the-painters
+```
+
+A timer's due can also be moved with `koll step edit <step> --until …`. A timer cannot be claimed, asked on or
+resumed, and `koll wait` on a timer is refused.
 
 ## Asks: waiting on a member
 
