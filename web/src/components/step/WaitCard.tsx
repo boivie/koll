@@ -14,16 +14,13 @@ import {
 import { moment } from '../../time';
 import { Avatar } from '../Avatar';
 
-// looks are a wait step's "not yet"s, oldest first: every wait it had that
-// began after its turn (the wait its turn started is not a look), or that
-// carries a note.
+// looks are a wait step's "not yet"s, oldest first, and the wait it was
+// added with when that carries a note (koll wait on a work step). The wait
+// its turn started is not a look.
 function looks(step: Step): Wait[] {
-  const start = step.started_at ? new Date(step.started_at).getTime() : 0;
   const all = [...step.past_waits, ...(step.wait ? [step.wait] : [])];
   return all.filter(
-    (w) =>
-      w.flavor === 'wait' &&
-      (!!w.note || new Date(w.created_at).getTime() - start > 1000)
+    (w) => w.flavor === 'wait' && (w.look || (!!w.note && !w.turn))
   );
 }
 
@@ -38,7 +35,6 @@ export function WaitCard({ step }: { step: Step }) {
   const phase = waitPhase(step, now);
   const timer = step.kind === 'timer';
   const seen = timer ? [] : looks(step);
-  const start = step.started_at ? new Date(step.started_at).getTime() : 0;
   const at = (t: string) => moment(new Date(t), now, tz);
 
   let headline: string;
@@ -133,12 +129,10 @@ export function WaitCard({ step }: { step: Step }) {
           {seen.map((w) => (
             <li key={w.id}>
               <p className="text-ink-3">
-                {ownerText(w.created_by, me)}{' '}
-                {Math.abs(new Date(w.created_at).getTime() - start) <= 1000
-                  ? 'added it'
-                  : 'looked'}{' '}
-                · {at(w.created_at)}
+                {ownerText(w.created_by, me)} {w.look ? 'looked' : 'added it'} ·{' '}
+                {at(w.created_at)}
                 {w.until && ` · next look ${at(w.until)}`}
+                {w.due_moved && ` · due moved to ${at(w.due_moved)}`}
               </p>
               {w.note && <p className="text-ink">{w.note}</p>}
             </li>

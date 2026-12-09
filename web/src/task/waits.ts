@@ -16,6 +16,7 @@ type WaitLike = {
     flavor: 'ask' | 'wait';
     created_at?: string;
     due?: string;
+    look?: boolean;
   } | null;
 };
 
@@ -139,17 +140,14 @@ export function dayOf(
   return `Day ${day} of ${total}`;
 }
 
-// lastLook is when the owner last said "not yet": the current wait began
-// after the step's turn did. The wait a turn starts begins with it.
+// lastLook is when the owner last said "not yet": the current wait is a
+// look's.
 export function lastLook(step: WaitLike): string | undefined {
   const w = step.wait;
-  if (step.state !== 'waiting' || w?.flavor !== 'wait' || !w.created_at) {
+  if (step.state !== 'waiting' || w?.flavor !== 'wait' || !w.look) {
     return undefined;
   }
-  if (!step.started_at) return w.created_at;
-  const gap =
-    new Date(w.created_at).getTime() - new Date(step.started_at).getTime();
-  return gap > 1000 ? w.created_at : undefined;
+  return w.created_at;
 }
 
 // lookedWords: "looked today", "looked Tue".
@@ -178,4 +176,35 @@ export function timeGroup(
   if (days === 0) return 'today';
   if (days < 7) return 'week';
   return 'later';
+}
+
+type WaitingLike = {
+  kind: 'wait' | 'ask' | 'running';
+  overdue?: boolean;
+  look_due?: boolean;
+  since: string;
+  until?: string;
+  due?: string;
+};
+
+// waitingWhen is the time that places a Waiting item: a wait's next look
+// (a timer's end), or when its look came; an ask's due; the due of a step
+// others hold.
+export function waitingWhen(it: WaitingLike): string | undefined {
+  if (it.kind !== 'wait') return it.due;
+  if (it.look_due) return it.since;
+  return it.until ?? it.due;
+}
+
+// waitingGroup places a Waiting item: anything past its due is late; a
+// wait step whose look has come, and not yet late, is today's, as it is
+// its owner's to answer now.
+export function waitingGroup(
+  it: WaitingLike,
+  now: Date,
+  tz: string
+): TimeGroup {
+  if (it.overdue) return 'late';
+  if (it.look_due) return 'today';
+  return timeGroup(waitingWhen(it), now, tz);
 }

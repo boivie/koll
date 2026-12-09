@@ -60,6 +60,11 @@ into `backups/` in the data directory.
 
 ### Changed
 
+- The web app's Waiting view keeps a wait step whose look has come: under
+  Today ("Did it happen?", in its owner's colour), and under Late once past
+  its due. Its diamonds fill towards their due, and Look now is offered
+  only while a wait is still waiting. A wait step's looks are told from
+  the server's `look`, with any due they moved.
 - `koll show <step>` lists a wait step's looks (`looks:`: when, who, not
   yet, the next look chosen, the due if it moved, and the note), so a
   watcher coming back sees what it saw last time; a step whose look has

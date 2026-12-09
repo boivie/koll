@@ -13,9 +13,11 @@ import { useMember } from '../api/task';
 import { useNow } from '../now';
 import { ago, moment } from '../time';
 import {
+  dueFraction,
   lateWords,
-  timeGroup,
   untilWords,
+  waitingGroup,
+  waitingWhen,
   type TimeGroup,
 } from '../task/waits';
 import { kindOf, ownerText } from '../task/logic';
@@ -47,10 +49,6 @@ const groups: { group: TimeGroup; title: string }[] = [
 
 const kindOrder: Item['kind'][] = ['wait', 'ask', 'running'];
 
-// when is the time that places an item: a wait's next look (a timer's
-// end), else its due; an ask's due; the due of a step others hold.
-const when = (it: Item) => (it.kind === 'wait' ? (it.until ?? it.due) : it.due);
-
 // The radar, grouped by when something comes back: what is already late,
 // today, within the week, and later. Within a group, wait steps and
 // timers first (each with who watches it), then questions put to others,
@@ -60,11 +58,9 @@ function Waiting() {
   const now = useNow();
   const q = $api.useQuery('get', '/api/v1/me/waiting');
   const items = q.data?.items ?? [];
-  const groupOf = (it: Item): TimeGroup =>
-    it.overdue ? 'late' : timeGroup(when(it), now, tz);
   const order = (x: Item, y: Item) =>
     kindOrder.indexOf(x.kind) - kindOrder.indexOf(y.kind) ||
-    (when(x) ?? '\uffff').localeCompare(when(y) ?? '\uffff');
+    (waitingWhen(x) ?? '\uffff').localeCompare(waitingWhen(y) ?? '\uffff');
 
   return (
     <Page
@@ -86,7 +82,9 @@ function Waiting() {
         </Empty>
       ) : (
         groups.map((g) => {
-          const rows = items.filter((i) => groupOf(i) === g.group).sort(order);
+          const rows = items
+            .filter((i) => waitingGroup(i, now, tz) === g.group)
+            .sort(order);
           if (rows.length === 0) return null;
           return (
             <Group key={g.group} title={g.title} count={rows.length}>
@@ -117,6 +115,7 @@ function WaitingRow({ item }: { item: Item }) {
   const who =
     item.kind === 'running' ? (item.claimed_by ?? '') : (item.owner ?? '');
   const kind = kindOf(who, member(who));
+  const owner = kindOf(item.owner ?? '', member(item.owner));
   const [error, setError] = useState<unknown>();
 
   const timer = item.step_kind === 'timer';
@@ -149,7 +148,9 @@ function WaitingRow({ item }: { item: Item }) {
                         ? 'asked'
                         : item.overdue
                           ? 'late'
-                          : 'waiting'
+                          : item.look_due
+                            ? 'ready'
+                            : 'waiting'
                     }
                     kind={
                       item.step_kind === 'wait' || item.step_kind === 'timer'
@@ -157,7 +158,18 @@ function WaitingRow({ item }: { item: Item }) {
                         : kind
                     }
                     tone={
-                      item.overdue && item.kind === 'wait' ? 'late' : 'quiet'
+                      item.overdue && item.kind === 'wait'
+                        ? 'late'
+                        : item.look_due
+                          ? item.owner === me
+                            ? 'mine'
+                            : owner
+                          : 'quiet'
+                    }
+                    fill={
+                      item.kind === 'wait' && !timer
+                        ? dueFraction(item, now)
+                        : undefined
                     }
                     clock={item.step_kind === 'timer'}
                   />
@@ -179,10 +191,12 @@ function WaitingRow({ item }: { item: Item }) {
                     >
                       {item.overdue && item.due
                         ? lateWords(item.due, now)
-                        : item.until &&
-                          (timer
-                            ? untilWords(item.until, now, tz)
-                            : `Look ${moment(new Date(item.until), now, tz)}`)}
+                        : item.look_due
+                          ? 'Did it happen?'
+                          : item.until &&
+                            (timer
+                              ? untilWords(item.until, now, tz)
+                              : `Look ${moment(new Date(item.until), now, tz)}`)}
                     </span>
                   </>
                 ) : (
@@ -264,7 +278,9 @@ function WaitMenu({
     <Menu
       label={`End the wait on ${item.title}`}
       items={[
-        ...(item.step_kind === 'timer'
+        // Look now is for a wait still waiting; one whose look has come is
+        // already its owner's to answer.
+        ...(item.step_kind === 'timer' || item.look_due
           ? []
           : [
               {

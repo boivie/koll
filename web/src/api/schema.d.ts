@@ -1856,6 +1856,8 @@ export interface components {
        * @enum {string}
        */
       kind: 'work' | 'wait' | 'timer';
+      /** @description A wait step past its due, still to happen. */
+      overdue?: boolean;
       owner?: string;
       /** @description The waits the step had before, oldest first, with any answers. */
       past_waits: components['schemas']['Wait'][] | null;
@@ -1914,6 +1916,8 @@ export interface components {
        * @enum {string}
        */
       kind: 'work' | 'wait' | 'timer';
+      /** @description A wait step past its due, still to happen. */
+      overdue?: boolean;
       /** @description A member's handle, human or agent (any of them), or empty for nobody. */
       owner?: string;
       /** @description board/task/step: how to refer to the step. */
@@ -2145,12 +2149,24 @@ export interface components {
        */
       due?: string;
       /**
+       * Format: date-time
+       * @description A look that moved the step's due: the due before.
+       */
+      due_before?: string;
+      /**
+       * Format: date-time
+       * @description A look that moved the step's due: the due it moved it to.
+       */
+      due_moved?: string;
+      /**
        * @description ask: waiting on members to answer; wait: on something outside Koll, or on the clock.
        * @enum {string}
        */
       flavor: 'ask' | 'wait';
       /** Format: int64 */
       id: number;
+      /** @description A wait step's not yet: created_by looked at created_at and it had not happened; the note says what they saw, until is the next look they chose. */
+      look?: boolean;
       /** @description A wait's note; left out of a task's compact step list. */
       note?: string;
       /** @description An ask's question; left out of a task's compact step list. */
@@ -2164,6 +2180,8 @@ export interface components {
       resolved_by?: string;
       /** @description Whom an ask is for: members' handles, human or agent. */
       to?: string[] | null;
+      /** @description A wait step's or timer's wait that its turn started: nobody did, whatever created_by says. */
+      turn?: boolean;
       /**
        * Format: date-time
        * @description When a wait ends by itself and the step opens again.
@@ -2197,10 +2215,12 @@ export interface components {
        */
       due?: string;
       /**
-       * @description wait: a wait step or timer waiting; ask: a question for someone else; running: someone else holds the step.
+       * @description wait: a wait step or timer waiting, or a wait step whose look has come (look_due); ask: a question for someone else; running: someone else holds the step.
        * @enum {string}
        */
       kind: 'wait' | 'ask' | 'running';
+      /** @description wait: the wait step's look has come and it is open, its owner's turn to say whether it happened (overdue once past its due). It has no next look. */
+      look_due?: boolean;
       overdue?: boolean;
       /** @description wait and ask: whom the step is for, a handle, human or agent; absent for nobody. */
       owner?: string;
@@ -2208,9 +2228,14 @@ export interface components {
       path: string;
       /**
        * Format: date-time
-       * @description When the wait or the claim began.
+       * @description When the wait or the claim began; for a look due, when the look came.
        */
       since: string;
+      /**
+       * Format: date-time
+       * @description wait: when the step's turn came, which its due is counted from.
+       */
+      started_at?: string;
       /**
        * @description wait and ask: the step's kind.
        * @enum {string}

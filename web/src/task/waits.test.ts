@@ -5,6 +5,8 @@ import {
   dueFraction,
   durationWords,
   lastLook,
+  waitingGroup,
+  waitingWhen,
   lateWords,
   timeGroup,
   tookWords,
@@ -89,7 +91,7 @@ test('dayOf counts calendar days, only for waits of two days or more', () => {
   );
 });
 
-test('lastLook is a wait begun after the turn', () => {
+test('lastLook is a wait a look began', () => {
   const s = {
     state: 'waiting' as const,
     started_at: '2027-03-01T09:00:00Z',
@@ -104,10 +106,29 @@ test('lastLook is a wait begun after the turn', () => {
   assert.equal(
     lastLook({
       ...s,
-      wait: { flavor: 'wait', created_at: '2027-03-03T08:00:00Z' },
+      wait: { flavor: 'wait', created_at: '2027-03-03T08:00:00Z', look: true },
     }),
     '2027-03-03T08:00:00Z'
   );
+});
+
+test('waitingGroup puts an overdue look in Late, a look due in Today', () => {
+  const look = {
+    kind: 'wait' as const,
+    look_due: true,
+    since: '2027-03-01T09:00:00Z',
+    due: '2027-03-10T09:00:00Z',
+  };
+  assert.equal(waitingGroup(look, now, tz), 'today');
+  assert.equal(waitingGroup({ ...look, overdue: true }, now, tz), 'late');
+  assert.equal(waitingWhen(look), '2027-03-01T09:00:00Z');
+  const waiting = {
+    kind: 'wait' as const,
+    since: '2027-03-01T09:00:00Z',
+    until: '2027-03-20T09:00:00Z',
+    due: '2027-03-25T09:00:00Z',
+  };
+  assert.equal(waitingGroup(waiting, now, tz), 'later');
 });
 
 test('timeGroup sorts times into late, today, this week and later', () => {
