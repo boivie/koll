@@ -26,10 +26,12 @@ import {
   HeadingAction,
   inputCls,
 } from '../../ui';
+import { Fold } from '../Fold';
 import { Markdown } from '../Markdown';
 import { useComposer } from './hooks';
 
-// The newest few comments are shown; older ones are a tap away.
+// The newest few comments are shown, each folded when long; older ones
+// are a tap away.
 const SHOWN = 3;
 
 export function CommentList({
@@ -86,7 +88,9 @@ function CommentRow({ c, stepTitle }: { c: Comment; stepTitle?: string }) {
           {ago(new Date(c.created_at), now, tz)}
         </span>
       </p>
-      <Markdown className="mt-1 text-[15px]">{c.body}</Markdown>
+      <Fold height={120}>
+        <Markdown className="mt-1 text-[15px]">{c.body}</Markdown>
+      </Fold>
     </li>
   );
 }

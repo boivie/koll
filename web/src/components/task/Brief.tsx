@@ -4,7 +4,6 @@ import {
   IconAlertTriangle,
   IconArrowLeft,
   IconBell,
-  IconChevronDown,
   IconCircleCheck,
   IconDots,
   IconPencil,
@@ -27,6 +26,7 @@ import {
 } from '../../ui';
 import { isLinkKey } from '../../links';
 import { LinkedText } from '../LinkedText';
+import { Fold } from '../Fold';
 import { Markdown } from '../Markdown';
 
 type State = Task['state'];
@@ -199,23 +199,31 @@ export function Brief({ task }: { task: Task }) {
             className="group flex w-full items-start gap-2 px-4 py-3.5 text-left"
             aria-label="Edit the summary"
           >
-            <span className="min-w-0 flex-1 text-[15px] leading-relaxed text-ink">
-              {task.summary}
+            <span className="min-w-0 flex-1">
+              <Caption>Summary</Caption>
+              <span className="block text-[15px] leading-relaxed text-ink">
+                {task.summary}
+              </span>
             </span>
             <IconPencil
               size={16}
-              className="mt-1 shrink-0 text-ink-3 opacity-60 group-hover:opacity-100"
+              className="shrink-0 text-ink-3 opacity-60 group-hover:opacity-100"
               aria-hidden
             />
           </button>
         )
       )}
       {hasDecisions && (
-        <ul className="py-1.5">
-          {task.decisions.map((d) => (
-            <DecisionRow key={d.key} task={task} d={d} />
-          ))}
-        </ul>
+        <div className="pt-3.5 pb-1.5">
+          <div className="px-4">
+            <Caption>Decisions</Caption>
+          </div>
+          <ul>
+            {task.decisions.map((d) => (
+              <DecisionRow key={d.key} task={task} d={d} />
+            ))}
+          </ul>
+        </div>
       )}
       {adding && <DecisionForm task={task} onClose={() => setAdding(false)} />}
       {task.description && <Description text={task.description} />}
@@ -493,37 +501,24 @@ function DecisionForm({
 
 // Long descriptions fold: a returning reader wants the summary, not the
 // full brief every time.
-function isLong(text: string): boolean {
-  return text.length > 280 || text.split('\n').length > 6;
-}
-
 function Description({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  const long = isLong(text);
   return (
     <div className="px-4 py-3.5">
-      <div className={long && !open ? 'relative max-h-24 overflow-hidden' : ''}>
+      <Caption>Description</Caption>
+      <Fold height={96} more="Show the full description">
         <Markdown className="text-sm text-ink-2">{text}</Markdown>
-        {long && !open && (
-          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-surface" />
-        )}
-      </div>
-      {long && (
-        <button
-          type="button"
-          aria-expanded={open}
-          onClick={() => setOpen(!open)}
-          className="mt-1.5 inline-flex items-center gap-1 text-sm font-medium text-primary"
-        >
-          {open ? 'Show less' : 'Show the full description'}
-          <IconChevronDown
-            size={15}
-            className={open ? 'rotate-180' : ''}
-            aria-hidden
-          />
-        </button>
-      )}
+      </Fold>
     </div>
+  );
+}
+
+// Names a part of the Brief, so a reader can tell the summary (where
+// things stand now) from the description (what the task was for).
+function Caption({ children }: { children: ReactNode }) {
+  return (
+    <span className="mb-1 block text-[13px] font-medium text-ink-3">
+      {children}
+    </span>
   );
 }
 

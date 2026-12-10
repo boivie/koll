@@ -10,6 +10,11 @@ into `backups/` in the data directory.
 
 ## [Unreleased]
 
+### Changed
+
+- The web app's task page labels the Brief's parts (Summary, Decisions, Description),
+  and folds a long comment to its first lines, as it does a long description.
+
 ## [0.4.0] - 2026-12-10
 
 ### Added
