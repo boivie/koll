@@ -194,8 +194,13 @@ every required field is filled. Fill them when completing
 (`koll complete <step> --field call_notes="…"`) or one at a time
 (`koll field set <step> <key> <value>`). Keys are snake_case.
 
+A key ending in `_url` holds a link, for a field or a Decision alike: its
+value is one full http or https URL, and anything else is refused. Humans
+open it with a click, so prefer a link to a number or a name: `pr_url`
+`https://github.com/acme/app/pull/42`, not `pr_number` `42`.
+
 **Decisions** are the task's lasting facts and choices
-(`chosen_colour`, `budget_sek`), kept in the brief so a step's routine
+(`chosen_colour`, `budget_sek`, `chosen_sofa_url`), kept in the brief so a step's routine
 outputs never clobber them. Read them from `koll show <task>`.
 
 ## Completing, dropping and reopening

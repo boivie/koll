@@ -25,6 +25,8 @@ import {
   Pill,
   type Tone,
 } from '../../ui';
+import { isLinkKey } from '../../links';
+import { LinkedText } from '../LinkedText';
 import { Markdown } from '../Markdown';
 
 type State = Task['state'];
@@ -344,28 +346,30 @@ function DecisionRow({ task, d }: { task: Task; d: Decision }) {
       </li>
     );
   }
+  // The whole row opens the editor to a tap; the pencil is the same for the
+  // keyboard. The row is no button itself, as a link in the value cannot
+  // sit inside one.
   return (
-    <li>
+    <li
+      onClick={() => setEditing(true)}
+      className="group grid cursor-pointer grid-cols-[minmax(0,auto)_1fr_auto] items-baseline gap-x-4 px-4 py-1.5 text-sm hover:bg-sunken/60"
+    >
+      <span className="truncate font-mono text-[13px] text-ink-3" title={d.key}>
+        {d.key}
+      </span>
+      <span className="min-w-0 font-medium break-words whitespace-pre-wrap text-ink">
+        <LinkedText text={d.value} />
+      </span>
       <button
         type="button"
-        onClick={() => setEditing(true)}
+        onClick={(e) => {
+          e.stopPropagation();
+          setEditing(true);
+        }}
         aria-label={`Edit the decision ${d.key}`}
-        className="group grid w-full grid-cols-[minmax(0,auto)_1fr_auto] items-baseline gap-x-4 px-4 py-1.5 text-left text-sm hover:bg-sunken/60"
+        className="self-center text-ink-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
       >
-        <span
-          className="truncate font-mono text-[13px] text-ink-3"
-          title={d.key}
-        >
-          {d.key}
-        </span>
-        <span className="min-w-0 font-medium break-words whitespace-pre-wrap text-ink">
-          {d.value}
-        </span>
-        <IconPencil
-          size={14}
-          className="self-center text-ink-3 opacity-0 group-hover:opacity-100"
-          aria-hidden
-        />
+        <IconPencil size={14} aria-hidden />
       </button>
     </li>
   );
@@ -434,15 +438,31 @@ function DecisionForm({
       )}
       <label className="block">
         {!d && <span className="text-sm font-medium text-ink-2">Value</span>}
-        <textarea
-          rows={2}
-          value={value}
-          onChange={(e) => setValue(e.target.value)}
-          aria-label={d ? `Value of ${d.key}` : undefined}
-          placeholder="45000"
-          className={`${inputCls} resize-y ${d ? '' : 'mt-1'}`}
-          autoFocus={!!d}
-        />
+        {isLinkKey(key) ? (
+          <input
+            type="url"
+            inputMode="url"
+            autoCapitalize="off"
+            autoCorrect="off"
+            spellCheck={false}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            aria-label={d ? `Value of ${d.key}` : undefined}
+            placeholder="https://…"
+            className={`${inputCls} ${d ? '' : 'mt-1'}`}
+            autoFocus={!!d}
+          />
+        ) : (
+          <textarea
+            rows={2}
+            value={value}
+            onChange={(e) => setValue(e.target.value)}
+            aria-label={d ? `Value of ${d.key}` : undefined}
+            placeholder="45000"
+            className={`${inputCls} resize-y ${d ? '' : 'mt-1'}`}
+            autoFocus={!!d}
+          />
+        )}
       </label>
       <div className="flex flex-wrap gap-2">
         <Button

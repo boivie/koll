@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -242,6 +243,36 @@ func TestSetField(t *testing.T) {
 		t.Fatalf("history %+v", h)
 	}
 	wantCode(t, w.s.SetField(w.ctx, w.victor, step, "other", "x", 0), CodeInvalid)
+}
+
+// TestLinkKeys: a field or Decision whose key ends in _url takes one http or
+// https URL, however it is written, and keeps it without surrounding space.
+func TestLinkKeys(t *testing.T) {
+	w := newWorld(t)
+	ref := w.task("Paint")
+	step := w.stepWithFields(ref, "Open the PR", "", FieldDef{Key: "pr_url"}, FieldDef{Key: "pr_title"})
+	for _, bad := range []string{"42", "#42", "github.com/acme/app/pull/42", "javascript:alert(1)", "https://", "https://x.test/a b"} {
+		e := wantCode(t, w.s.SetField(w.ctx, w.pm, step, "pr_url", bad, 0), CodeInvalid)
+		if !strings.Contains(e.Message, "holds a link") {
+			t.Fatalf("message %q", e.Message)
+		}
+		wantCode(t, w.s.CompleteStep(w.ctx, w.pm, step, map[string]string{"pr_url": bad, "pr_title": "x"}), CodeInvalid)
+		wantCode(t, w.s.SetDecision(w.ctx, w.victor, ref, "sofa_url", bad, ""), CodeInvalid)
+	}
+	// Other keys take any text, a number too.
+	w.must(w.s.CompleteStep(w.ctx, w.pm, step, map[string]string{"pr_url": " https://github.com/acme/app/pull/42\n", "pr_title": "42"}))
+	if sv := w.stepView(step); *sv.Fields[0].Value != "https://github.com/acme/app/pull/42" {
+		t.Fatalf("pr_url %q", *sv.Fields[0].Value)
+	}
+	w.must(w.s.SetDecision(w.ctx, w.victor, ref, "sofa_url", "http://shop.test/sofa?id=7", ""))
+	if v := w.view(ref); v.Decisions[0].Value != "http://shop.test/sofa?id=7" {
+		t.Fatalf("decisions %+v", v.Decisions)
+	}
+	// A plan document's Decisions are checked with the rest of it.
+	_, err := w.s.CreateTaskFromDocument(w.ctx, w.victor, "house", parse(t, "title: Buy a sofa\ndecisions: { sofa_url: \"the grey one\" }\n"))
+	if e := wantCode(t, err, CodeInvalid); len(e.Details.Errors) != 1 || e.Details.Errors[0].Location != "decisions.sofa_url" {
+		t.Fatalf("errors %+v", e.Details.Errors)
+	}
 }
 
 // TestDoneSteps_HumansEditAgentsCannot is the agent-immutability guardrail

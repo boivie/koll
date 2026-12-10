@@ -43,7 +43,7 @@
     },
     "decisions": {
       "type": "object",
-      "description": "Lasting facts and choices by snake_case key, such as budget_sek. Values are text: quote numbers. Not in plan apply.",
+      "description": "Lasting facts and choices by snake_case key, such as budget_sek. Values are text: quote numbers. A key ending in _url holds one full http or https URL. Not in plan apply.",
       "additionalProperties": { "type": "string" }
     },
     "sections": {
@@ -99,7 +99,7 @@
                     "additionalProperties": false,
                     "required": ["key"],
                     "properties": {
-                      "key": { "type": "string", "description": "snake_case, such as call_notes." },
+                      "key": { "type": "string", "description": "snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url." },
                       "label": { "type": "string" },
                       "optional": { "type": "boolean", "description": "Fields are required unless optional." }
                     }

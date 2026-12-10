@@ -203,11 +203,16 @@ func fieldByKey(path string, fields []store.Field, key string) (store.Field, err
 	return store.Field{}, Errorf(CodeInvalid, "step %s has no field %q; its fields are %s", path, key, strings.Join(keys, ", "))
 }
 
-func checkFieldValue(key, value string) error {
+// checkFieldValue checks a value for a field and returns it as it is kept.
+func checkFieldValue(key, value string) (string, error) {
 	if strings.TrimSpace(value) == "" {
-		return Errorf(CodeInvalid, "field %s: a value cannot be empty", key)
+		return "", Errorf(CodeInvalid, "field %s: a value cannot be empty", key)
 	}
-	return checkText("field "+key, value, maxTextLen)
+	value, err := checkLink("field", key, value)
+	if err != nil {
+		return "", err
+	}
+	return value, checkText("field "+key, value, maxTextLen)
 }
 
 // SetField fills one of a step's fields, or changes a filled one. Filling an
@@ -232,7 +237,7 @@ func (s *Service) SetField(ctx context.Context, actor Actor, ref SectionRef, key
 		if err != nil {
 			return err
 		}
-		if err := checkFieldValue(key, value); err != nil {
+		if value, err = checkFieldValue(key, value); err != nil {
 			return err
 		}
 		if f.Value != nil && *f.Value == value {
@@ -315,7 +320,7 @@ func (s *Service) CompleteStep(ctx context.Context, actor Actor, ref SectionRef,
 			if err != nil {
 				return err
 			}
-			if err := checkFieldValue(k, given[k]); err != nil {
+			if given[k], err = checkFieldValue(k, given[k]); err != nil {
 				return err
 			}
 			switch {

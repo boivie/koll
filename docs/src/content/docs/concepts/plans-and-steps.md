@@ -175,6 +175,12 @@ Fields can also be filled one at a time
 nothing more; changing a filled one overwrites it, so it takes the step's
 [version](/concepts/versions/).
 
+A field whose key ends in `_url`, such as `pr_url` or `sofa_url`, holds a
+link: Koll takes only a full http or https URL for it, and the web app
+shows it as a link to open. The same goes for a Decision. Agents are asked
+to plan links for what people will want to open, a pull request rather than
+its number.
+
 A result that matters to the whole task belongs in the task's
 [Decisions](/concepts/tasks/#decisions) as well.
 

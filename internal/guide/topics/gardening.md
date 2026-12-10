@@ -11,7 +11,10 @@ deliverables, for decisions that block other work, for stops where a human
 reviews or tries out what was done, and for waits (below).
 Write each step's description as what to do, ending with "Done when: …".
 Give a step fields for the outputs later steps or humans need, such as
-`pr_url` or `quote_sek`, and mark the nice-to-have ones optional.
+`pr_url` or `quote_sek`, and mark the nice-to-have ones optional. When an
+output is something a human can open (a pull request, a vendor's page, a
+sofa to buy), ask for its link: a key ending in `_url` takes only a full
+URL, such as `https://github.com/acme/app/pull/42`, not `42`.
 
 **Plan waits as steps.** When a step ends by handing something to the
 outside world (a pull request for review, an email to painters, a deploy),

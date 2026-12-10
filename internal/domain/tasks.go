@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"errors"
+	"net/url"
 	"regexp"
 	"strings"
 	"time"
@@ -56,6 +57,26 @@ func checkKey(what, k string) error {
 		return Errorf(CodeInvalid, "%s key %q: use lowercase letters, digits and underscores, starting with a letter, at most %d characters (such as budget_sek)", what, k, maxKeyLen)
 	}
 	return nil
+}
+
+// A key ending in _url names a link, for a field or a Decision alike: a
+// person opens it with one click, where a bare number (42 for a pull
+// request) or a name leads nowhere.
+const linkSuffix = "_url"
+
+// checkLink refuses a value for a key ending in _url that is not one
+// absolute http or https URL, and returns it without surrounding space.
+// Other keys' values are returned as they are.
+func checkLink(what, key, value string) (string, error) {
+	if !strings.HasSuffix(key, linkSuffix) {
+		return value, nil
+	}
+	s := strings.TrimSpace(value)
+	u, err := url.Parse(s)
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || strings.ContainsAny(s, " \t\r\n") {
+		return "", Errorf(CodeInvalid, "%s %s holds a link (its key ends in _url): give one absolute http or https URL, such as https://github.com/acme/app/pull/42, not %q", what, key, value)
+	}
+	return s, nil
 }
 
 func checkText(what, s string, limit int) error {
@@ -532,7 +553,8 @@ func (s *Service) SetDecision(ctx context.Context, actor Actor, ref TaskRef, key
 }
 
 func (c *cmd) setDecision(tc *taskCtx, key, value, reason string) error {
-	if err := checkDecision(key, value); err != nil {
+	value, err := checkDecision(key, value)
+	if err != nil {
 		return err
 	}
 	if err := needReason(tc, reason, "set a Decision"); err != nil {
@@ -559,11 +581,16 @@ func (c *cmd) setDecision(tc *taskCtx, key, value, reason string) error {
 	return nil
 }
 
-func checkDecision(key, value string) error {
+// checkDecision checks a Decision and returns its value as it is kept.
+func checkDecision(key, value string) (string, error) {
 	if err := checkKey("decision", key); err != nil {
-		return err
+		return "", err
 	}
-	return checkText("decision value", value, maxTextLen)
+	value, err := checkLink("decision", key, value)
+	if err != nil {
+		return "", err
+	}
+	return value, checkText("decision value", value, maxTextLen)
 }
 
 // UnsetDecision removes one of a task's Decisions. Any member may; agents

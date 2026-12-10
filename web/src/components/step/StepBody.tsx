@@ -17,6 +17,7 @@ import { StateIcon } from './StepState';
 import { StepActions } from './StepActions';
 import { WaitCard } from './WaitCard';
 import { watches } from '../../task/waits';
+import { LinkedText } from '../LinkedText';
 
 // A step's working surface: the question it waits on (to answer), what to
 // do, its fields and the actions. In full (the step's own page) it also
@@ -217,7 +218,7 @@ function After({ step }: { step: Step }) {
                           {f.label || f.key}
                         </dt>
                         <dd className="break-words whitespace-pre-wrap text-ink">
-                          {f.value}
+                          {f.value && <LinkedText text={f.value} />}
                         </dd>
                       </div>
                     ))}

@@ -89,7 +89,7 @@ The task (all optional except `title`; none of them in `plan apply`):
 | `due`         | a time, such as `2027-06-01` or `+3d`                                                  |
 | `on_hold`     | `true` to create the task on hold                                                      |
 | `summary`     | where things stand, in 1-3 sentences                                                   |
-| `decisions`   | a map of snake_case keys to text; quote numbers (`"45000"`)                            |
+| `decisions`   | a map of snake_case keys to text; quote numbers (`"45000"`); a key ending in `_url` takes only a full URL |
 | `sections`    | the plan, in order                                                                     |
 
 A section: `slug` (made from the title when left out), `title` (required
@@ -108,7 +108,7 @@ A step:
 | `owner`       | a board member's handle, `human` or `agent`; nobody when left out                       |
 | `after`       | slugs of the steps it comes after: in this document (earlier or later) or, in `plan apply`, steps the task has |
 | `due`         | a time                                                                                  |
-| `fields`      | a list of `{ key, label, optional }`; `key` is snake_case, and fields are required unless `optional: true` |
+| `fields`      | a list of `{ key, label, optional }`; `key` is snake_case (one ending in `_url` takes only a full URL), and fields are required unless `optional: true` |
 | `kind`        | `work` (the default); `wait`: something outside Koll happens, and its owner completes it; `timer`: time passes, and the clock completes it (no owner, no fields) |
 | `within`      | a wait step's due, counted from its turn (when the steps it comes after are finished), such as `5d`; a wait step needs `due` or `within` |
 | `every`       | a wait step's owner looks this often until its due, such as `2d`                        |

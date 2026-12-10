@@ -706,7 +706,8 @@ func (c *cmd) checkTask(dc *docCheck, tc *taskCtx, d Document) (NewTask, error) 
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		if err := dc.add("decisions."+k, checkDecision(k, d.Decisions[k])); err != nil {
+		_, err := checkDecision(k, d.Decisions[k])
+		if err := dc.add("decisions."+k, err); err != nil {
 			return nt, err
 		}
 	}

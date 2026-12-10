@@ -23,6 +23,9 @@ into `backups/` in the data directory.
   and full or session-only tokens in Connecting an Agent and the harness page.
 - The web app issues full or session-only API tokens, lists a task's live sessions
   on its page with a way to end one, and Needs me names the session a step runs in.
+- A field or Decision whose key ends in `_url` holds a link: Koll takes only a full
+  http or https URL for it, the guide asks agents for links over numbers, and the
+  web app shows URLs in fields and Decisions as links.
 
 ### Changed
 

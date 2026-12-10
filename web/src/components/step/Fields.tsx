@@ -6,6 +6,8 @@ import { useAfterWrite, type Field, type Step } from '../../api/task';
 import { useNow } from '../../now';
 import { moment } from '../../time';
 import { Button, ErrorLine, inputCls } from '../../ui';
+import { isLinkKey } from '../../links';
+import { LinkedText } from '../LinkedText';
 
 export type Drafts = Record<string, string>;
 
@@ -65,6 +67,55 @@ function Label({ field }: { field: Field }) {
   );
 }
 
+// The input for a field's value: one line for a link (a key ending in
+// _url), which the server takes only as a URL, and free text otherwise.
+function ValueInput({
+  fieldKey,
+  rows,
+  value,
+  onChange,
+  className,
+  placeholder,
+  ...rest
+}: {
+  fieldKey: string;
+  rows: number;
+  value: string;
+  onChange: (v: string) => void;
+  className: string;
+  placeholder?: string;
+  id?: string;
+  autoFocus?: boolean;
+  'aria-invalid'?: boolean;
+}) {
+  if (isLinkKey(fieldKey)) {
+    return (
+      <input
+        type="url"
+        inputMode="url"
+        autoCapitalize="off"
+        autoCorrect="off"
+        spellCheck={false}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="https://…"
+        className={className}
+        {...rest}
+      />
+    );
+  }
+  return (
+    <textarea
+      rows={rows}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      placeholder={placeholder}
+      className={`${className} resize-y`}
+      {...rest}
+    />
+  );
+}
+
 function EmptyField({
   field,
   value,
@@ -82,14 +133,15 @@ function EmptyField({
       <label htmlFor={id} className="block">
         <Label field={field} />
       </label>
-      <textarea
+      <ValueInput
+        fieldKey={field.key}
         id={id}
         rows={2}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={onChange}
         placeholder={field.required ? 'Needed to finish the step' : ''}
         aria-invalid={missing || undefined}
-        className={`${inputCls} mt-1.5 resize-y ${missing && !value.trim() ? 'border-err ring-2 ring-err/20' : ''}`}
+        className={`${inputCls} mt-1.5 ${missing && !value.trim() ? 'border-err ring-2 ring-err/20' : ''}`}
       />
       {missing && !value.trim() && (
         <p className="mt-1 text-sm text-err">
@@ -179,11 +231,12 @@ function FilledField({
             if (editing.trim()) put(editing, base);
           }}
         >
-          <textarea
+          <ValueInput
+            fieldKey={field.key}
             rows={3}
             value={editing}
-            onChange={(e) => setEditing(e.target.value)}
-            className={`${inputCls} resize-y`}
+            onChange={setEditing}
+            className={inputCls}
             autoFocus
           />
           <div className="mt-2 flex gap-2">
@@ -204,8 +257,8 @@ function FilledField({
         </form>
       ) : field.value !== undefined ? (
         <>
-          <p className="mt-1 text-[15px] whitespace-pre-wrap text-ink">
-            {field.value}
+          <p className="mt-1 text-[15px] break-words whitespace-pre-wrap text-ink">
+            <LinkedText text={field.value} />
           </p>
           {field.filled_by && (
             <p className="mt-0.5 text-xs text-ink-3">
