@@ -1,4 +1,5 @@
 import {
+  useContext,
   useEffect,
   useRef,
   useState,
@@ -12,6 +13,7 @@ import { useTimeZone } from './api/me';
 import { useNow } from './now';
 import { copyText } from './clipboard';
 import { dueText } from './time';
+import { InRail } from './rail';
 
 // A page: its title, an optional count beside it, a line under it, and
 // what sits on the title's right (such as who is on a board).
@@ -291,9 +293,70 @@ export function HeadingAction({
   );
 }
 
+// A part of a page that sits on the canvas itself, with no card around
+// it: a title with an optional count, and the one action it offers on the
+// right. Room, not rules, parts one from the next.
+export function Part({
+  title,
+  count,
+  action,
+  className = '',
+  children,
+}: {
+  title: ReactNode;
+  count?: ReactNode;
+  action?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  const rail = useContext(InRail);
+  return (
+    <section className={className}>
+      <header
+        className={`flex items-center gap-2 ${rail ? 'mb-1 min-h-7' : 'mb-2.5 min-h-8'}`}
+      >
+        <h2
+          className={
+            rail
+              ? 'text-[13px] font-medium text-ink-3'
+              : 'text-base font-semibold tracking-[-0.01em] text-ink'
+          }
+        >
+          {title}
+        </h2>
+        {count !== undefined && (
+          <span className="text-[13px] text-ink-3 tabular-nums">{count}</span>
+        )}
+        {action && <span className="ml-auto flex items-center">{action}</span>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+// The look of a Part's action: quiet ink, round-ended, a tone under the
+// pointer. Pressed (a mode, such as editing the plan) it is the accent's
+// container.
+export const partActionCls =
+  '-my-1 -mr-2 inline-flex h-8 items-center gap-1.5 rounded-full px-3 text-[13px] font-medium text-ink-2 transition-colors hover:bg-sunken hover:text-ink aria-pressed:bg-primary-soft aria-pressed:text-on-primary-soft';
+
+export function PartAction({
+  pressed,
+  className = '',
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { pressed?: boolean }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={pressed}
+      className={`${partActionCls} ${className}`}
+      {...props}
+    />
+  );
+}
+
 export type MenuItem =
-  | { label: string; icon?: ReactNode; onSelect: () => void }
-  | 'divider';
+  { label: string; icon?: ReactNode; onSelect: () => void } | 'divider';
 
 // A button that opens a short list of actions, for what is used now and
 // then: it keeps those controls off the page until someone asks for them.
@@ -371,11 +434,11 @@ export function Menu({
           role="menu"
           aria-label={label}
           style={at}
-          className="fixed z-30 w-56 overflow-hidden rounded-xl bg-surface py-1 text-sm tracking-normal normal-case shadow-lg ring-1 ring-hairline"
+          className="fixed z-30 w-56 overflow-hidden rounded-2xl bg-surface p-1 text-sm tracking-normal normal-case shadow-lift"
         >
           {items.map((it, i) =>
             it === 'divider' ? (
-              <div key={i} className="my-1 border-t border-hairline" />
+              <div key={i} className="mx-3 my-1 h-px bg-hairline" />
             ) : (
               <button
                 key={i}
@@ -385,7 +448,7 @@ export function Menu({
                   setOpen(false);
                   it.onSelect();
                 }}
-                className="flex w-full items-center gap-2.5 px-3 py-2.5 text-left font-medium text-ink-2 outline-none hover:bg-sunken focus-visible:bg-sunken"
+                className="flex w-full items-center gap-2.5 rounded-xl px-3 py-2.5 text-left font-medium text-ink-2 outline-none hover:bg-sunken hover:text-ink focus-visible:bg-sunken"
               >
                 {it.icon && (
                   <span className="shrink-0 text-ink-3" aria-hidden>
@@ -420,14 +483,14 @@ export function Card({
 export type ButtonTone = 'primary' | 'neutral' | 'danger' | 'ghost';
 
 const buttonCls: Record<ButtonTone, string> = {
-  primary: 'bg-primary text-white active:opacity-90',
-  neutral: 'bg-sunken text-ink-2 active:bg-hairline',
-  danger: 'bg-err-soft text-on-err-soft active:opacity-90',
-  ghost: 'text-ink-2 hover:bg-sunken active:bg-hairline',
+  primary: 'bg-primary text-white hover:bg-primary/92 active:bg-primary/85',
+  neutral: 'bg-sunken text-ink hover:bg-sunken-2 active:bg-hairline',
+  danger: 'bg-err-soft text-on-err-soft hover:brightness-97 active:opacity-90',
+  ghost: 'text-ink-2 hover:bg-sunken hover:text-ink active:bg-sunken-2',
 };
 
-// A button big enough for a thumb; tall (h-11) for the action that matters
-// most on a screen, h-9 otherwise.
+// A button big enough for a thumb, round-ended; tall (h-11) for the action
+// that matters most on a screen, h-9 otherwise.
 export function Button({
   tone = 'neutral',
   big,
@@ -441,16 +504,17 @@ export function Button({
   return (
     <button
       type={type}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3.5 text-sm font-medium transition-colors disabled:opacity-50 ${big ? 'h-11 text-[15px]' : 'h-9'} ${buttonCls[tone]} ${className}`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full text-sm font-medium transition-colors disabled:pointer-events-none disabled:opacity-45 ${big ? 'h-11 px-5 text-[15px]' : 'h-9 px-4'} ${buttonCls[tone]} ${className}`}
       {...props}
     />
   );
 }
 
-// The look of a text input or textarea. 16px text, so a phone does not zoom
-// in on focus.
+// The look of a text input or textarea: a filled field, toned rather than
+// ruled, that turns white with an iris edge while it is written in. 16px
+// text, so a phone does not zoom in on focus.
 export const inputCls =
-  'w-full rounded-xl border border-hairline bg-surface px-3 py-2 text-base outline-none placeholder:text-ink-3 focus:border-primary focus:ring-2 focus:ring-primary/20';
+  'w-full rounded-2xl border border-transparent bg-sunken px-3.5 py-2.5 text-base text-ink outline-none transition-colors placeholder:text-ink-3 hover:bg-sunken-2 focus:border-primary/45 focus:bg-surface focus:ring-4 focus:ring-primary/10';
 
 // A failed call's message under the control that made it.
 export function ErrorLine({ error }: { error: unknown }) {

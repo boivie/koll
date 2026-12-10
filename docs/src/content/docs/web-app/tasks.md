@@ -37,25 +37,32 @@ approve before the work starts.
 
 ## The task page
 
-A task's page reads from top to bottom in the order you act on it:
+A task's page reads from top to bottom in the order you act on it while
+its plan runs: what needs you, where the task stands and the plan first;
+what is read now and then below them.
 
-| Part                    | What it holds                                                |
-| ----------------------- | ------------------------------------------------------------ |
-| The header              | The board, the title, the state, the due date and the driver |
-| Questions for you       | Anything on this task waiting on your answer                 |
-| **The Brief**           | The summary, the Decisions and the description               |
-| **For you**             | Why you are asked to look at the task                        |
-| **Comments**            | The conversation about the task                              |
-| **Plan**                | The steps, under their sections                              |
-| **Where the time went** | What the task was doing, from its start to now               |
-| **Case file**           | Notes, links, photos and files                               |
-| **Activity**            | Every change, with who made it and why                       |
+| Part                    | What it holds                                                    |
+| ----------------------- | ---------------------------------------------------------------- |
+| The header              | The board, the title, the state, the due date and the driver     |
+| **The summary**         | Where things stand, in a sentence or three, under the title      |
+| Questions for you       | Anything on this task waiting on your answer                     |
+| **For you**             | Why you are asked to look at the task                            |
+| **Plan**                | The steps, under their sections                                  |
+| **Comments**            | The conversation: the newest comment, earlier ones on request    |
+| **Decisions**           | Lasting facts, as a key and a value                              |
+| **Description**         | The goal and the task's working rules, folded to its first lines |
+| **Where the time went** | What the task was doing, from its start to now                   |
+| **Case file**           | Notes, links, photos and files                                   |
+| **Activity**            | Every change, with who made it and why                           |
 
-Parts with nothing in them are left out.
+Parts with nothing in them are left out. On a wide screen the state, whose
+turn it is, the driver, the due date and the progress, with the Decisions,
+the case file and the agents' sessions, sit in a column beside the page.
 
 ### Changing the task's state
 
-The **⋯** beside the title changes the task's state. Choose one under
+The state under the title (in the column beside the page, on a wide
+screen) changes the task's state. Choose one under
 **Change the task to**, add a reason if you like (**Why (optional)**), and
 press **Save**.
 
@@ -70,7 +77,8 @@ See [Tasks and the Brief](/concepts/tasks/).
 
 ### The Brief
 
-The Brief is where the task stands, at a glance.
+The Brief is where the task stands, at a glance: the summary under the
+title, the Decisions and the description below the plan.
 
 - **The summary** is a sentence or three on where things stand. Tap it to
   edit it, or choose **Add a summary** when there is none.
@@ -78,8 +86,8 @@ The Brief is where the task stands, at a glance.
   `45000`). Tap one to change its value or **Remove** it. **Add a decision**
   asks for a key and a value; spaces and hyphens in the key become `_`.
   Decisions keep no versions: the last save wins.
-- **The description** is the goal and the task's working rules. A long one
-  is folded: tap **Show the full description**.
+- **The description** is the goal and the task's working rules. It is
+  folded to its first lines: tap **Show the full description**.
 
 ### For you
 
@@ -91,7 +99,8 @@ Anything else you do on the task clears it too. See
 When you drive the task and every step is finished, the box also offers
 **Mark the task done**.
 
-Under it, **Also asked to look** names others asked to look, and why.
+Who else is asked to look, and why, is under **Asked to look**: in the
+column beside the page, or below the plan on a phone.
 
 ### Where the time went
 

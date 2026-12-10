@@ -9,7 +9,7 @@ import { useNow } from '../../now';
 import { moment } from '../../time';
 import { Card, Heading, Line, lineCls, Menu, type MenuItem } from '../../ui';
 import { Markdown } from '../Markdown';
-import { ArtifactList, CaseFile } from '../task/Artifacts';
+import { Adding, ArtifactList, CaseFile } from '../task/Artifacts';
 import { useAddToCaseFile, useComposer } from '../task/hooks';
 import { AnswerCard } from './AnswerCard';
 import { Fields, type Drafts } from './Fields';
@@ -143,17 +143,11 @@ function StepFoot({
       {(step.artifacts.length > 0 || add.pending) && (
         <div>
           <Heading>Files and notes</Heading>
-          <Card className="divide-y divide-hairline overflow-hidden">
-            <ArtifactList
-              board={board}
-              task={task}
-              artifacts={step.artifacts}
-            />
-            {add.pending}
-          </Card>
+          <ArtifactList board={board} task={task} artifacts={step.artifacts} />
+          {add.pending && <Adding>{add.pending}</Adding>}
         </div>
       )}
-      {comment.box && <Card className="overflow-visible">{comment.box}</Card>}
+      {comment.box}
       <div className="-mx-2.5 -mt-1 flex items-center gap-1">
         {!comment.open && (
           <button type="button" onClick={comment.start} className={footBtn}>
@@ -179,7 +173,7 @@ function StepFoot({
 }
 
 const footBtn =
-  'inline-flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm font-medium text-ink-3 hover:bg-sunken hover:text-ink';
+  'inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-2 transition-colors hover:bg-sunken hover:text-ink';
 
 // The steps this one comes after, with what they produced: their state
 // and their field values, which are often what this step needs.

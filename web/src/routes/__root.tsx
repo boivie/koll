@@ -91,18 +91,18 @@ function Shell({ me, live }: { me: Me; live: LiveStatus }) {
 
   return (
     <div className="min-h-dvh">
-      <header className="sticky top-0 z-20 border-b border-hairline bg-canvas/90 pt-[env(safe-area-inset-top)] backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-5xl items-center gap-4 px-4">
+      <header className="sticky top-0 z-20 bg-canvas/60 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150">
+        <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-4 sm:px-6">
           <Link
             to="/"
-            className="flex items-center gap-2 font-semibold tracking-tight"
+            className="flex items-center gap-2 font-semibold tracking-[-0.02em]"
           >
             <img src="/koll.svg" alt="" className="size-7" />
-            <span className="text-lg">Koll</span>
+            <span className="text-[17px]">Koll</span>
           </Link>
           <LiveDot status={live} />
           <nav
-            className="ml-4 hidden items-center gap-1 md:flex"
+            className="ml-5 hidden items-center gap-0.5 md:flex"
             aria-label="Main"
           >
             {nav.map((item) => (
@@ -127,7 +127,7 @@ function Shell({ me, live }: { me: Me; live: LiveStatus }) {
 
       <nav
         aria-label="Main"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-hairline bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+        className="fixed inset-x-0 bottom-0 z-20 bg-sunken/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl backdrop-saturate-150 md:hidden"
       >
         <div className="grid grid-cols-4">
           {nav.map((item) => (
@@ -158,7 +158,7 @@ function NewTaskButton({ pathname }: { pathname: string }) {
       search={onBoard ? { board: first } : {}}
       aria-label="New task"
       title="New task"
-      className="flex h-9 items-center gap-1.5 rounded-lg bg-ink px-3 text-sm font-medium text-surface transition-opacity hover:opacity-90 active:opacity-80"
+      className="flex h-9 items-center gap-1.5 rounded-full bg-ink px-3 text-sm font-medium text-surface transition-opacity hover:opacity-90 active:opacity-80 sm:pr-4"
     >
       <IconPlus size={17} stroke={2.25} aria-hidden />
       <span className="hidden sm:inline">New task</span>
@@ -189,12 +189,16 @@ function TabLink({
     <Link
       to={item.to}
       aria-current={active ? 'page' : undefined}
-      className={`relative flex flex-col items-center gap-0.5 pt-2 pb-1.5 text-[11px] font-medium ${active ? 'text-primary' : 'text-ink-3'}`}
+      className={`relative flex flex-col items-center gap-1 pt-2.5 pb-2 text-xs font-medium ${active ? 'text-ink' : 'text-ink-2'}`}
     >
-      <Ico size={24} stroke={active ? 2 : 1.6} aria-hidden />
+      <span
+        className={`flex h-8 w-16 items-center justify-center rounded-full transition-colors ${active ? 'bg-primary-soft text-on-primary-soft' : ''}`}
+      >
+        <Ico size={22} stroke={active ? 2 : 1.6} aria-hidden />
+      </span>
       {item.label}
       {badge > 0 && (
-        <span className="absolute top-1 left-1/2 ml-2">
+        <span className="absolute top-1.5 left-1/2 ml-2.5">
           <Badge n={badge} />
         </span>
       )}
@@ -216,13 +220,13 @@ function TopLink({
     <Link
       to={item.to}
       aria-current={active ? 'page' : undefined}
-      className={`flex h-9 items-center gap-2 rounded-lg px-3 text-sm font-medium transition-colors ${active ? 'bg-surface text-ink shadow-card' : 'text-ink-2 hover:bg-sunken'}`}
+      className={`flex h-9 items-center gap-2 rounded-full px-3.5 text-sm font-medium transition-colors ${active ? 'bg-primary-soft text-on-primary-soft' : 'text-ink-2 hover:bg-sunken hover:text-ink'}`}
     >
       <Ico
         size={18}
-        stroke={1.75}
+        stroke={active ? 2 : 1.75}
         aria-hidden
-        className={active ? 'text-primary' : 'text-ink-3'}
+        className={active ? '' : 'text-ink-3'}
       />
       {item.label}
       <Badge n={badge} />
@@ -282,12 +286,12 @@ function MemberMenu({ me }: { me: Me }) {
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
         aria-label={`Signed in as ${m.display_name}`}
-        className="flex size-9 items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-on-primary-soft"
+        className="flex size-9 items-center justify-center rounded-full bg-human-soft text-[13px] font-semibold text-on-human-soft transition-shadow hover:ring-4 hover:ring-sunken-2"
       >
         {initials(m.display_name || m.handle)}
       </button>
       {open && (
-        <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-2xl bg-surface shadow-lg ring-1 ring-hairline">
+        <div className="absolute right-0 mt-2 w-60 overflow-hidden rounded-[22px] bg-surface shadow-lift">
           <div className="px-4 py-3">
             <p className="truncate font-medium">{m.display_name}</p>
             <p className="truncate text-sm text-ink-3">

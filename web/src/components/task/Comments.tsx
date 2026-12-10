@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
-import { IconMessagePlus, IconSend } from '@tabler/icons-react';
+import { IconSend } from '@tabler/icons-react';
 import { $api, splitPath, type schemas } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
 import {
   useAfterWrite,
   useBoardMembers,
+  useMember,
   type Comment,
   type MemberRef,
   type StepSummary,
@@ -18,14 +19,8 @@ import {
   mentionQuery,
 } from '../../task/logic';
 import { ago } from '../../time';
-import {
-  Button,
-  Card,
-  ErrorLine,
-  Heading,
-  HeadingAction,
-  inputCls,
-} from '../../ui';
+import { Button, ErrorLine, inputCls, Part } from '../../ui';
+import { Avatar } from '../Avatar';
 import { Fold } from '../Fold';
 import { Markdown } from '../Markdown';
 import { useComposer } from './hooks';
@@ -34,24 +29,28 @@ import { useComposer } from './hooks';
 // are a tap away.
 const SHOWN = 3;
 
+// The comments, as a conversation: each by its author's avatar (a person
+// round and warm, an agent a cool square), with no rule between them.
 export function CommentList({
   comments,
   stepTitle,
+  shown = SHOWN,
 }: {
   comments: Comment[];
   stepTitle?: (path: string) => string | undefined;
+  shown?: number; // how many of the newest show before "Show earlier"
 }) {
   const [all, setAll] = useState(false);
-  const hidden = all ? 0 : Math.max(0, comments.length - SHOWN);
+  const hidden = all ? 0 : Math.max(0, comments.length - shown);
   if (comments.length === 0) return null;
   return (
-    <ul className="divide-y divide-hairline">
+    <ul className="space-y-5">
       {hidden > 0 && (
         <li>
           <button
             type="button"
             onClick={() => setAll(true)}
-            className="w-full px-4 py-2.5 text-left text-sm font-medium text-ink-3 hover:bg-sunken/60"
+            className="-ml-2.5 inline-flex h-8 items-center rounded-full px-2.5 text-[13px] font-medium text-ink-2 transition-colors hover:bg-sunken hover:text-ink"
           >
             Show {hidden} earlier
           </button>
@@ -67,30 +66,46 @@ export function CommentList({
 function CommentRow({ c, stepTitle }: { c: Comment; stepTitle?: string }) {
   const tz = useTimeZone();
   const now = useNow();
+  const member = useMember(splitPath(c.task).board);
   const step = c.step ? splitPath(c.step) : undefined;
   return (
-    <li className="px-4 py-3">
-      <p className="flex items-baseline gap-1.5 text-xs text-ink-3">
-        <span className="font-semibold text-ink-2">{c.author}</span>
-        {step && (
-          <>
-            on
-            <Link
-              to="/$board/$task/$step"
-              params={{ board: step.board, task: step.task, step: step.step! }}
-              className="min-w-0 truncate text-primary hover:underline"
-            >
-              {stepTitle ?? step.step}
-            </Link>
-          </>
-        )}
-        <span className="ml-auto shrink-0 tabular-nums">
-          {ago(new Date(c.created_at), now, tz)}
-        </span>
-      </p>
-      <Fold height={120}>
-        <Markdown className="mt-1 text-[15px]">{c.body}</Markdown>
-      </Fold>
+    <li className="flex gap-3">
+      <Avatar
+        who={c.author}
+        member={member(c.author)}
+        size={28}
+        className="mt-px"
+      />
+      <div className="min-w-0 flex-1">
+        <p className="flex min-w-0 items-baseline gap-1.5 text-[13px] leading-5 text-ink-3">
+          <span className="font-semibold text-ink">{c.author}</span>
+          {step && (
+            <>
+              on
+              <Link
+                to="/$board/$task/$step"
+                params={{
+                  board: step.board,
+                  task: step.task,
+                  step: step.step!,
+                }}
+                className="min-w-0 truncate font-medium text-ink-2 hover:text-ink hover:underline"
+              >
+                {stepTitle ?? step.step}
+              </Link>
+            </>
+          )}
+          <span aria-hidden>·</span>
+          <span className="shrink-0 tabular-nums">
+            {ago(new Date(c.created_at), now, tz)}
+          </span>
+        </p>
+        <Fold height={140} fade="from-canvas">
+          <Markdown className="mt-0.5 text-[15px] leading-relaxed text-ink">
+            {c.body}
+          </Markdown>
+        </Fold>
+      </div>
     </li>
   );
 }
@@ -157,7 +172,6 @@ export function CommentBox({
 
   return (
     <form
-      className="p-3"
       onSubmit={(e) => {
         e.preventDefault();
         if (!body.trim()) return;
@@ -204,7 +218,7 @@ export function CommentBox({
           <ul
             role="listbox"
             aria-label="Members to mention"
-            className="absolute inset-x-0 bottom-full z-10 mb-1 overflow-hidden rounded-xl bg-surface shadow-lg ring-1 ring-hairline"
+            className="absolute inset-x-0 bottom-full z-10 mb-1 overflow-hidden rounded-2xl bg-surface p-1 shadow-lift"
           >
             {matches.map((m, i) => (
               <li key={m.handle} role="option" aria-selected={i === 0}>
@@ -213,7 +227,7 @@ export function CommentBox({
                   // Keep the textarea's focus (and the phone's keyboard).
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => pick(m)}
-                  className={`flex w-full items-baseline gap-2 px-3 py-2.5 text-left ${i === 0 ? 'bg-sunken/70' : ''} hover:bg-sunken`}
+                  className={`flex w-full items-baseline gap-2 rounded-xl px-3 py-2.5 text-left ${i === 0 ? 'bg-sunken' : ''} hover:bg-sunken`}
                 >
                   <span className="font-medium">@{m.handle}</span>
                   <span className="truncate text-sm text-ink-3">
@@ -228,7 +242,7 @@ export function CommentBox({
       </div>
 
       {pausable && (
-        <label className="mt-2.5 flex items-start gap-2.5 rounded-xl bg-primary-soft/60 p-2.5 text-sm text-on-primary-soft">
+        <label className="mt-2.5 flex items-start gap-2.5 rounded-2xl bg-primary-soft p-3 text-sm text-on-primary-soft">
           <input
             type="checkbox"
             checked={pause}
@@ -282,8 +296,8 @@ export function PostedNote({ c }: { c: Posted }) {
   );
 }
 
-// A part of the page with comments: the newest few, and "Comment" on the
-// heading to write one.
+// A part of the page with comments: the newest few, and under them a box
+// to write one, which opens into the composer when tapped.
 export function CommentsCard({
   title = 'Comments',
   board,
@@ -291,6 +305,7 @@ export function CommentsCard({
   comments,
   step,
   stepTitle,
+  shown,
 }: {
   title?: string;
   board: string;
@@ -298,29 +313,33 @@ export function CommentsCard({
   comments: Comment[];
   step?: CommentStep; // new comments are about this step
   stepTitle?: (path: string) => string | undefined;
+  shown?: number;
 }) {
+  const me = useHandle();
+  const member = useMember(board);
   const c = useComposer({ board, task, step });
   return (
-    <section>
-      <Heading
-        right={
-          !c.open && (
-            <HeadingAction onClick={c.start}>
-              <IconMessagePlus size={16} aria-hidden /> Comment
-            </HeadingAction>
-          )
-        }
-      >
-        {title}
-      </Heading>
-      {comments.length === 0 && !c.box ? (
-        <p className="px-1 text-sm text-ink-3">No comments yet.</p>
-      ) : (
-        <Card className="divide-y divide-hairline overflow-visible">
-          <CommentList comments={comments} stepTitle={stepTitle} />
-          {c.box}
-        </Card>
-      )}
-    </section>
+    <Part title={title} count={comments.length || undefined}>
+      <CommentList comments={comments} stepTitle={stepTitle} shown={shown} />
+      <div className={comments.length > 0 ? 'mt-5' : ''}>
+        {c.open ? (
+          <div className="rounded-[22px] bg-surface p-3 shadow-lift">
+            {c.box}
+          </div>
+        ) : (
+          <>
+            {c.box && <div className="mb-3">{c.box}</div>}
+            <button
+              type="button"
+              onClick={c.start}
+              className="flex h-11 w-full items-center gap-3 rounded-full bg-sunken pr-4 pl-2 text-left text-[15px] text-ink-3 transition-colors hover:bg-sunken-2"
+            >
+              {me && <Avatar who={me} member={member(me)} size={28} />}
+              Comment, or steer the work…
+            </button>
+          </>
+        )}
+      </div>
+    </Part>
   );
 }

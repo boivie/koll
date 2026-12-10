@@ -205,9 +205,7 @@ export function useComposer({
       onCancel={() => setOpen(false)}
     />
   ) : posted ? (
-    <div className="px-4 py-3">
-      <PostedNote c={posted} />
-    </div>
+    <PostedNote c={posted} />
   ) : null;
   return {
     open,

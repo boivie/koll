@@ -53,9 +53,9 @@ import {
   Card,
   ErrorLine,
   ErrorNote,
-  Heading,
-  HeadingAction,
   inputCls,
+  Part,
+  PartAction,
 } from '../../ui';
 import { Avatar, Who } from '../Avatar';
 import { AddStep } from '../plan/AddStep';
@@ -63,8 +63,8 @@ import { StepEditor } from '../plan/StepEditor';
 import { StepBody } from '../step/StepBody';
 import { StateIcon } from '../step/StepState';
 
-// The plan: steps grouped under their sections, in one card. A task with
-// only its default section is a plain list. A section whose steps are all
+// The plan: steps grouped under their sections, on the canvas with no card
+// around them. A task with only its default section is a plain list. A section whose steps are all
 // finished starts folded, and so do the finished steps of a plain list:
 // what is left to do comes first.
 //
@@ -72,9 +72,9 @@ import { StateIcon } from '../step/StepState';
 // StateIcon), its title, and one short word on the right about what it
 // waits on. Finished steps are history and take less room and less ink;
 // when and by whom is in the tooltip. Lines are not ruled: spacing and the
-// hover say where one ends. An open step is the exception: hairlines above
-// and below set it apart from its neighbours, and a thread from its mark
-// runs down beside what it holds (see openCls).
+// hover say where one ends. An open step is lifted off the canvas onto a
+// surface of its own, and a thread from its mark runs down beside what it
+// holds (see openCls).
 //
 // A step's permalink is the task page with #step-<slug>: the step is
 // unfolded (its section and the finished list too), scrolled to, focused
@@ -97,47 +97,47 @@ export function Plan({ task }: { task: Task }) {
     const live = steps.filter((s) => !finished(s.state));
     const done = steps.filter((s) => finished(s.state));
     body = empty ? (
-      <Card className="flex flex-col items-center px-6 py-8 text-center">
+      <div className="flex flex-col items-center rounded-[24px] bg-sunken/70 px-6 py-8 text-center">
         <p className="text-sm text-ink-3">No steps yet.</p>
-        <Button className="mt-3" onClick={() => setEditing(true)}>
+        <Button className="mt-3 bg-surface" onClick={() => setEditing(true)}>
           <IconPlus size={16} aria-hidden /> Add steps
         </Button>
-      </Card>
+      </div>
     ) : (
-      <Card className="p-1.5">
+      <div className="-mx-2.5">
         <StepList steps={live} sections={sections} />
         {done.length > 0 && <FinishedSteps steps={done} sections={sections} />}
-      </Card>
+      </div>
     );
   } else {
     body = (
-      <Card className="space-y-1 p-1.5">
+      <div className="-mx-2.5 space-y-2">
         {sections.map((s) => (
           <SectionGroup key={s.slug} task={task} section={s} />
         ))}
-      </Card>
+      </div>
     );
   }
+  const p = progress(sections.flatMap((s) => s.steps));
 
   return (
-    <section>
-      <Heading
-        right={
-          editing ? (
-            <HeadingAction pressed onClick={() => setEditing(false)}>
-              <IconCheck size={16} aria-hidden /> Done
-            </HeadingAction>
-          ) : (
-            <HeadingAction onClick={() => setEditing(true)}>
-              <IconPencil size={16} aria-hidden /> Edit
-            </HeadingAction>
-          )
-        }
-      >
-        Plan
-      </Heading>
+    <Part
+      title="Plan"
+      count={p.total > 0 ? `${p.done} of ${p.total} done` : undefined}
+      action={
+        editing ? (
+          <PartAction pressed onClick={() => setEditing(false)}>
+            <IconCheck size={15} aria-hidden /> Done
+          </PartAction>
+        ) : (
+          <PartAction onClick={() => setEditing(true)}>
+            <IconPencil size={15} aria-hidden /> Edit
+          </PartAction>
+        )
+      }
+    >
       {body}
-    </section>
+    </Part>
   );
 }
 
@@ -189,18 +189,15 @@ function FinishedSteps({
 }
 
 // The look every line of the plan shares: a row with rounded ends that
-// lights up under the pointer.
+// takes a tone under the pointer.
 const lineCls =
-  'flex w-full items-center gap-2.5 rounded-lg px-2.5 text-left transition-colors hover:bg-sunken/70';
+  'flex w-full items-center gap-2.5 rounded-xl px-2.5 text-left transition-colors hover:bg-sunken';
 
-// An open step, set apart from its neighbours by a hairline above and below
-// and some room, on the card's own white: a tint would cost the contrast
-// of everything inside it. The first and last of a list need only one rule,
-// and two open steps in a row share the one between them: a step marked
-// data-open drops its top rule when the step before it is open too. The
-// room is padding, not margin, so it is even on both sides of that rule.
+// An open step, lifted off the canvas onto a white surface of its own with
+// some room around it: what is being worked on is the one thing raised.
+// Its row stops lighting up there, as the whole surface is the step.
 const openCls =
-  'border-y border-hairline py-2 first:border-t-0 last:border-b-0 [[data-open]+&]:border-t-0';
+  'my-2 rounded-[20px] bg-surface shadow-lift [&>button]:hover:bg-transparent';
 
 // What an open step holds, under its title. From a phone's width up, a
 // thread runs down from the step's mark beside it: what it holds belongs
@@ -238,7 +235,7 @@ function SectionGroup({ task, section }: { task: Task; section: Section }) {
         className={`${lineCls} h-9`}
       >
         <Fold open={open} />
-        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold tracking-[0.01em] text-ink-2">
+        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">
           {section.title}
         </span>
         <Progress done={p.done} total={p.total} />
@@ -262,7 +259,7 @@ function Progress({ done, total }: { done: number; total: number }) {
   return (
     <span className="flex shrink-0 items-center gap-2 text-xs text-ink-3 tabular-nums">
       <span
-        className="h-[3px] w-8 overflow-hidden rounded-full bg-hairline"
+        className="h-1 w-10 overflow-hidden rounded-full bg-sunken-2"
         aria-hidden
       >
         <span
@@ -335,14 +332,14 @@ function StepRow({
       ref={row}
       id={`step-${step.slug}`}
       data-open={open || undefined}
-      className={`scroll-mt-20 ${open ? openCls : 'rounded-lg'} ${targeted ? 'rounded-lg ring-2 ring-primary/40' : ''}`}
+      className={`scroll-mt-20 ${open ? openCls : 'rounded-xl'} ${targeted ? 'ring-2 ring-primary/40' : ''}`}
     >
       <button
         type="button"
         aria-expanded={open}
         onClick={() => setOpen(!open)}
         title={hint}
-        className={`${lineCls} outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${done ? 'min-h-8 py-1' : 'min-h-10 py-2'}`}
+        className={`${lineCls} outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${done ? 'min-h-8 py-1' : 'min-h-10 py-2'} ${open ? 'min-h-12 py-3' : ''}`}
       >
         <StateIcon step={step} size={done ? 16 : 18} />
         <span
@@ -930,9 +927,9 @@ function EditStepRow({
   return (
     <li
       data-open={editing || undefined}
-      className={editing ? openCls : 'rounded-lg'}
+      className={editing ? openCls : 'rounded-xl'}
     >
-      <div className="flex items-center gap-0.5 rounded-lg pl-2.5 hover:bg-sunken/70">
+      <div className="flex items-center gap-0.5 rounded-xl pl-2.5 hover:bg-sunken">
         <StateIcon step={step} />
         <span
           className={`ml-2 min-w-0 flex-1 truncate text-[15px] font-[450] ${finished(step.state) ? 'text-ink-3' : ''} ${step.state === 'dropped' ? 'line-through' : ''}`}
@@ -1019,7 +1016,7 @@ function IconButton({
       aria-pressed={pressed}
       disabled={disabled}
       onClick={onClick}
-      className={`flex size-9 shrink-0 items-center justify-center rounded-lg text-ink-3 hover:bg-sunken hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent ${pressed ? 'bg-primary-soft text-on-primary-soft' : ''}`}
+      className={`flex size-9 shrink-0 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-sunken-2 hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent ${pressed ? 'bg-primary-soft text-on-primary-soft' : ''}`}
     >
       {children}
     </button>

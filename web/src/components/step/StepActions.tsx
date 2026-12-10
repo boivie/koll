@@ -128,101 +128,103 @@ export function StepActions({
       {step.state === 'open' && !step.ready && step.kind === 'work' && (
         <Held step={step} />
       )}
-      {has('startnow') && (
-        <Button
-          tone="primary"
-          big
-          className="w-full"
-          disabled={busy}
-          onClick={() => startNow.mutate({ params: { path } })}
-        >
-          <IconPlayerTrackNext size={18} aria-hidden />
-          {startNow.isPending ? 'Starting…' : 'Do it now'}
-        </Button>
-      )}
-      {doneIsPrimary && (
-        <Button
-          tone="primary"
-          big
-          className="w-full"
-          disabled={busy}
-          onClick={markDone}
-        >
-          <IconCheck size={18} aria-hidden />
-          {complete.isPending ? 'Saving…' : doneLabel}
-        </Button>
-      )}
+      <div className="flex flex-wrap items-center gap-2">
+        {has('startnow') && (
+          <Button
+            tone="primary"
+            big
+            className="w-full sm:h-9 sm:w-auto sm:px-5 sm:text-sm"
+            disabled={busy}
+            onClick={() => startNow.mutate({ params: { path } })}
+          >
+            <IconPlayerTrackNext size={18} aria-hidden />
+            {startNow.isPending ? 'Starting…' : 'Do it now'}
+          </Button>
+        )}
+        {doneIsPrimary && (
+          <Button
+            tone="primary"
+            big
+            className="w-full sm:h-9 sm:w-auto sm:px-5 sm:text-sm"
+            disabled={busy}
+            onClick={markDone}
+          >
+            <IconCheck size={18} aria-hidden />
+            {complete.isPending ? 'Saving…' : doneLabel}
+          </Button>
+        )}
 
-      <div className="mt-2 flex flex-wrap gap-2">
-        {has('complete') && !doneIsPrimary && (
-          <Button disabled={busy} onClick={markDone}>
-            <IconCheck size={16} aria-hidden /> {doneLabel}
-          </Button>
-        )}
-        {has('claim') && (
-          <Button
-            disabled={busy}
-            onClick={() => claim.mutate({ params: { path } })}
-          >
-            <IconPlayerPlay size={16} aria-hidden /> Start
-          </Button>
-        )}
-        {has('release') && (
-          <Button
-            disabled={busy}
-            onClick={() => release.mutate({ params: { path } })}
-          >
-            <IconHandStop size={16} aria-hidden /> Release
-          </Button>
-        )}
-        {has('resume') && (
-          <Button
-            disabled={busy}
-            onClick={() => resume.mutate({ params: { path } })}
-          >
-            {step.wait?.flavor === 'wait' ? (
-              <>
-                <IconEye size={16} aria-hidden /> Look now
-              </>
-            ) : (
-              <>
-                <IconPlayerPlay size={16} aria-hidden /> Resume
-              </>
-            )}
-          </Button>
-        )}
-        {has('notyet') && (
-          <Toggle
-            open={form === 'notyet'}
-            onClick={() => setForm(form === 'notyet' ? undefined : 'notyet')}
-          >
-            <IconClockPause size={16} aria-hidden /> Not yet
-          </Toggle>
-        )}
-        {has('wait') && (
-          <Toggle
-            open={form === 'wait'}
-            onClick={() => setForm(form === 'wait' ? undefined : 'wait')}
-          >
-            <IconClockPause size={16} aria-hidden /> Wait on something
-          </Toggle>
-        )}
-        {has('reopen') && (
-          <Toggle
-            open={form === 'reopen'}
-            onClick={() => setForm(form === 'reopen' ? undefined : 'reopen')}
-          >
-            <IconArrowBackUp size={16} aria-hidden /> Reopen
-          </Toggle>
-        )}
-        {has('drop') && (
-          <Toggle
-            open={form === 'drop'}
-            onClick={() => setForm(form === 'drop' ? undefined : 'drop')}
-          >
-            <IconTrash size={16} aria-hidden /> Drop
-          </Toggle>
-        )}
+        <div className="contents">
+          {has('complete') && !doneIsPrimary && (
+            <Button disabled={busy} onClick={markDone}>
+              <IconCheck size={16} aria-hidden /> {doneLabel}
+            </Button>
+          )}
+          {has('claim') && (
+            <Button
+              disabled={busy}
+              onClick={() => claim.mutate({ params: { path } })}
+            >
+              <IconPlayerPlay size={16} aria-hidden /> Start
+            </Button>
+          )}
+          {has('release') && (
+            <Button
+              disabled={busy}
+              onClick={() => release.mutate({ params: { path } })}
+            >
+              <IconHandStop size={16} aria-hidden /> Release
+            </Button>
+          )}
+          {has('resume') && (
+            <Button
+              disabled={busy}
+              onClick={() => resume.mutate({ params: { path } })}
+            >
+              {step.wait?.flavor === 'wait' ? (
+                <>
+                  <IconEye size={16} aria-hidden /> Look now
+                </>
+              ) : (
+                <>
+                  <IconPlayerPlay size={16} aria-hidden /> Resume
+                </>
+              )}
+            </Button>
+          )}
+          {has('notyet') && (
+            <Toggle
+              open={form === 'notyet'}
+              onClick={() => setForm(form === 'notyet' ? undefined : 'notyet')}
+            >
+              <IconClockPause size={16} aria-hidden /> Not yet
+            </Toggle>
+          )}
+          {has('wait') && (
+            <Toggle
+              open={form === 'wait'}
+              onClick={() => setForm(form === 'wait' ? undefined : 'wait')}
+            >
+              <IconClockPause size={16} aria-hidden /> Wait on something
+            </Toggle>
+          )}
+          {has('reopen') && (
+            <Toggle
+              open={form === 'reopen'}
+              onClick={() => setForm(form === 'reopen' ? undefined : 'reopen')}
+            >
+              <IconArrowBackUp size={16} aria-hidden /> Reopen
+            </Toggle>
+          )}
+          {has('drop') && (
+            <Toggle
+              open={form === 'drop'}
+              onClick={() => setForm(form === 'drop' ? undefined : 'drop')}
+            >
+              <IconTrash size={16} aria-hidden /> Drop
+            </Toggle>
+          )}
+        </div>
       </div>
 
       {missingErr ? (
@@ -316,7 +318,11 @@ function Toggle({
 type StepPath = { board: string; task: string; step: string };
 
 function Panel({ children }: { children: ReactNode }) {
-  return <div className="mt-3 rounded-xl bg-sunken/70 p-3">{children}</div>;
+  return (
+    <div className="mt-3 rounded-[20px] bg-sunken/70 p-3 [&_:is(input,textarea,select)]:bg-surface">
+      {children}
+    </div>
+  );
 }
 
 // Times the server reads in the member's own zone; the common ones are a
@@ -339,7 +345,7 @@ function Chips({
           key={c}
           type="button"
           onClick={() => onChange(c)}
-          className={`rounded-full px-2.5 py-1 text-xs font-medium ${value === c ? 'bg-ink text-surface' : 'bg-surface text-ink-2 shadow-card hover:text-ink'}`}
+          className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${value === c ? 'bg-ink text-surface' : 'bg-surface text-ink-2 hover:text-ink'}`}
         >
           {c}
         </button>

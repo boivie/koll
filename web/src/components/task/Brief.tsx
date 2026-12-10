@@ -1,33 +1,38 @@
 import { Link } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import {
   IconAlertTriangle,
-  IconArrowLeft,
   IconBell,
+  IconCalendarDue,
+  IconChevronDown,
   IconCircleCheck,
-  IconDots,
   IconPencil,
   IconPlus,
   IconTrash,
 } from '@tabler/icons-react';
 import { $api, errCode } from '../../api/client';
-import { useHandle, useTimeZone } from '../../api/me';
-import { useAfterWrite, type Task } from '../../api/task';
+import { useHandle, useMe, useTimeZone } from '../../api/me';
+import { useAfterWrite, useMember, type Task } from '../../api/task';
 import { useNow } from '../../now';
-import { ago, readableTimes } from '../../time';
+import { ago, readableTimes, shortDate } from '../../time';
+import { ownerText, progress, whoseTurn } from '../../task/logic';
+import { InRail } from '../../rail';
 import {
   Button,
-  Card,
-  Due,
   ErrorLine,
   inputCls,
-  Pill,
-  type Tone,
+  Part,
+  PartAction,
+  partActionCls,
 } from '../../ui';
 import { isLinkKey } from '../../links';
 import { LinkedText } from '../LinkedText';
+import { Avatar } from '../Avatar';
+import { boardHue } from '../../boards';
+import { BoardMark } from '../BoardMark';
 import { Fold } from '../Fold';
 import { Markdown } from '../Markdown';
+import { TaskMark } from '../step/StepState';
 
 type State = Task['state'];
 
@@ -38,56 +43,269 @@ const stateLabel: Record<State, string> = {
   abandoned: 'Abandoned',
 };
 
-const stateTone: Record<State, Tone> = {
-  active: 'primary',
-  on_hold: 'warn',
-  done: 'ok',
-  abandoned: 'neutral',
-};
+// The top of a task: the board it is on, its title, the summary under it,
+// and, where there is no column beside the page for them, its properties
+// on one quiet line. Its state is changed from there, or from the column.
+export function TaskHeader({
+  task,
+  properties,
+}: {
+  task: Task;
+  properties: boolean; // show the properties line: there is no column
+}) {
+  const [changing, setChanging] = useState(false);
+  const hue = boardHue(task.board);
+  return (
+    <header>
+      <Wash hue={hue} />
+      <BoardLink board={task.board} />
+      <h1 className="mt-3 text-[28px] leading-[1.15] font-semibold tracking-[-0.025em] text-balance text-ink sm:text-[32px]">
+        {task.title}
+      </h1>
+      {task.state_reason && task.state !== 'active' && (
+        <p className="mt-2 text-[15px] text-ink-2">{task.state_reason}</p>
+      )}
+      <Summary task={task} hue={hue} />
+      {properties && (
+        <>
+          <PropertyLine
+            task={task}
+            changing={changing}
+            onChange={() => setChanging(!changing)}
+          />
+          {changing && (
+            <StateForm task={task} onDone={() => setChanging(false)} />
+          )}
+        </>
+      )}
+    </header>
+  );
+}
 
-// The top of a task: where it lives, its title, state, driver and due,
-// and the menu that changes its state.
-export function TaskHeader({ task }: { task: Task }) {
+// A wash of the board's colour behind the top of the page, from the top
+// bar down to about the title, fading into the canvas: the task is known
+// as the board's before a word is read. It is light enough that text in
+// ink sits on it as on the canvas.
+function Wash({ hue }: { hue: number }) {
+  return (
+    <div
+      aria-hidden
+      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[380px]"
+      style={{
+        background: `radial-gradient(110% 100% at 30% 0%, oklch(0.935 0.045 ${hue} / 0.9) 0%, oklch(0.96 0.025 ${hue} / 0.5) 45%, transparent 100%)`,
+      }}
+    />
+  );
+}
+
+// The board a task is on, by its mark and name: the way back to it.
+function BoardLink({ board }: { board: string }) {
+  const name = useMe().data?.boards?.find((b) => b.slug === board)?.name;
+  return (
+    <Link
+      to="/$board"
+      params={{ board }}
+      className="-ml-1.5 inline-flex h-8 items-center gap-2 rounded-full pr-3 pl-1.5 text-[13px] font-medium text-ink-2 transition-colors hover:bg-sunken hover:text-ink"
+    >
+      <BoardMark slug={board} name={name} size={20} />
+      {name ?? board}
+    </Link>
+  );
+}
+
+// The face of a task's state: its mark (how far the plan has come, or
+// paused, done, dropped) and its word. It opens the form that changes it.
+function StateButton({
+  task,
+  changing,
+  onChange,
+  className = '',
+}: {
+  task: Task;
+  changing: boolean;
+  onChange: () => void;
+  className?: string;
+}) {
+  const p = progress(task.sections.flatMap((s) => s.steps));
+  return (
+    <button
+      type="button"
+      aria-label={`State: ${stateLabel[task.state]}. Change the task's state`}
+      aria-expanded={changing}
+      onClick={onChange}
+      className={`inline-flex h-8 items-center gap-2 rounded-full px-2.5 font-medium text-ink transition-colors hover:bg-sunken aria-expanded:bg-sunken ${className}`}
+    >
+      <TaskMark state={task.state} done={p.done} total={p.total} size={16} />
+      {stateLabel[task.state]}
+      <IconChevronDown size={14} className="text-ink-3" aria-hidden />
+    </button>
+  );
+}
+
+// The properties on a phone: state (a button), whose turn it is when it
+// is the member's, the due date and the driver, on one line that wraps.
+function PropertyLine({
+  task,
+  changing,
+  onChange,
+}: {
+  task: Task;
+  changing: boolean;
+  onChange: () => void;
+}) {
   const me = useHandle();
+  const tz = useTimeZone();
   const now = useNow();
-  const [menu, setMenu] = useState(false);
+  const member = useMember(task.board);
+  const mine = whoseTurn(
+    task.sections.flatMap((s) => s.steps),
+    me
+  ).find((t) => t.who === me);
   const overdue =
     !!task.due && task.state === 'active' && new Date(task.due) < now;
   return (
-    <header className="mb-4">
-      <Link
-        to="/$board"
-        params={{ board: task.board }}
-        className="mb-2 inline-flex items-center gap-1 text-sm font-medium text-ink-3 hover:text-ink"
-      >
-        <IconArrowLeft size={16} aria-hidden /> {task.board}
-      </Link>
-      <div className="flex items-start gap-2">
-        <h1 className="min-w-0 flex-1 text-2xl leading-tight font-semibold tracking-tight">
-          {task.title}
-        </h1>
-        <button
-          type="button"
-          aria-label="Change the task's state"
-          aria-expanded={menu}
-          onClick={() => setMenu(!menu)}
-          className="-mr-2 flex size-10 shrink-0 items-center justify-center rounded-xl text-ink-3 hover:bg-sunken"
-        >
-          <IconDots size={20} />
-        </button>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        <Pill tone={stateTone[task.state]}>{stateLabel[task.state]}</Pill>
-        <Due due={task.due} overdue={overdue} />
-        <span className="text-xs text-ink-3">
-          driven by {task.driver === me ? 'you' : task.driver}
+    <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-ink-2">
+      <StateButton
+        task={task}
+        changing={changing}
+        onChange={onChange}
+        className="-ml-2.5"
+      />
+      {mine && (
+        <span className="font-medium text-primary">
+          Your turn{mine.steps > 1 ? ` · ${mine.steps} steps` : ''}
         </span>
-      </div>
-      {task.state_reason && task.state !== 'active' && (
-        <p className="mt-1.5 text-sm text-ink-2">{task.state_reason}</p>
       )}
-      {menu && <StateForm task={task} onDone={() => setMenu(false)} />}
-    </header>
+      {task.due && (
+        <span
+          className={`inline-flex items-center gap-1.5 ${overdue ? 'font-medium text-err' : ''}`}
+        >
+          <IconCalendarDue size={15} className="opacity-70" aria-hidden />
+          {overdue ? 'Overdue, ' : 'Due '}
+          {shortDate(new Date(task.due), now, tz)}
+        </span>
+      )}
+      <span className="inline-flex items-center gap-1.5">
+        <Avatar who={task.driver} member={member(task.driver)} size={18} />
+        Driven by {ownerText(task.driver, me)}
+      </span>
+    </div>
+  );
+}
+
+// The column beside a task on a wide screen, as an issue tracker keeps
+// one: the task's properties, then its Decisions, then whatever else the
+// page hands it (the case file, sessions). Labels on the left, values on
+// the right, no card around them.
+export function TaskRail({
+  task,
+  children,
+}: {
+  task: Task;
+  children?: ReactNode;
+}) {
+  return (
+    <aside
+      aria-label="About the task"
+      className="sticky top-14 -mx-3 max-h-[calc(100dvh-3.5rem)] space-y-8 self-start overflow-y-auto overscroll-contain px-3 pt-1 pb-10 [scrollbar-width:thin]"
+    >
+      <InRail.Provider value={true}>
+        <Properties task={task} />
+        <AskedToLook task={task} />
+        <Decisions task={task} stacked />
+        {children}
+      </InRail.Provider>
+    </aside>
+  );
+}
+
+function Properties({ task }: { task: Task }) {
+  const me = useHandle();
+  const tz = useTimeZone();
+  const now = useNow();
+  const member = useMember(task.board);
+  const [changing, setChanging] = useState(false);
+  const steps = task.sections.flatMap((s) => s.steps);
+  const p = progress(steps);
+  const turn = task.state === 'active' ? whoseTurn(steps, me) : [];
+  const overdue =
+    !!task.due && task.state === 'active' && new Date(task.due) < now;
+  return (
+    <div>
+      <dl className="text-sm">
+        <Property label="State">
+          <StateButton
+            task={task}
+            changing={changing}
+            onChange={() => setChanging(!changing)}
+            className="-ml-2.5"
+          />
+        </Property>
+        {turn.length > 0 && (
+          <Property label="Turn">
+            <span className="flex flex-col gap-1.5 py-1.5">
+              {turn.map((t) => (
+                <span key={t.who} className="flex items-center gap-2">
+                  {t.who ? (
+                    <Avatar who={t.who} member={member(t.who)} size={20} />
+                  ) : (
+                    <span className="size-5 rounded-full border border-dashed border-ink-3/60" />
+                  )}
+                  <span
+                    className={
+                      t.who === me ? 'font-medium text-primary' : 'text-ink'
+                    }
+                  >
+                    {t.who === me ? 'You' : ownerText(t.who, me)}
+                  </span>
+                  <span className="text-ink-3 tabular-nums">
+                    {t.steps} {t.steps === 1 ? 'step' : 'steps'}
+                  </span>
+                </span>
+              ))}
+            </span>
+          </Property>
+        )}
+        <Property label="Driver">
+          <Avatar who={task.driver} member={member(task.driver)} size={20} />
+          <span>{task.driver === me ? 'You' : task.driver}</span>
+        </Property>
+        {task.due && (
+          <Property label="Due">
+            <span className={overdue ? 'font-medium text-err' : ''}>
+              {shortDate(new Date(task.due), now, tz)}
+              {overdue && ', overdue'}
+            </span>
+          </Property>
+        )}
+        {p.total > 0 && (
+          <Property label="Progress">
+            <span
+              className="h-1.5 w-16 overflow-hidden rounded-full bg-sunken-2"
+              aria-hidden
+            >
+              <span
+                className="block h-full rounded-full bg-ok"
+                style={{ width: `${(p.done / p.total) * 100}%` }}
+              />
+            </span>
+            <span className="text-ink-2 tabular-nums">
+              {p.done} of {p.total}
+            </span>
+          </Property>
+        )}
+      </dl>
+      {changing && <StateForm task={task} onDone={() => setChanging(false)} />}
+    </div>
+  );
+}
+
+function Property({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid grid-cols-[4.75rem_minmax(0,1fr)] items-start gap-x-3">
+      <dt className="py-2 text-[13px] leading-4 text-ink-3">{label}</dt>
+      <dd className="flex min-h-8 min-w-0 items-center gap-2">{children}</dd>
+    </div>
   );
 }
 
@@ -125,7 +343,7 @@ function StateForm({
   );
   return (
     <form
-      className="mt-3 rounded-2xl bg-surface p-3 shadow-card"
+      className="mt-3 rounded-[22px] bg-surface p-3 shadow-lift"
       onSubmit={(e) => {
         e.preventDefault();
         if (!state) return;
@@ -136,14 +354,14 @@ function StateForm({
       }}
     >
       <fieldset>
-        <legend className="mb-2 text-sm font-medium text-ink-2">
+        <legend className="mb-2 px-1 text-sm font-medium text-ink-2">
           Change the task to
         </legend>
         <div className="space-y-1">
           {choices.map((s) => (
             <label
               key={s}
-              className={`flex cursor-pointer items-start gap-2.5 rounded-xl p-2.5 ${state === s ? 'bg-primary-soft' : 'hover:bg-sunken'}`}
+              className={`flex cursor-pointer items-start gap-2.5 rounded-2xl p-2.5 transition-colors ${state === s ? 'bg-primary-soft' : 'hover:bg-sunken'}`}
             >
               <input
                 type="radio"
@@ -180,71 +398,90 @@ function StateForm({
   );
 }
 
-// The Task Brief: where things stand (summary), what is settled
-// (Decisions), and the description, folded when it is long. The summary
-// and the Decisions are edited in place.
-export function Brief({ task }: { task: Task }) {
-  const [adding, setAdding] = useState(false);
-  const [editingSummary, setEditingSummary] = useState(false);
-  const hasDecisions = task.decisions.length > 0;
+// Where the task stands: the summary, right under the title, on a card of
+// the board's own colour: bright and muted, a container of the wash behind
+// it, so the one paragraph every visit reads is found before anything
+// else, and the ink on it keeps its full contrast. A tap edits it; with
+// none yet, a way to add one.
+function Summary({ task, hue }: { task: Task; hue: number }) {
+  const [editing, setEditing] = useState(false);
+  if (editing) {
+    return (
+      <div className="mt-4">
+        <SummaryEditor task={task} onClose={() => setEditing(false)} />
+      </div>
+    );
+  }
+  if (!task.summary) {
+    return (
+      <div className="mt-3">
+        <AddButton onClick={() => setEditing(true)}>Add a summary</AddButton>
+      </div>
+    );
+  }
   return (
-    <Card className="divide-y divide-hairline">
-      {editingSummary ? (
-        <SummaryEditor task={task} onClose={() => setEditingSummary(false)} />
-      ) : (
-        task.summary && (
-          <button
-            type="button"
-            onClick={() => setEditingSummary(true)}
-            className="group flex w-full items-start gap-2 px-4 py-3.5 text-left"
-            aria-label="Edit the summary"
-          >
-            <span className="min-w-0 flex-1">
-              <Caption>Summary</Caption>
-              <span className="block text-[15px] leading-relaxed text-ink">
-                {task.summary}
-              </span>
-            </span>
-            <IconPencil
-              size={16}
-              className="shrink-0 text-ink-3 opacity-60 group-hover:opacity-100"
-              aria-hidden
-            />
-          </button>
-        )
-      )}
-      {hasDecisions && (
-        <div className="pt-3.5 pb-1.5">
-          <div className="px-4">
-            <Caption>Decisions</Caption>
-          </div>
-          <ul>
-            {task.decisions.map((d) => (
-              <DecisionRow key={d.key} task={task} d={d} />
-            ))}
-          </ul>
-        </div>
-      )}
-      {adding && <DecisionForm task={task} onClose={() => setAdding(false)} />}
-      {task.description && <Description text={task.description} />}
-      {(!adding || (!task.summary && !editingSummary)) && (
-        <div className="flex flex-wrap gap-1 px-2 py-1.5">
-          {!task.summary && !editingSummary && (
-            <AddButton onClick={() => setEditingSummary(true)}>
-              Add a summary
-            </AddButton>
-          )}
-          {!adding && (
-            <AddButton onClick={() => setAdding(true)}>
-              Add a decision
-            </AddButton>
-          )}
-        </div>
-      )}
-    </Card>
+    <button
+      type="button"
+      onClick={() => setEditing(true)}
+      title="Edit the summary"
+      style={{ '--hue': hue } as CSSProperties}
+      className="group relative mt-4 block w-full rounded-[22px] bg-[oklch(0.95_0.04_var(--hue))] px-4 pt-3 pb-3.5 text-left transition-colors hover:bg-[oklch(0.935_0.05_var(--hue))] sm:px-5"
+    >
+      <span className="mb-1 flex items-center justify-between text-[12.5px] font-semibold text-[oklch(0.44_0.1_var(--hue))]">
+        Summary
+        <IconPencil
+          size={15}
+          className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          aria-hidden
+        />
+      </span>
+      <span className="block text-base leading-[1.55] text-pretty text-ink sm:text-[17px]">
+        {task.summary}
+      </span>
+    </button>
   );
 }
 
+// The Decisions: lasting facts, key and value, and a way to add one. In
+// the column beside the page (stacked) the value goes under its key, as
+// the column is narrow; in the page the two share a line.
+export function Decisions({
+  task,
+  stacked,
+}: {
+  task: Task;
+  stacked?: boolean;
+}) {
+  const [adding, setAdding] = useState(false);
+  const has = task.decisions.length > 0;
+  return (
+    <Part
+      title="Decisions"
+      action={
+        !adding && (
+          <PartAction
+            onClick={() => setAdding(true)}
+            aria-label="Add a decision"
+          >
+            <IconPlus size={15} aria-hidden /> Add
+          </PartAction>
+        )
+      }
+    >
+      {has && (
+        <ul className="-mx-3">
+          {task.decisions.map((d) => (
+            <DecisionRow key={d.key} task={task} d={d} stacked={stacked} />
+          ))}
+        </ul>
+      )}
+      {adding && <DecisionForm task={task} onClose={() => setAdding(false)} />}
+    </Part>
+  );
+}
+
+// A quiet way to add what a part does not have yet: ink, not the accent,
+// which is kept for what is the member's turn.
 function AddButton({
   onClick,
   children,
@@ -256,7 +493,7 @@ function AddButton({
     <button
       type="button"
       onClick={onClick}
-      className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium text-primary hover:bg-primary-soft"
+      className={`${partActionCls} -ml-3`}
     >
       <IconPlus size={15} aria-hidden /> {children}
     </button>
@@ -283,14 +520,14 @@ function SummaryEditor({ task, onClose }: { task: Task; onClose: () => void }) {
     });
   return (
     <form
-      className="px-4 py-3"
+      className="-mx-3 rounded-[22px] bg-surface p-3 shadow-lift"
       onSubmit={(e) => {
         e.preventDefault();
         send(base);
       }}
     >
       <label className="block">
-        <span className="text-sm font-medium text-ink-2">Summary</span>
+        <span className="px-1 text-sm font-medium text-ink-2">Summary</span>
         <textarea
           rows={3}
           value={text}
@@ -301,7 +538,7 @@ function SummaryEditor({ task, onClose }: { task: Task; onClose: () => void }) {
         />
       </label>
       {conflict ? (
-        <div className="mt-2 rounded-xl bg-warn-soft p-3 text-sm text-on-warn-soft">
+        <div className="mt-2 rounded-2xl bg-warn-soft p-3 text-sm text-on-warn-soft">
           <p className="flex items-center gap-1.5 font-medium">
             <IconAlertTriangle size={16} aria-hidden />
             The task changed while you were writing
@@ -345,11 +582,19 @@ function SummaryEditor({ task, onClose }: { task: Task; onClose: () => void }) {
 
 type Decision = Task['decisions'][number];
 
-function DecisionRow({ task, d }: { task: Task; d: Decision }) {
+function DecisionRow({
+  task,
+  d,
+  stacked,
+}: {
+  task: Task;
+  d: Decision;
+  stacked?: boolean;
+}) {
   const [editing, setEditing] = useState(false);
   if (editing) {
     return (
-      <li>
+      <li className="px-3">
         <DecisionForm task={task} d={d} onClose={() => setEditing(false)} />
       </li>
     );
@@ -360,12 +605,17 @@ function DecisionRow({ task, d }: { task: Task; d: Decision }) {
   return (
     <li
       onClick={() => setEditing(true)}
-      className="group grid cursor-pointer grid-cols-[minmax(0,auto)_1fr_auto] items-baseline gap-x-4 px-4 py-1.5 text-sm hover:bg-sunken/60"
+      className={`group grid cursor-pointer items-baseline gap-x-4 rounded-xl px-3 text-sm transition-colors hover:bg-sunken ${stacked ? 'grid-cols-[1fr_auto] py-1.5' : 'grid-cols-[minmax(0,auto)_1fr_auto] py-1.5'}`}
     >
-      <span className="truncate font-mono text-[13px] text-ink-3" title={d.key}>
+      <span
+        className={`truncate font-mono text-[12.5px] text-ink-3 ${stacked ? 'col-start-1 row-start-1' : ''}`}
+        title={d.key}
+      >
         {d.key}
       </span>
-      <span className="min-w-0 font-medium break-words whitespace-pre-wrap text-ink">
+      <span
+        className={`min-w-0 font-medium break-words whitespace-pre-wrap text-ink ${stacked ? 'col-start-1 row-start-2' : ''}`}
+      >
         <LinkedText text={d.value} />
       </span>
       <button
@@ -375,7 +625,7 @@ function DecisionRow({ task, d }: { task: Task; d: Decision }) {
           setEditing(true);
         }}
         aria-label={`Edit the decision ${d.key}`}
-        className="self-center text-ink-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+        className={`self-center text-ink-3 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 ${stacked ? 'col-start-2 row-span-2 row-start-1' : ''}`}
       >
         <IconPencil size={14} aria-hidden />
       </button>
@@ -413,7 +663,7 @@ function DecisionForm({
   const taken = !d && task.decisions.some((x) => x.key === key.trim());
   return (
     <form
-      className="space-y-2 bg-canvas/60 px-4 py-3"
+      className="my-2 space-y-2 rounded-[22px] bg-surface p-3 shadow-lift"
       onSubmit={(e) => {
         e.preventDefault();
         if (!key.trim() || !value.trim()) return;
@@ -421,10 +671,10 @@ function DecisionForm({
       }}
     >
       {d ? (
-        <p className="font-mono text-[13px] text-ink-3">{d.key}</p>
+        <p className="px-1 font-mono text-[13px] text-ink-3">{d.key}</p>
       ) : (
         <label className="block">
-          <span className="text-sm font-medium text-ink-2">Key</span>
+          <span className="px-1 text-sm font-medium text-ink-2">Key</span>
           <input
             value={key}
             onChange={(e) =>
@@ -445,7 +695,9 @@ function DecisionForm({
         </label>
       )}
       <label className="block">
-        {!d && <span className="text-sm font-medium text-ink-2">Value</span>}
+        {!d && (
+          <span className="px-1 text-sm font-medium text-ink-2">Value</span>
+        )}
         {isLinkKey(key) ? (
           <input
             type="url"
@@ -499,31 +751,25 @@ function DecisionForm({
   );
 }
 
-// Long descriptions fold: a returning reader wants the summary, not the
-// full brief every time.
-function Description({ text }: { text: string }) {
+// The description: the goal and the task's working rules. It is read when
+// the task is set up and seldom while its plan runs, so it comes below the
+// plan and starts folded to its first lines.
+export function Description({ text }: { text: string }) {
   return (
-    <div className="px-4 py-3.5">
-      <Caption>Description</Caption>
-      <Fold height={96} more="Show the full description">
-        <Markdown className="text-sm text-ink-2">{text}</Markdown>
+    <Part title="Description">
+      <Fold height={52} more="Show the full description" fade="from-canvas">
+        <Markdown className="text-[15px] leading-relaxed text-ink-2">
+          {text}
+        </Markdown>
       </Fold>
-    </div>
+    </Part>
   );
 }
 
-// Names a part of the Brief, so a reader can tell the summary (where
-// things stand now) from the description (what the task was for).
-function Caption({ children }: { children: ReactNode }) {
-  return (
-    <span className="mb-1 block text-[13px] font-medium text-ink-3">
-      {children}
-    </span>
-  );
-}
-
-// Who is asked to look at the task, and why. The member's own items can be
-// cleared here once seen; any write on the task clears them too.
+// Why the member is asked to look at the task: their own Attention items,
+// cleared here once seen (any write on the task clears them too). Who
+// else is asked is not said here, on the part of the page the member acts
+// on, but beside it (see AskedToLook).
 export function AttentionCard({ task }: { task: Task }) {
   const me = useHandle();
   const tz = useTimeZone();
@@ -537,9 +783,8 @@ export function AttentionCard({ task }: { task: Task }) {
     }
   );
   const mine = task.attention.filter((a) => a.member === me);
-  const others = task.attention.filter((a) => a.member !== me);
   const [finish, setFinish] = useState(false);
-  if (task.attention.length === 0) return null;
+  if (mine.length === 0) return null;
 
   // Every step finished and the task waiting on its driver: the next move
   // is usually to call it done, so that is one tap away.
@@ -551,64 +796,84 @@ export function AttentionCard({ task }: { task: Task }) {
     );
 
   return (
-    <div className="space-y-2">
-      {mine.length > 0 && (
-        <div className="rounded-2xl bg-warn-soft p-4 text-on-warn-soft">
-          <p className="flex items-center gap-1.5 text-[13px] font-semibold">
-            <IconBell size={16} aria-hidden /> For you
-          </p>
-          <ul className="mt-1.5 space-y-1 text-[15px] text-ink">
-            {mine.map((a) => (
-              <li key={a.id}>
-                {attentionText(a, task, now, tz)}
-                <span className="ml-1.5 text-xs text-ink-3">
-                  {ago(new Date(a.created_at), now, tz)}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {allDone && task.driver === me && (
-              <Button tone="primary" onClick={() => setFinish(true)}>
-                <IconCircleCheck size={16} aria-hidden /> Mark the task done
-              </Button>
-            )}
-            <Button
-              tone={allDone && task.driver === me ? 'ghost' : 'neutral'}
-              className="bg-surface/70"
-              disabled={ack.isPending}
-              onClick={() =>
-                ack.mutate({
-                  params: { path: { board: task.board, task: task.slug } },
-                })
-              }
-            >
-              Got it
-            </Button>
-          </div>
-          <ErrorLine error={ack.error} />
-          {finish && (
-            <StateForm
-              task={task}
-              preset="done"
-              onDone={() => setFinish(false)}
-            />
-          )}
-        </div>
-      )}
-      {others.length > 0 && (
-        <p className="px-1 text-sm text-ink-3">
-          Also asked to look:{' '}
-          {others.map((a, i) => (
-            <span key={a.id}>
-              {i > 0 && ', '}
-              <span className="font-medium text-ink-2">{a.member}</span>
-              {a.reason_text ? ` (${attentionText(a, task, now, tz)})` : ''}
+    <div className="rounded-[24px] bg-warn-soft px-5 py-4 text-on-warn-soft">
+      <p className="flex items-center gap-1.5 text-[13px] font-semibold">
+        <IconBell size={16} aria-hidden /> For you
+      </p>
+      <ul className="mt-1.5 space-y-1 text-[15px] text-ink">
+        {mine.map((a) => (
+          <li key={a.id}>
+            {attentionText(a, task, now, tz)}
+            <span className="ml-1.5 text-xs text-ink-3">
+              {ago(new Date(a.created_at), now, tz)}
             </span>
-          ))}
-        </p>
+          </li>
+        ))}
+      </ul>
+      <div className="mt-3 flex flex-wrap gap-2">
+        {allDone && task.driver === me && (
+          <Button tone="primary" onClick={() => setFinish(true)}>
+            <IconCircleCheck size={16} aria-hidden /> Mark the task done
+          </Button>
+        )}
+        <Button
+          tone={allDone && task.driver === me ? 'ghost' : 'neutral'}
+          className="bg-surface/80 hover:bg-surface"
+          disabled={ack.isPending}
+          onClick={() =>
+            ack.mutate({
+              params: { path: { board: task.board, task: task.slug } },
+            })
+          }
+        >
+          Got it
+        </Button>
+      </div>
+      <ErrorLine error={ack.error} />
+      {finish && (
+        <StateForm task={task} preset="done" onDone={() => setFinish(false)} />
       )}
     </div>
+  );
+}
+
+// Who else is asked to look at the task, and why: a quiet part of the
+// column beside the page, or of the page below the plan on a phone. Who
+// it is and the reason are for the curious, not something to act on.
+export function AskedToLook({ task }: { task: Task }) {
+  const me = useHandle();
+  const tz = useTimeZone();
+  const now = useNow();
+  const member = useMember(task.board);
+  const others = task.attention.filter((a) => a.member !== me);
+  if (others.length === 0) return null;
+  return (
+    <Part title="Asked to look" count={others.length}>
+      <ul className="space-y-2.5">
+        {others.map((a) => (
+          <li key={a.id} className="flex items-start gap-2.5">
+            <Avatar
+              who={a.member}
+              member={member(a.member)}
+              size={20}
+              className="mt-px"
+            />
+            <div className="min-w-0 flex-1">
+              <p className="text-sm leading-5 text-ink">
+                <span className="font-medium">{a.member}</span>
+                <span className="text-ink-3">
+                  {' '}
+                  · {ago(new Date(a.created_at), now, tz)}
+                </span>
+              </p>
+              <p className="text-[13px] leading-5 break-words text-ink-3">
+                {attentionText(a, task, now, tz)}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </Part>
   );
 }
 

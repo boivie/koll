@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { IconHistory } from '@tabler/icons-react';
 import { $api } from '../../api/client';
 import { chronological } from '../../history';
-import { Button, ErrorNote, Heading, Loading } from '../../ui';
+import { ErrorNote, Loading, Part, partActionCls } from '../../ui';
 import { HistoryRow } from '../HistoryRow';
 
 const PAGE = 50;
@@ -13,17 +13,20 @@ const PAGE = 50;
 export function Activity({ board, task }: { board: string; task: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <section>
-      <Heading>Activity</Heading>
+    <Part title="Activity">
       {open ? (
         <Log board={board} task={task} />
       ) : (
-        <Button className="w-full" onClick={() => setOpen(true)}>
-          <IconHistory size={16} aria-hidden />
+        <button
+          type="button"
+          className={`${partActionCls} -ml-3`}
+          onClick={() => setOpen(true)}
+        >
+          <IconHistory size={15} aria-hidden />
           Show the activity log
-        </Button>
+        </button>
       )}
-    </section>
+    </Part>
   );
 }
 
@@ -43,13 +46,13 @@ function Log({ board, task }: { board: string; task: string }) {
   if (q.error) return <ErrorNote error={q.error} />;
   const entries = chronological(q.data.pages);
   return (
-    <div className="rounded-2xl bg-surface p-1.5 shadow-card">
+    <div className="-mx-2.5">
       {q.hasNextPage && (
         <button
           type="button"
           disabled={q.isFetchingNextPage}
           onClick={() => void q.fetchNextPage()}
-          className="w-full rounded-lg px-2.5 py-2 text-left text-sm font-medium text-primary hover:bg-sunken/70 disabled:opacity-50"
+          className={`${partActionCls} ml-0 disabled:opacity-50`}
         >
           {q.isFetchingNextPage ? 'Loading…' : 'Show earlier'}
         </button>

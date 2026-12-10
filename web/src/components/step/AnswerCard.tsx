@@ -1,18 +1,20 @@
 import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
-import { IconMessageQuestion, IconSend } from '@tabler/icons-react';
+import { IconSend } from '@tabler/icons-react';
 import { $api, splitPath } from '../../api/client';
 import { useTimeZone } from '../../api/me';
-import { useAfterWrite } from '../../api/task';
+import { useAfterWrite, useMember } from '../../api/task';
 import { ownerText } from '../../task/logic';
 import { useNow } from '../../now';
 import { ago } from '../../time';
-import { Button, ErrorLine, inputCls } from '../../ui';
+import { Button, ErrorLine } from '../../ui';
+import { Avatar } from '../Avatar';
 import { Markdown } from '../Markdown';
 
 // A question put to the member: who asked, the prompt, and a box to answer
 // in. It is the most important thing on any page it is on, so it is drawn
-// in the accent colour and its button is the tallest.
+// in the accent's container, the prompt as large as the page's lead, and
+// the answer box is a white field with its button inside it.
 export function AnswerCard({
   path,
   title,
@@ -36,6 +38,7 @@ export function AnswerCard({
   const now = useNow();
   const { board, task, step } = splitPath(path);
   const afterWrite = useAfterWrite(board, task);
+  const member = useMember(board);
   const [answer, setAnswer] = useState('');
   const send = $api.useMutation(
     'post',
@@ -48,13 +51,17 @@ export function AnswerCard({
   return (
     <section
       aria-label="Question"
-      className="rounded-2xl bg-primary-soft p-4 ring-1 ring-primary/15"
+      className="rounded-[26px] bg-primary-soft p-4 sm:p-5"
     >
-      <p className="flex items-center gap-1.5 text-[13px] font-semibold text-on-primary-soft">
-        <IconMessageQuestion size={16} aria-hidden />
-        {ownerText(askedBy, me) === 'you' ? 'You asked' : `${askedBy} asks`}
-        {forOthers && ` ${to.map((t) => ownerText(t, me)).join(', ')}`}
-        <span className="ml-auto font-normal tabular-nums">
+      <p className="flex items-center gap-2 text-[13px] font-medium text-on-primary-soft">
+        <Avatar who={askedBy} member={member(askedBy)} size={22} />
+        <span className="min-w-0 truncate">
+          {ownerText(askedBy, me) === 'you'
+            ? 'You asked'
+            : `${askedBy} asks ${forOthers ? '' : 'you'}`}
+          {forOthers && ` ${to.map((t) => ownerText(t, me)).join(', ')}`}
+        </span>
+        <span className="ml-auto shrink-0 font-normal tabular-nums opacity-80">
           {ago(new Date(since), now, tz)}
         </span>
       </p>
@@ -62,16 +69,20 @@ export function AnswerCard({
         <Link
           to="/$board/$task/$step"
           params={{ board, task, step }}
-          className="mt-1.5 block font-medium text-ink hover:underline"
+          className="mt-3 block text-[13px] font-medium text-on-primary-soft/80 hover:text-on-primary-soft hover:underline"
         >
           {title}
         </Link>
       )}
       {prompt && (
-        <Markdown className="mt-2 text-[15px] text-ink">{prompt}</Markdown>
+        <Markdown
+          className={`text-[17px] leading-[1.5] font-[450] text-ink ${showTitle && title ? 'mt-1' : 'mt-3'}`}
+        >
+          {prompt}
+        </Markdown>
       )}
       <form
-        className="mt-3"
+        className="mt-4"
         onSubmit={(e) => {
           e.preventDefault();
           if (!answer.trim()) return;
@@ -87,24 +98,25 @@ export function AnswerCard({
         <label className="sr-only" htmlFor={`answer-${path}`}>
           Your answer
         </label>
-        <textarea
-          id={`answer-${path}`}
-          value={answer}
-          onChange={(e) => setAnswer(e.target.value)}
-          rows={3}
-          placeholder={forOthers ? 'Answer for them…' : 'Your answer…'}
-          className={`${inputCls} min-h-24 resize-y`}
-        />
-        <Button
-          type="submit"
-          tone="primary"
-          big
-          disabled={!answer.trim() || send.isPending}
-          className="mt-2 w-full"
-        >
-          <IconSend size={18} aria-hidden />
-          {send.isPending ? 'Sending…' : 'Send answer'}
-        </Button>
+        <div className="relative">
+          <textarea
+            id={`answer-${path}`}
+            value={answer}
+            onChange={(e) => setAnswer(e.target.value)}
+            rows={3}
+            placeholder={forOthers ? 'Answer for them…' : 'Your answer…'}
+            className="block min-h-28 w-full resize-y rounded-[20px] bg-surface px-4 pt-3 pb-14 text-base text-ink outline-none placeholder:text-ink-3 focus:ring-4 focus:ring-primary/15"
+          />
+          <Button
+            type="submit"
+            tone="primary"
+            disabled={!answer.trim() || send.isPending}
+            className="absolute right-2.5 bottom-2.5"
+          >
+            <IconSend size={16} aria-hidden />
+            {send.isPending ? 'Sending…' : 'Send answer'}
+          </Button>
+        </div>
         <ErrorLine error={send.error ?? undefined} />
       </form>
     </section>

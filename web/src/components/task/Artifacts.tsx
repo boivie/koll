@@ -1,7 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 import {
   IconAlertTriangle,
-  IconChevronDown,
   IconChevronLeft,
   IconChevronRight,
   IconDownload,
@@ -24,12 +23,12 @@ import { fileView } from '../../task/logic';
 import { ago, moment } from '../../time';
 import {
   Button,
-  Card,
   ErrorLine,
   ErrorNote,
-  Heading,
   inputCls,
   Menu,
+  Part,
+  partActionCls,
 } from '../../ui';
 import { Markdown } from '../Markdown';
 import { useAddToCaseFile } from './hooks';
@@ -55,41 +54,46 @@ export function CaseFile({
   const add = useAddToCaseFile({ board, task, step });
   const empty = artifacts.length === 0 && !add.pending;
   return (
-    <section>
-      <Heading
-        right={
-          <Menu
-            label={`Add to ${title.toLowerCase()}`}
-            items={add.items}
-            className={headingMenuCls}
-          >
-            <IconPlus size={15} aria-hidden /> Add
-          </Menu>
-        }
-      >
-        {title}
-      </Heading>
+    <Part
+      title={title}
+      count={artifacts.length || undefined}
+      action={
+        <Menu
+          label={`Add to ${title.toLowerCase()}`}
+          items={add.items}
+          className={partActionCls}
+        >
+          <IconPlus size={15} aria-hidden /> Add
+        </Menu>
+      }
+    >
       {add.inputs}
       {empty ? (
-        <p className="px-1 text-sm text-ink-3">Nothing here yet.</p>
+        <p className="text-sm text-ink-3">Nothing here yet.</p>
       ) : (
-        <Card className="divide-y divide-hairline overflow-hidden">
+        <>
           <ArtifactList
             board={board}
             task={task}
             artifacts={artifacts}
             stepTitle={stepTitle}
           />
-          {add.pending}
-        </Card>
+          {add.pending && <Adding>{add.pending}</Adding>}
+        </>
       )}
-    </section>
+    </Part>
   );
 }
 
-// The face of a Menu that sits on a heading, drawn like HeadingAction.
-const headingMenuCls =
-  '-my-1.5 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium tracking-normal text-primary normal-case hover:bg-primary-soft';
+// What is being added to a case file (an upload under way, the note or
+// link form), lifted off the page as it is worked on.
+export function Adding({ children }: { children: ReactNode }) {
+  return (
+    <div className="mt-2 overflow-hidden rounded-[22px] bg-surface shadow-lift">
+      {children}
+    </div>
+  );
+}
 
 export function ArtifactList({
   board,
@@ -104,7 +108,7 @@ export function ArtifactList({
 }) {
   if (artifacts.length === 0) return null;
   return (
-    <ul className="divide-y divide-hairline">
+    <ul className="-mx-2.5 space-y-0.5">
       {artifacts.map((a) => (
         <ArtifactRow
           key={a.id}
@@ -397,7 +401,7 @@ function ArtifactRow({
     view === 'image' ? (
       <Thumb id={a.id} />
     ) : (
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-sunken text-ink-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sunken text-ink-2">
         {a.kind === 'note' ? (
           <IconFileText size={20} aria-hidden />
         ) : a.kind === 'link' ? (
@@ -409,33 +413,30 @@ function ArtifactRow({
     );
 
   return (
-    <li>
+    <li
+      className={`rounded-[18px] transition-colors ${open ? 'bg-surface shadow-lift' : ''}`}
+    >
       <button
         type="button"
-        className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-sunken/60"
+        className={`flex w-full items-center gap-3 rounded-[18px] px-2.5 py-2 text-left transition-colors ${open ? '' : 'hover:bg-sunken'}`}
         aria-expanded={open}
         onClick={() => setOpen(!open)}
       >
         {icon}
         <span className="min-w-0 flex-1">
-          <span className="block truncate font-medium">
+          <span className="block truncate text-[15px] leading-5 font-[450] text-ink">
             {a.title || a.file_name}
           </span>
-          <span className="block truncate text-xs text-ink-3">
+          <span className="block truncate text-[13px] leading-5 text-ink-3">
             {a.kind === 'file' && `${size(a.size)} · `}
             {a.kind === 'link' && a.url && `${a.url} · `}
             {stepTitle && `${stepTitle} · `}
             {a.created_by} · {ago(new Date(a.updated_at), now, tz)}
           </span>
         </span>
-        <IconChevronDown
-          size={18}
-          className={`shrink-0 text-ink-3 transition-transform ${open ? 'rotate-180' : ''}`}
-          aria-hidden
-        />
       </button>
       {open && (
-        <div className="px-4 pb-4">
+        <div className="px-3 pb-3">
           {a.kind === 'note' ? (
             <NoteBody a={a} board={board} task={task} />
           ) : a.kind === 'link' ? (
@@ -455,7 +456,7 @@ function Thumb({ id }: { id: number }) {
   const [failed, setFailed] = useState(false);
   if (failed) {
     return (
-      <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-sunken text-ink-3">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-sunken text-ink-2">
         <IconPhoto size={20} aria-hidden />
       </span>
     );
@@ -466,7 +467,7 @@ function Thumb({ id }: { id: number }) {
       alt=""
       loading="lazy"
       onError={() => setFailed(true)}
-      className="size-10 shrink-0 rounded-lg bg-sunken object-cover"
+      className="size-9 shrink-0 rounded-xl bg-sunken object-cover"
     />
   );
 }
@@ -478,7 +479,7 @@ function Actions({ children }: { children: ReactNode }) {
 }
 
 const linkBtn =
-  'inline-flex h-9 items-center gap-1.5 rounded-xl bg-sunken px-3.5 text-sm font-medium text-ink-2 active:bg-hairline';
+  'inline-flex h-9 items-center gap-1.5 rounded-full bg-sunken px-4 text-sm font-medium text-ink transition-colors hover:bg-sunken-2';
 
 function FileBody({
   a,
@@ -645,7 +646,7 @@ function NoteBody({
   return (
     <>
       {note.body?.trim() ? (
-        <Markdown className="rounded-xl bg-canvas p-3 text-[15px]">
+        <Markdown className="rounded-2xl bg-sunken/60 p-3 text-[15px]">
           {note.body}
         </Markdown>
       ) : (
@@ -833,7 +834,7 @@ function NoteHistory({
         ) : q.error ? (
           <ErrorNote error={q.error} />
         ) : q.data.body.trim() ? (
-          <Markdown className="rounded-xl bg-canvas p-3 text-[15px]">
+          <Markdown className="rounded-2xl bg-sunken/60 p-3 text-[15px]">
             {q.data.body}
           </Markdown>
         ) : (

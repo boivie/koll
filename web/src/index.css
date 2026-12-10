@@ -1,51 +1,64 @@
 @import 'tailwindcss';
 
 /*
- * Koll's design tokens: a warm paper canvas, white cards, three inks, one
- * accent (iris) for what is yours, and red only for what is overdue. Colours
- * are OKLCH so a ramp is one hue at stepped lightness.
+ * Koll's design tokens, as tonal palettes in the manner of Material 3: one
+ * key colour (iris) tints the neutrals, so the canvas, the inks and the
+ * containers read as one family. Content sits on the canvas; a container
+ * (sunken, a soft accent) is spent only on what is being acted on, and
+ * nothing is held apart by a border where tone or room will do. Iris is
+ * what is yours, clay a person's work, teal an agent's, red only what is
+ * overdue. Colours are OKLCH so a ramp is one hue at stepped lightness.
  */
 @theme {
   --font-sans:
     'Geist Variable', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
     'Segoe UI Emoji';
 
-  --color-canvas: oklch(0.972 0.004 80);
+  /* The canvas is the surface itself; containers step down from it. */
+  --color-canvas: oklch(0.988 0.004 290);
   --color-surface: oklch(1 0 0);
-  --color-sunken: oklch(0.952 0.005 80);
-  --color-hairline: oklch(0.915 0.006 80);
+  --color-sunken: oklch(0.958 0.009 288);
+  --color-sunken-2: oklch(0.932 0.012 288);
+  --color-hairline: oklch(0.918 0.011 288);
 
-  /* ink-3 is the quietest ink that may carry text (4.5:1 on the canvas). */
-  --color-ink: oklch(0.2 0.008 75);
-  --color-ink-2: oklch(0.4 0.01 75);
-  --color-ink-3: oklch(0.52 0.012 75);
+  /* Inks are a deep indigo, not grey: ink-3 is the quietest that may carry
+     text (4.5:1 on the canvas and on sunken). */
+  --color-ink: oklch(0.235 0.03 282);
+  --color-ink-2: oklch(0.42 0.03 282);
+  --color-ink-3: oklch(0.525 0.026 282);
 
-  --color-primary: oklch(0.44 0.13 280);
-  --color-primary-soft: oklch(0.95 0.03 280);
-  --color-on-primary-soft: oklch(0.38 0.13 280);
+  --color-primary: oklch(0.5 0.165 283);
+  --color-primary-soft: oklch(0.938 0.038 288);
+  --color-on-primary-soft: oklch(0.36 0.14 283);
 
-  --color-err: oklch(0.53 0.19 27);
-  --color-err-soft: oklch(0.955 0.03 27);
-  --color-on-err-soft: oklch(0.45 0.16 27);
+  --color-err: oklch(0.55 0.18 25);
+  --color-err-soft: oklch(0.95 0.032 25);
+  --color-on-err-soft: oklch(0.45 0.15 25);
 
-  --color-warn: oklch(0.8 0.12 80);
-  --color-warn-soft: oklch(0.96 0.05 85);
-  --color-on-warn-soft: oklch(0.45 0.09 70);
+  --color-warn: oklch(0.8 0.13 78);
+  --color-warn-soft: oklch(0.955 0.05 85);
+  --color-on-warn-soft: oklch(0.44 0.09 65);
 
-  --color-ok: oklch(0.55 0.12 155);
-  --color-ok-soft: oklch(0.955 0.035 155);
-  --color-on-ok-soft: oklch(0.4 0.09 155);
+  --color-ok: oklch(0.6 0.12 158);
+  --color-ok-soft: oklch(0.95 0.04 158);
+  --color-on-ok-soft: oklch(0.4 0.09 158);
 
   /* Who does the work: people warm (clay), agents cool (teal). */
-  --color-human: oklch(0.6 0.12 48);
-  --color-agent: oklch(0.58 0.1 212);
-  --color-human-soft: oklch(0.92 0.05 55);
-  --color-on-human-soft: oklch(0.44 0.09 50);
+  --color-human: oklch(0.64 0.13 45);
+  --color-agent: oklch(0.6 0.1 205);
+  --color-human-soft: oklch(0.92 0.05 52);
+  --color-on-human-soft: oklch(0.45 0.1 45);
   --color-agent-soft: oklch(0.92 0.045 205);
-  --color-on-agent-soft: oklch(0.42 0.08 215);
+  --color-on-agent-soft: oklch(0.42 0.08 212);
 
   --shadow-card:
-    0 1px 2px oklch(0.2 0.01 75 / 0.06), 0 0 0 1px oklch(0.2 0.01 75 / 0.05);
+    0 1px 2px oklch(0.235 0.03 282 / 0.05),
+    0 0 0 1px oklch(0.235 0.03 282 / 0.06);
+  /* What is lifted off the canvas while it is worked on: an open step. */
+  --shadow-lift:
+    0 1px 2px oklch(0.235 0.03 282 / 0.05),
+    0 8px 28px -6px oklch(0.235 0.03 282 / 0.12),
+    0 0 0 1px oklch(0.235 0.03 282 / 0.05);
 }
 
 html {
@@ -59,6 +72,7 @@ body {
   margin: 0;
   font-family: var(--font-sans);
   min-height: 100dvh;
+  -webkit-font-smoothing: antialiased;
 }
 
 /*

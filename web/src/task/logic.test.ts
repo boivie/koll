@@ -16,6 +16,7 @@ import {
   startsCollapsed,
   taskTurn,
   turnHint,
+  whoseTurn,
   type StepState,
 } from './logic.ts';
 import type { StepKind } from './waits.ts';
@@ -110,7 +111,10 @@ test('actions follow the step state', () => {
 });
 
 test('wait steps are said to have happened or not yet; timers only end', () => {
-  assert.deepEqual(actions({ kind: 'wait', state: 'open' }), ['complete', 'drop']);
+  assert.deepEqual(actions({ kind: 'wait', state: 'open' }), [
+    'complete',
+    'drop',
+  ]);
   assert.deepEqual(
     actions({ kind: 'wait', state: 'open', started_at: '2027-03-01' }),
     ['complete', 'notyet', 'drop']
@@ -325,4 +329,29 @@ test("a task line says first whether it is the member's turn", () => {
     ),
     'dev is working · Waiting on GitHub'
   );
+});
+
+test('whose turn: holders, askees and ready owners, the member first', () => {
+  const turn = whoseTurn(
+    [
+      { state: 'running', ready: true, owner: 'dev', claimed_by: 'dev' },
+      { state: 'open', ready: true, owner: 'ada' },
+      {
+        state: 'waiting',
+        ready: true,
+        owner: 'dev',
+        wait: { flavor: 'ask', to: ['ada'] },
+      },
+      { state: 'open', ready: false, owner: 'dev' },
+      { state: 'open', ready: true },
+      { kind: 'wait', state: 'open', ready: true, owner: 'ada' },
+      { state: 'done', ready: true, owner: 'ada' },
+    ],
+    'ada'
+  );
+  assert.deepEqual(turn, [
+    { who: 'ada', steps: 2 },
+    { who: 'dev', steps: 1 },
+    { who: '', steps: 1 },
+  ]);
 });

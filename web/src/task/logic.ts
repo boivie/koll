@@ -424,6 +424,38 @@ export function fileView(
   return 'download';
 }
 
+// whoseTurn is who a task's plan is with now: who holds a running step,
+// whom a question waits on, and whom a ready step is for ("" when it is
+// for nobody). Wait steps and timers are left out: until their look comes
+// they wait on the world, not on anyone. Each comes once, with how many
+// steps; the member first, then the most steps.
+export function whoseTurn(
+  steps: {
+    kind?: string;
+    state: StepState;
+    ready: boolean;
+    owner?: string;
+    claimed_by?: string;
+    wait?: { flavor: string; to?: string[] | null };
+  }[],
+  me: string | undefined
+): { who: string; steps: number }[] {
+  const count = new Map<string, number>();
+  const add = (who: string) => count.set(who, (count.get(who) ?? 0) + 1);
+  for (const s of steps) {
+    if (s.kind && s.kind !== 'work') continue;
+    if (s.state === 'running') add(s.claimed_by ?? '');
+    else if (s.state === 'waiting' && s.wait?.flavor === 'ask') {
+      for (const t of s.wait.to ?? []) add(t);
+    } else if (s.state === 'open' && s.ready) add(s.owner ?? '');
+  }
+  return [...count]
+    .map(([who, steps]) => ({ who, steps }))
+    .sort(
+      (a, b) => Number(b.who === me) - Number(a.who === me) || b.steps - a.steps
+    );
+}
+
 type TurnLike = {
   needs?: { who: string; count: number }[] | null;
   running?: { member: string }[] | null;

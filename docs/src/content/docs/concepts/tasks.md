@@ -14,7 +14,7 @@ dark mode_. It has a brief at the top, a driver, a state, a
 
 The brief is what a person returning to the task, or an agent starting a
 fresh run, reads first. `koll show <task>` prints it before the plan, and the
-web app shows it at the top of the task page.
+web app shows its summary under the task's title.
 
 | Part            | What it holds                                                             |
 | --------------- | ------------------------------------------------------------------------- |

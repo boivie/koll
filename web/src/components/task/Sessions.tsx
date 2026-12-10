@@ -3,7 +3,7 @@ import { useHandle, useTimeZone } from '../../api/me';
 import { useAfterWrite, useMember } from '../../api/task';
 import { useNow } from '../../now';
 import { ago, moment } from '../../time';
-import { ConfirmButton, ErrorLine, Heading } from '../../ui';
+import { ConfirmButton, ErrorLine, Part } from '../../ui';
 import { Avatar, Name } from '../Avatar';
 
 // The task's live sessions: the agents running on it now (koll session start),
@@ -29,11 +29,13 @@ export function Sessions({ board, task }: { board: string; task: string }) {
   const sessions = q.data?.sessions ?? [];
   if (sessions.length === 0) return null;
   return (
-    <section>
-      <Heading>Sessions</Heading>
-      <ul className="rounded-2xl bg-surface p-1.5 shadow-card">
+    <Part title="Sessions" count={sessions.length}>
+      <ul className="-mx-2.5">
         {sessions.map((s) => (
-          <li key={s.id} className="flex items-center gap-2.5 px-2.5 py-1.5">
+          <li
+            key={s.id}
+            className="flex items-center gap-2.5 rounded-xl px-2.5 py-1.5"
+          >
             <Avatar who={s.member} member={member(s.member)} size={20} />
             <div className="min-w-0 flex-1">
               <p className="truncate text-[15px] leading-5">
@@ -59,6 +61,6 @@ export function Sessions({ board, task }: { board: string; task: string }) {
         ))}
       </ul>
       <ErrorLine error={end.error ?? undefined} />
-    </section>
+    </Part>
   );
 }

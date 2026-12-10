@@ -16,7 +16,7 @@ import {
   type TimeKind,
 } from '../../task/strip';
 import { moment } from '../../time';
-import { Card, Heading } from '../../ui';
+import { Part } from '../../ui';
 
 // The colours match the marks: work in iris, as what someone is on; the
 // world in the quiet ink of a waiting diamond; an ask in a person's clay,
@@ -51,9 +51,8 @@ export function TimeStrip({ task }: { task: Task }) {
   const when = (iso: string) => moment(new Date(iso), now, tz);
 
   return (
-    <section>
-      <Heading>Where the time went</Heading>
-      <Card className="px-4 pt-3 pb-3.5">
+    <Part title="Where the time went">
+      <div>
         <p className="text-sm text-ink-2">
           <span className="font-medium text-ink">{workShare(t)}%</span> work
           <span className="text-ink-3"> · </span>
@@ -108,8 +107,8 @@ export function TimeStrip({ task }: { task: Task }) {
             </ul>
           )}
         </div>
-      </Card>
-    </section>
+      </div>
+    </Part>
   );
 }
 

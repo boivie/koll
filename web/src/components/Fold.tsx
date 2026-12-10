@@ -8,10 +8,12 @@ export function Fold({
   children,
   height,
   more = 'Show more',
+  fade = 'from-surface',
 }: {
   children: ReactNode;
   height: number; // px shown while folded
   more?: string;
+  fade?: string; // the gradient's start: the colour the text sits on
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [long, setLong] = useState(false);
@@ -37,7 +39,9 @@ export function Fold({
       >
         <div ref={ref}>{children}</div>
         {folded && (
-          <div className="absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-surface" />
+          <div
+            className={`absolute inset-x-0 bottom-0 h-12 bg-gradient-to-t ${fade}`}
+          />
         )}
       </div>
       {long && (
@@ -45,7 +49,7 @@ export function Fold({
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="mt-1.5 inline-flex items-center gap-1 text-sm font-medium text-primary"
+          className="mt-1 -ml-2.5 inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-[13px] font-medium text-ink-2 transition-colors hover:bg-sunken hover:text-ink"
         >
           {open ? 'Show less' : more}
           <IconChevronDown

@@ -14,6 +14,10 @@ into `backups/` in the data directory.
 
 - The web app's task page labels the Brief's parts (Summary, Decisions, Description),
   and folds a long comment to its first lines, as it does a long description.
+- A new look for the web app: tonal colours and round-ended buttons. The task page
+  drops its cards, sets the summary under the title on a card in the board's colour,
+  puts the plan next (comments and the description below, folded), and its properties
+  and who else is asked to look in a column beside it.
 
 ## [0.4.0] - 2026-12-10
 
