@@ -11,6 +11,8 @@ import { NotFound } from '../components/NotFound';
 import { Avatar, Avatars } from '../components/Avatar';
 import { ItemLink } from '../components/ItemLink';
 import { TaskMark } from '../components/step/StepState';
+import { BoardMark, BoardWash } from '../components/BoardMark';
+import { boardHue } from '../boards';
 import {
   Count,
   Empty,
@@ -18,6 +20,7 @@ import {
   Group,
   Heading,
   Line,
+  Lines,
   Loading,
   Page,
 } from '../ui';
@@ -46,6 +49,8 @@ function Board() {
   return (
     <Page
       title={q.data?.name ?? board}
+      mark={<BoardMark slug={board} name={q.data?.name} size={28} />}
+      above={<BoardWash hue={boardHue(board)} />}
       count={active.length}
       right={
         members.length > 0 && (
@@ -100,13 +105,13 @@ function Board() {
 function Finished({ tasks, member }: { tasks: Task[]; member: Lookup }) {
   const [open, setOpen] = useState(false);
   return (
-    <section className="mb-7">
+    <section>
       <Heading>
         <button
           type="button"
           aria-expanded={open}
           onClick={() => setOpen(!open)}
-          className="-mx-1 flex items-center gap-1 rounded-md px-1 hover:text-ink"
+          className="-mx-2.5 flex h-8 items-center gap-1.5 rounded-full px-2.5 transition-colors hover:bg-sunken"
         >
           <IconChevronRight
             size={14}
@@ -119,11 +124,11 @@ function Finished({ tasks, member }: { tasks: Task[]; member: Lookup }) {
         </button>
       </Heading>
       {open && (
-        <ul className="rounded-2xl bg-surface p-1.5 shadow-card">
+        <Lines>
           {tasks.map((t) => (
             <TaskRow key={t.path} task={t} member={member} />
           ))}
-        </ul>
+        </Lines>
       )}
     </section>
   );

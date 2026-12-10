@@ -316,10 +316,10 @@ function MarkdownArea({
 }) {
   const [preview, setPreview] = useState(false);
   const tab = (on: boolean) =>
-    `rounded-lg px-2.5 py-1 text-sm font-medium ${on ? 'bg-surface text-ink shadow-card' : 'text-ink-3'}`;
+    `rounded-full px-3 py-1 text-sm font-medium transition-colors ${on ? 'bg-surface text-ink shadow-[0_1px_2px_oklch(0.3_0.05_285/0.12)]' : 'text-ink-3 hover:text-ink'}`;
   return (
     <div>
-      <div className="mb-1.5 inline-flex gap-1 rounded-xl bg-sunken p-1">
+      <div className="mb-1.5 inline-flex gap-1 rounded-full bg-sunken p-1">
         <button
           type="button"
           className={tab(!preview)}
@@ -730,7 +730,7 @@ function NoteEditor({
             Yours is still in the box above and was not saved. The newer version{' '}
             {note.version} reads:
           </p>
-          <div className="mt-2 max-h-60 overflow-y-auto rounded-lg bg-surface/70 p-2">
+          <div className="mt-2 max-h-60 overflow-y-auto rounded-xl bg-surface/70 p-2">
             <Markdown className="text-sm text-ink">{note.body ?? ''}</Markdown>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
@@ -802,7 +802,7 @@ function NoteHistory({
           aria-label="Older version"
           disabled={v <= 1}
           onClick={() => setV(v - 1)}
-          className="flex size-9 items-center justify-center rounded-lg text-ink-2 hover:bg-surface disabled:opacity-30"
+          className="flex size-9 items-center justify-center rounded-full text-ink-2 hover:bg-surface disabled:opacity-30"
         >
           <IconChevronLeft size={18} />
         </button>
@@ -823,7 +823,7 @@ function NoteHistory({
           aria-label="Newer version"
           disabled={v >= note.version}
           onClick={() => setV(v + 1)}
-          className="flex size-9 items-center justify-center rounded-lg text-ink-2 hover:bg-surface disabled:opacity-30"
+          className="flex size-9 items-center justify-center rounded-full text-ink-2 hover:bg-surface disabled:opacity-30"
         >
           <IconChevronRight size={18} />
         </button>

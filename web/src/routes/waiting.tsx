@@ -295,7 +295,7 @@ function WaitMenu({
           onSelect: () => complete.mutate({ params, body: {} }),
         },
       ]}
-      className="mt-1 mr-0.5 flex size-8 items-center justify-center rounded-lg text-ink-3 hover:bg-sunken hover:text-ink"
+      className="mt-1 mr-0.5 flex size-8 items-center justify-center rounded-full text-ink-3 hover:bg-sunken-2 hover:text-ink"
     >
       <IconDots size={18} aria-hidden />
     </Menu>

@@ -20,14 +20,17 @@ function Admin() {
     <div>
       <nav
         aria-label="Admin"
-        className="mx-auto flex max-w-2xl gap-1 overflow-x-auto px-4 pt-4"
+        className="mx-auto flex max-w-2xl gap-1 overflow-x-auto px-4 pt-4 sm:px-5"
       >
         {tabs.map((t) => (
           <Link
             key={t.to}
             to={t.to}
-            className="shrink-0 rounded-lg px-3 py-1.5 text-sm font-medium text-ink-2 hover:bg-sunken"
-            activeProps={{ className: 'bg-surface text-ink shadow-card' }}
+            className="inline-flex h-9 shrink-0 items-center rounded-full px-4 text-sm font-medium text-ink-2 transition-colors hover:bg-sunken"
+            activeProps={{
+              className:
+                'bg-primary-soft text-on-primary-soft hover:bg-primary-soft',
+            }}
           >
             {t.label}
           </Link>

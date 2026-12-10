@@ -78,7 +78,7 @@ export function NtfySettings({ handle }: { handle?: string }) {
   const target = t.q.data;
   if (editing || !target.url) {
     return (
-      <Card className="p-4">
+      <Card className="p-5">
         <NtfyForm
           own={!handle}
           target={target}
@@ -92,7 +92,7 @@ export function NtfySettings({ handle }: { handle?: string }) {
   }
   const { server, topic } = splitTopicURL(target.url);
   return (
-    <Card className="p-4">
+    <Card className="p-5">
       <p className="text-sm text-ink-3">Pushes go to the topic</p>
       <p className="mt-0.5 font-mono text-sm break-all">{topic}</p>
       <p className="mt-1 text-sm text-ink-3">

@@ -29,7 +29,7 @@ export function HistoryRow({ entry, task }: { entry: Entry; task?: string }) {
     task ? entry.text.split(`${task}/`).join('') : entry.text
   );
   return (
-    <li className="flex items-start gap-2.5 rounded-lg px-2.5 py-2">
+    <li className="flex items-start gap-2.5 rounded-xl px-2.5 py-2">
       <span className="flex h-5 w-[18px] shrink-0 items-center justify-center">
         {actor ? (
           <Avatar

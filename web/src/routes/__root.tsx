@@ -302,7 +302,7 @@ function MemberMenu({ me }: { me: Me }) {
               {me.effective_time_zone}
             </p>
           </div>
-          <div className="border-t border-hairline py-1">
+          <div className="mx-1 border-t border-hairline py-1">
             <MenuLink
               to="/settings"
               icon={IconSettings}
@@ -337,7 +337,7 @@ function MemberMenu({ me }: { me: Me }) {
           <form
             method="post"
             action="/auth/sign-out"
-            className="border-t border-hairline"
+            className="mx-1 border-t border-hairline pt-1"
           >
             <button
               type="submit"
@@ -378,9 +378,11 @@ function MenuLink({
 function SignedOut() {
   return (
     <div className="flex min-h-dvh items-center justify-center p-6">
-      <div className="w-full max-w-sm rounded-2xl bg-surface p-8 text-center shadow-card">
+      <div className="w-full max-w-sm rounded-[28px] bg-surface p-8 text-center shadow-lift">
         <img src="/koll.svg" alt="" className="mx-auto mb-4 size-12" />
-        <h1 className="text-xl font-semibold">You are signed out</h1>
+        <h1 className="text-xl font-semibold tracking-[-0.02em]">
+          You are signed out
+        </h1>
         <p className="mt-2 text-sm text-ink-3">
           Koll signs you in with a link. Ask an admin for a new sign-in link and
           open it on this device.

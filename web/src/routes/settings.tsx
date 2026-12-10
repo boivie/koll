@@ -19,9 +19,9 @@ function Settings() {
   if (!me) return null;
   return (
     <Page title="Settings" sub={`@${me.member.handle}`}>
-      <section className="mb-6">
+      <section>
         <Heading>Time zone</Heading>
-        <Card className="p-4">
+        <Card className="p-5">
           <label htmlFor="tz" className="mb-2 block text-sm text-ink-2">
             Times and due dates are shown, and typed times read, in{' '}
             <strong>{me.effective_time_zone}</strong>
@@ -40,7 +40,7 @@ function Settings() {
         </Card>
       </section>
       {me.member.kind === 'human' && (
-        <section className="mb-6">
+        <section>
           <Heading>Push notifications</Heading>
           <NtfySettings />
         </section>

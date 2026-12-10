@@ -29,7 +29,7 @@ import { isLinkKey } from '../../links';
 import { LinkedText } from '../LinkedText';
 import { Avatar } from '../Avatar';
 import { boardHue } from '../../boards';
-import { BoardMark } from '../BoardMark';
+import { BoardMark, BoardWash } from '../BoardMark';
 import { Fold } from '../Fold';
 import { Markdown } from '../Markdown';
 import { TaskMark } from '../step/StepState';
@@ -57,7 +57,7 @@ export function TaskHeader({
   const hue = boardHue(task.board);
   return (
     <header>
-      <Wash hue={hue} />
+      <BoardWash hue={hue} />
       <BoardLink board={task.board} />
       <h1 className="mt-3 text-[28px] leading-[1.15] font-semibold tracking-[-0.025em] text-balance text-ink sm:text-[32px]">
         {task.title}
@@ -79,22 +79,6 @@ export function TaskHeader({
         </>
       )}
     </header>
-  );
-}
-
-// A wash of the board's colour behind the top of the page, from the top
-// bar down to about the title, fading into the canvas: the task is known
-// as the board's before a word is read. It is light enough that text in
-// ink sits on it as on the canvas.
-function Wash({ hue }: { hue: number }) {
-  return (
-    <div
-      aria-hidden
-      className="pointer-events-none absolute inset-x-0 top-0 -z-10 h-[380px]"
-      style={{
-        background: `radial-gradient(110% 100% at 30% 0%, oklch(0.935 0.045 ${hue} / 0.9) 0%, oklch(0.96 0.025 ${hue} / 0.5) 45%, transparent 100%)`,
-      }}
-    />
   );
 }
 
@@ -544,7 +528,7 @@ function SummaryEditor({ task, onClose }: { task: Task; onClose: () => void }) {
             The task changed while you were writing
           </p>
           <p className="mt-1">Yours was not saved. The summary now reads:</p>
-          <p className="mt-1 rounded-lg bg-surface/70 px-2 py-1 text-ink">
+          <p className="mt-1 rounded-xl bg-surface/70 px-2.5 py-1.5 text-ink">
             {task.summary || <em className="text-ink-3">(empty)</em>}
           </p>
           <div className="mt-2 flex gap-2">

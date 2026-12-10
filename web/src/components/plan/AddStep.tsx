@@ -3,7 +3,7 @@ import { IconPlus } from '@tabler/icons-react';
 import { $api } from '../../api/client';
 import { useHandle } from '../../api/me';
 import { useAfterWrite } from '../../api/task';
-import { Button, ErrorLine, inputCls } from '../../ui';
+import { Button, chipCls, ErrorLine, inputCls } from '../../ui';
 import type { StepKind } from '../../task/waits';
 import { OwnerSelect } from './inputs';
 
@@ -107,7 +107,7 @@ export function AddStep({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex h-10 w-full items-center gap-2.5 rounded-lg px-2.5 text-left text-sm font-medium text-primary hover:bg-primary-soft/60"
+        className="flex h-10 w-full items-center gap-2.5 rounded-xl px-2.5 text-left text-sm font-medium text-ink-2 transition-colors hover:bg-sunken hover:text-ink"
       >
         <span className="flex w-[18px] justify-center">
           <IconPlus size={16} stroke={2.25} aria-hidden />
@@ -173,7 +173,7 @@ export function AddStep({
         <div
           role="radiogroup"
           aria-label="Kind of step"
-          className="flex rounded-lg bg-sunken p-0.5"
+          className="flex rounded-full bg-sunken p-1"
         >
           {kinds.map((k) => (
             <button
@@ -182,7 +182,7 @@ export function AddStep({
               role="radio"
               aria-checked={kind === k.kind}
               onClick={() => setKind(k.kind)}
-              className={`rounded-md px-2.5 py-1 text-sm font-medium ${kind === k.kind ? 'bg-surface text-ink shadow-card' : 'text-ink-3 hover:text-ink'}`}
+              className={`h-7 rounded-full px-3 text-sm font-medium transition-colors ${kind === k.kind ? 'bg-surface text-ink shadow-[0_1px_2px_oklch(0.3_0.05_285/0.12)]' : 'text-ink-3 hover:text-ink'}`}
             >
               {k.label}
             </button>
@@ -228,7 +228,8 @@ export function AddStep({
                     key={v}
                     type="button"
                     onClick={() => setDue(v)}
-                    className={`rounded-full px-2.5 py-1 text-xs font-medium ${due === v ? 'bg-ink text-surface' : 'bg-surface text-ink-2 shadow-card hover:text-ink'}`}
+                    aria-pressed={due === v}
+                    className={chipCls}
                   >
                     {label}
                   </button>

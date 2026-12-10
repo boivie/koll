@@ -216,7 +216,7 @@ function FilledField({
               setBase(step.version);
               setEditing(field.value ?? '');
             }}
-            className="-my-1 flex size-8 items-center justify-center rounded-lg text-ink-3 hover:bg-sunken"
+            className="-my-1 flex size-8 items-center justify-center rounded-full text-ink-3 hover:bg-sunken"
             aria-label={`Edit ${field.label || field.key}`}
           >
             <IconPencil size={16} />
@@ -273,7 +273,7 @@ function FilledField({
       )}
 
       {conflict && editing === undefined && (
-        <div className="mt-2 rounded-xl bg-warn-soft p-3 text-sm text-on-warn-soft">
+        <div className="mt-2 rounded-2xl bg-warn-soft px-4 py-3 text-sm text-on-warn-soft">
           <p className="flex items-center gap-1.5 font-medium">
             <IconAlertTriangle size={16} aria-hidden />
             Changed while you were writing
@@ -281,7 +281,7 @@ function FilledField({
           <p className="mt-1">
             The value above is the newer one. Yours was not saved:
           </p>
-          <p className="mt-1 rounded-lg bg-surface/70 px-2 py-1 whitespace-pre-wrap text-ink">
+          <p className="mt-1 rounded-xl bg-surface/70 px-2.5 py-1.5 whitespace-pre-wrap text-ink">
             {draft}
           </p>
           <div className="mt-2 flex gap-2">

@@ -129,7 +129,7 @@ export function StepEditor({
 
   return (
     <form
-      className="space-y-3 rounded-xl bg-surface p-3 shadow-card"
+      className="space-y-3 rounded-[22px] bg-surface p-3.5 shadow-lift"
       onSubmit={(e) => {
         e.preventDefault();
         if (d.title.trim()) void save(base.version, base.draft);
@@ -253,7 +253,7 @@ export function StepEditor({
       />
 
       {conflict ? (
-        <div className="rounded-xl bg-warn-soft p-3 text-sm text-on-warn-soft">
+        <div className="rounded-2xl bg-warn-soft px-4 py-3 text-sm text-on-warn-soft">
           <p className="flex items-center gap-1.5 font-medium">
             <IconAlertTriangle size={16} aria-hidden />
             Someone changed this step while you were editing
@@ -378,7 +378,7 @@ export function AfterPicker({
         </button>
       </div>
       {open && (
-        <div className="mt-2 max-h-72 overflow-y-auto rounded-xl ring-1 ring-hairline">
+        <div className="mt-2 max-h-72 overflow-y-auto rounded-2xl bg-sunken/60 p-1">
           {sections.map((s) => {
             const steps = s.steps.filter((x) => x.path !== self);
             if (steps.length === 0) return null;

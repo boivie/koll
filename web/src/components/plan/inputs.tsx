@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { useHandle } from '../../api/me';
 import { useBoardMembers } from '../../api/task';
-import { inputCls } from '../../ui';
+import { chipCls, inputCls } from '../../ui';
 
 // Whom a step can be for: nobody, a board member, or the pool of any human
 // or any agent. The member choosing comes first.
@@ -96,7 +96,8 @@ export function DueInput({
             key={c}
             type="button"
             onClick={() => onChange(c)}
-            className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${value === c ? 'bg-ink text-surface' : 'bg-surface text-ink-2 shadow-card hover:text-ink'}`}
+            aria-pressed={value === c}
+            className={chipCls}
           >
             {c}
           </button>

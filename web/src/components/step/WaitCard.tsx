@@ -73,7 +73,7 @@ export function WaitCard({ step }: { step: Step }) {
       : undefined;
 
   return (
-    <div className="rounded-2xl bg-sunken/70 p-4 text-[15px]">
+    <div className="rounded-[22px] bg-sunken/70 px-5 py-4 text-[15px]">
       <p className={`font-medium ${overdue ? 'text-err' : 'text-ink'}`}>
         {headline}
       </p>
@@ -125,7 +125,7 @@ export function WaitCard({ step }: { step: Step }) {
         )}
       </dl>
       {seen.length > 0 && (
-        <ol className="mt-3 space-y-2 border-t border-hairline pt-3 text-sm">
+        <ol className="mt-4 space-y-2 text-sm">
           {seen.map((w) => (
             <li key={w.id}>
               <p className="text-ink-3">

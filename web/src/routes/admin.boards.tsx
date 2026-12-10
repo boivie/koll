@@ -64,9 +64,9 @@ function CreateBoard() {
     },
   });
   return (
-    <section className="mb-6">
+    <section>
       <Heading>New board</Heading>
-      <Card className="p-4">
+      <Card className="p-5">
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -130,8 +130,8 @@ function BoardCard({ board, everyone }: { board: Board; everyone: Member[] }) {
   const busy = archive.isPending || add.isPending || remove.isPending;
   const at = (handle: string) => ({ path: { board: board.slug, handle } });
   return (
-    <section className="mb-4">
-      <Card className="p-4">
+    <section>
+      <Card className="p-5">
         <div className="flex items-start gap-3">
           <div className="min-w-0 flex-1">
             <p className="truncate font-medium">

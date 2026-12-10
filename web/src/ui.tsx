@@ -15,49 +15,63 @@ import { copyText } from './clipboard';
 import { dueText } from './time';
 import { InRail } from './rail';
 
-// A page: its title, an optional count beside it, a line under it, and
-// what sits on the title's right (such as who is on a board).
+// A page: its title with a mark before it (a board's) and a count after,
+// a line under it, and what sits on the title's right (such as who is on
+// a board). Above it, what goes behind or over the title (a board's wash).
+// Its parts sit on the canvas, parted by room.
 export function Page({
   title,
+  mark,
   count,
   sub,
   right,
+  above,
   children,
 }: {
   title: string;
+  mark?: ReactNode;
   count?: number;
   sub?: ReactNode;
   right?: ReactNode;
+  above?: ReactNode;
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto w-full max-w-2xl px-4 pt-6 pb-28 md:pb-12">
-      <header className="mb-6 flex items-start gap-3 px-1">
+    <div className="mx-auto w-full max-w-2xl px-4 pt-5 pb-28 sm:px-6 md:pb-16 lg:pt-8">
+      {above}
+      <header className="mb-8 flex items-start gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="flex items-baseline gap-2 text-2xl font-semibold tracking-tight">
+          <h1 className="flex items-baseline gap-2.5 text-[28px] leading-[1.15] font-semibold tracking-[-0.025em] text-ink">
+            {mark && <span className="self-center">{mark}</span>}
             <span className="min-w-0 truncate">{title}</span>
             {count !== undefined && count > 0 && (
-              <span className="text-lg font-medium text-ink-3 tabular-nums">
+              <span className="text-xl font-medium tracking-normal text-ink-3 tabular-nums">
                 {count}
               </span>
             )}
           </h1>
-          {sub && <p className="mt-1 text-sm text-ink-3">{sub}</p>}
+          {sub && <p className="mt-1.5 text-[15px] text-ink-3">{sub}</p>}
         </div>
         {right && <div className="mt-1 shrink-0">{right}</div>}
       </header>
-      {children}
+      <div className="space-y-10">{children}</div>
     </div>
   );
 }
 
 // A count beside a heading, in the quieter ink.
 export function Count({ n }: { n: number }) {
-  return <span className="font-normal text-ink-3 tabular-nums">{n}</span>;
+  return (
+    <span className="text-[13px] font-normal tracking-normal text-ink-3 tabular-nums">
+      {n}
+    </span>
+  );
 }
 
-// A group of lines under a heading, in one white card. Lines are not
-// ruled: each lights up under the pointer, as the plan's steps do.
+// A group of lines under a title, on the canvas with no card around it.
+// Lines are not ruled: each lights up under the pointer, as the plan's
+// steps do, and is pulled out by its padding so its text lines up with
+// the title.
 export function Group({
   title,
   count,
@@ -68,20 +82,22 @@ export function Group({
   children: ReactNode;
 }) {
   return (
-    <section className="mb-7">
-      <Heading>
-        {title}
-        {count !== undefined && <Count n={count} />}
-      </Heading>
-      <ul className="rounded-2xl bg-surface p-1.5 shadow-card">{children}</ul>
-    </section>
+    <Part title={title} count={count}>
+      <Lines>{children}</Lines>
+    </Part>
   );
+}
+
+// Lines of a list, on the canvas: pulled out by a line's padding, so their
+// text lines up with what is above them.
+export function Lines({ children }: { children: ReactNode }) {
+  return <ul className="-mx-2.5 space-y-px">{children}</ul>;
 }
 
 // The look of a line in a list, as the plan draws a step: rounded ends that
 // light up under the pointer and no rule between one line and the next.
 export const lineCls =
-  'flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left outline-none transition-colors hover:bg-sunken/70 focus-visible:ring-2 focus-visible:ring-primary/40';
+  'flex w-full items-start gap-2.5 rounded-xl px-2.5 py-2 text-left outline-none transition-colors hover:bg-sunken focus-visible:ring-2 focus-visible:ring-primary/40';
 
 // What a line holds: its mark, its title with whatever goes under it, and
 // a little on the right. The mark and the right side sit on the title's
@@ -238,11 +254,7 @@ export function ErrorNote({ error }: { error: unknown }) {
 // Grey lines where a list is about to be, shaped as its lines will be.
 export function Loading({ rows = 3 }: { rows?: number }) {
   return (
-    <div
-      aria-busy
-      aria-label="Loading"
-      className="rounded-2xl bg-surface p-1.5 shadow-card"
-    >
+    <div aria-busy aria-label="Loading" className="-mx-2.5">
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="flex items-start gap-2.5 px-2.5 py-2.5">
           <div className="size-[18px] shrink-0 animate-pulse rounded-full bg-sunken" />
@@ -259,8 +271,8 @@ export function Loading({ rows = 3 }: { rows?: number }) {
   );
 }
 
-// A small heading over a part of a page, in sentence case, as Group draws
-// it: a label, not a shout.
+// A heading over a part of a page, in sentence case, as a Part titles
+// itself, for a part laid out by hand.
 export function Heading({
   children,
   right,
@@ -269,29 +281,20 @@ export function Heading({
   right?: ReactNode;
 }) {
   return (
-    <h2 className="mb-2 flex min-h-6 items-center gap-2 px-1 text-[13px] font-semibold text-ink-2">
+    <h2 className="mb-2.5 flex min-h-8 items-center gap-2 text-base font-semibold tracking-[-0.01em] text-ink">
       {children}
-      {right && <span className="ml-auto font-medium">{right}</span>}
+      {right && (
+        <span className="ml-auto flex items-center tracking-normal">
+          {right}
+        </span>
+      )}
     </h2>
   );
 }
 
 // The one action a part of the page offers, on the right of its heading:
 // quiet until wanted, and where a person looks for it.
-export function HeadingAction({
-  pressed,
-  className = '',
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { pressed?: boolean }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={pressed}
-      className={`-my-1.5 inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-sm font-medium tracking-normal ${pressed ? 'bg-primary text-white' : 'text-primary hover:bg-primary-soft'} ${className}`}
-      {...props}
-    />
-  );
-}
+export const HeadingAction = PartAction;
 
 // A part of a page that sits on the canvas itself, with no card around
 // it: a title with an optional count, and the one action it offers on the
@@ -465,7 +468,9 @@ export function Menu({
   );
 }
 
-// A white card.
+// A tonal container, a step down from the canvas, for a form that stays on
+// the page (a setting). Its fields are white, so they read as fields on a
+// toned ground. What is opened to be worked on is lifted instead (Raised).
 export function Card({
   children,
   className = '',
@@ -474,11 +479,81 @@ export function Card({
   className?: string;
 }) {
   return (
-    <div className={`rounded-2xl bg-surface shadow-card ${className}`}>
+    <div
+      className={`rounded-[24px] bg-sunken/70 [&_:is(input,textarea,select)]:bg-surface ${className}`}
+    >
       {children}
     </div>
   );
 }
+
+// A white surface lifted off the canvas: what is being worked on now (a
+// form opened, a task being written).
+export function Raised({
+  children,
+  className = '',
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={`rounded-[24px] bg-surface shadow-lift ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+// Something quiet said where a list would be ("None yet."), with no card
+// to hold it.
+export function Quiet({ children }: { children: ReactNode }) {
+  return <p className="text-sm text-ink-3">{children}</p>;
+}
+
+// A round-ended switch between a few kinds (human or agent, work or
+// wait): the chosen one is a white pill on the toned track.
+export function Segmented<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  className = '',
+}: {
+  label: string;
+  value: T;
+  options: { value: T; label: ReactNode }[];
+  onChange: (v: T) => void;
+  className?: string;
+}) {
+  return (
+    <div
+      role="radiogroup"
+      aria-label={label}
+      className={`inline-flex rounded-full bg-sunken p-1 ${className}`}
+    >
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={value === o.value}
+          onClick={() => onChange(o.value)}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors ${value === o.value ? 'bg-surface text-ink shadow-[0_1px_2px_oklch(0.3_0.05_285/0.12)]' : 'text-ink-3 hover:text-ink'}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// The look of a choice chip (a due date, a pick from a few): toned, and
+// the accent's container once chosen (aria-pressed).
+export const chipCls =
+  'rounded-full px-3 py-1 text-xs font-medium transition-colors bg-sunken text-ink-2 hover:bg-sunken-2 hover:text-ink aria-pressed:bg-primary-soft aria-pressed:text-on-primary-soft';
+
+// Rows of a settings or admin list, on the canvas, parted by room and
+// pulled out by a row's padding.
+export const rowsCls = '-mx-3 space-y-px';
 
 export type ButtonTone = 'primary' | 'neutral' | 'danger' | 'ghost';
 
@@ -606,7 +681,7 @@ export function Row({
   children?: ReactNode;
 }) {
   return (
-    <li className="px-4 py-3">
+    <li className="rounded-[18px] px-3 py-2.5 transition-colors hover:bg-sunken/60">
       <div className="flex items-center gap-3">
         <div className="min-w-0 flex-1">
           <div className="truncate font-medium">{title}</div>

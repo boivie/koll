@@ -6,7 +6,6 @@ import { $api } from '../api/client';
 import { useAdminRefetch } from '../admin/refetch';
 import {
   Button,
-  Card,
   ErrorLine,
   ErrorNote,
   Heading,
@@ -15,6 +14,8 @@ import {
   lineCls,
   Loading,
   Page,
+  Raised,
+  Segmented,
 } from '../ui';
 
 export const Route = createFileRoute('/admin/members/')({ component: Members });
@@ -37,7 +38,7 @@ function Members() {
       ) : q.error ? (
         <ErrorNote error={q.error} />
       ) : (
-        <ul className="rounded-2xl bg-surface p-1.5 shadow-card">
+        <ul className="-mx-2.5 space-y-px">
           {members.map((m) => (
             <li key={m.handle}>
               <Link
@@ -91,7 +92,7 @@ function AddMember() {
   });
   if (!open) {
     return (
-      <div className="mb-4">
+      <div>
         <Button tone="primary" onClick={() => setOpen(true)}>
           <IconUserPlus size={16} aria-hidden />
           Add a member
@@ -100,9 +101,9 @@ function AddMember() {
     );
   }
   return (
-    <section className="mb-6">
+    <section>
       <Heading>Add a member</Heading>
-      <Card className="p-4">
+      <Raised className="p-5">
         <form
           className="space-y-3"
           onSubmit={(e) => {
@@ -117,19 +118,15 @@ function AddMember() {
             });
           }}
         >
-          <div className="flex gap-2" role="radiogroup" aria-label="Kind">
-            {(['human', 'agent'] as const).map((k) => (
-              <Button
-                key={k}
-                role="radio"
-                aria-checked={kind === k}
-                tone={kind === k ? 'primary' : 'neutral'}
-                onClick={() => setKind(k)}
-              >
-                {k === 'human' ? 'A person' : 'An agent'}
-              </Button>
-            ))}
-          </div>
+          <Segmented
+            label="Kind"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: 'human', label: 'A person' },
+              { value: 'agent', label: 'An agent' },
+            ]}
+          />
           <label className="block">
             <span className="mb-1 block text-sm font-medium">Handle</span>
             <input
@@ -181,7 +178,7 @@ function AddMember() {
           </div>
           <ErrorLine error={create.error ?? undefined} />
         </form>
-      </Card>
+      </Raised>
     </section>
   );
 }

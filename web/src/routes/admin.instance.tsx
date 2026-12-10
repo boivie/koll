@@ -19,9 +19,9 @@ function Instance() {
   });
   return (
     <Page title="Instance">
-      <section className="mb-6">
+      <section>
         <Heading>Default time zone</Heading>
-        <Card className="p-4">
+        <Card className="p-5">
           {q.isPending ? (
             <Loading rows={1} />
           ) : q.error ? (
@@ -48,9 +48,9 @@ function Instance() {
           )}
         </Card>
       </section>
-      <section className="mb-6">
+      <section>
         <Heading>Backup</Heading>
-        <Card className="p-4">
+        <Card className="p-5">
           <p className="mb-3 text-sm text-ink-2">
             One zip with the database and every uploaded file. To restore,
             unpack it into an empty data directory and start Koll on it.
@@ -60,7 +60,7 @@ function Instance() {
           <a
             href="/api/v1/admin/backup"
             download
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-primary px-3.5 text-sm font-medium text-white active:opacity-90"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-primary px-4 text-sm font-medium text-white transition-colors hover:bg-primary/92 active:bg-primary/85"
           >
             <IconDownload size={16} aria-hidden />
             Download a backup

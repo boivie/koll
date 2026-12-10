@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { IconChecks, IconHistory } from '@tabler/icons-react';
 import { $api, splitPath } from '../api/client';
 import { HistoryRow } from '../components/HistoryRow';
+import { BoardMark } from '../components/BoardMark';
 import { sinceCount } from '../history';
 import {
   Count,
@@ -11,6 +12,7 @@ import {
   ErrorLine,
   ErrorNote,
   Heading,
+  Lines,
   Loading,
   Page,
 } from '../ui';
@@ -76,22 +78,23 @@ function Since() {
           {tasks.map((t) => {
             const { board, task } = splitPath(t.task);
             return (
-              <section key={t.task} className="mb-7">
+              <section key={t.task}>
                 <Heading>
                   <Link
                     to="/$board/$task"
                     params={{ board, task }}
-                    className="truncate hover:text-ink hover:underline"
+                    className="-mx-2 flex min-w-0 items-center gap-2 rounded-full px-2 py-1 transition-colors hover:bg-sunken"
                   >
-                    {t.title}
+                    <BoardMark slug={board} size={20} />
+                    <span className="truncate">{t.title}</span>
                   </Link>
                   <Count n={t.entries?.length ?? 0} />
                 </Heading>
-                <ul className="rounded-2xl bg-surface p-1.5 shadow-card">
+                <Lines>
                   {(t.entries ?? []).map((e) => (
                     <HistoryRow key={e.id} entry={e} task={t.task} />
                   ))}
-                </ul>
+                </Lines>
               </section>
             );
           })}
@@ -109,7 +112,7 @@ function Since() {
                 ? `Mark ${count} as seen, show more`
                 : `Mark ${count === 1 ? 'it' : `all ${count}`} as seen`}
             </button>
-            <div className="pointer-events-auto rounded-lg bg-canvas px-2">
+            <div className="pointer-events-auto rounded-full bg-canvas px-3">
               <ErrorLine error={seen.error ?? undefined} />
             </div>
           </div>

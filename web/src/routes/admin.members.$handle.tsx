@@ -20,7 +20,9 @@ import {
   Loading,
   Page,
   Pill,
+  Quiet,
   Row,
+  rowsCls,
   ShownOnce,
 } from '../ui';
 
@@ -61,7 +63,7 @@ function MemberPage() {
       <Tokens m={m} />
       {human && <Sessions m={m} />}
       {human && (
-        <section className="mb-6">
+        <section>
           <Heading>Push notifications</Heading>
           <NtfySettings handle={m.handle} />
         </section>
@@ -79,9 +81,9 @@ function Account({ m }: { m: Member }) {
   const self = me?.member.handle === m.handle;
   const params = { path: { handle: m.handle } };
   return (
-    <section className="mb-6">
+    <section>
       <Heading>Account</Heading>
-      <ul className="divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card">
+      <ul className={rowsCls}>
         {m.kind === 'human' && (
           <Row
             title={m.is_admin ? 'Admin' : 'Not an admin'}
@@ -162,21 +164,21 @@ function Boards({ m }: { m: Member }) {
   const busy = add.isPending || remove.isPending;
   const boards = q.data?.boards ?? [];
   return (
-    <section className="mb-6">
+    <section>
       <Heading>Boards</Heading>
       {q.isPending ? (
         <Loading rows={1} />
       ) : q.error ? (
         <ErrorNote error={q.error} />
       ) : boards.length === 0 ? (
-        <Card className="p-4 text-sm text-ink-3">
+        <Quiet>
           No boards yet.{' '}
           <Link to="/admin/boards" className="text-primary underline">
             Create one
           </Link>
-        </Card>
+        </Quiet>
       ) : (
-        <ul className="divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card">
+        <ul className={rowsCls}>
           {boards.map((b) => {
             const on = (b.members ?? []).some((x) => x.handle === m.handle);
             const params = { path: { board: b.slug, handle: m.handle } };
@@ -228,9 +230,9 @@ function SignInLinks({ m }: { m: Member }) {
     (l) => l.member === m.handle && !l.used_at && new Date(l.expires_at) > now
   );
   return (
-    <section className="mb-6">
+    <section>
       <Heading>Sign-in links</Heading>
-      <Card className="p-4">
+      <Card className="p-5">
         {url ? (
           <div>
             <p className="mb-2 text-sm text-ink-2">
@@ -326,7 +328,7 @@ function Tokens({ m }: { m: Member }) {
     (t) => t.member === m.handle && !t.revoked_at
   );
   return (
-    <section className="mb-6">
+    <section>
       <Heading>API tokens</Heading>
       {secret && (
         <div className="mb-3">
@@ -339,7 +341,7 @@ function Tokens({ m }: { m: Member }) {
           </ShownOnce>
         </div>
       )}
-      <Card className="p-4">
+      <Card className="p-5">
         <form
           className="flex gap-2"
           onSubmit={(e) => {
@@ -371,7 +373,7 @@ function Tokens({ m }: { m: Member }) {
           <div
             role="radiogroup"
             aria-label="Kind of token"
-            className="flex rounded-lg bg-sunken p-0.5"
+            className="flex rounded-full bg-sunken-2 p-1"
           >
             {tokenKinds.map((k) => (
               <button
@@ -380,7 +382,7 @@ function Tokens({ m }: { m: Member }) {
                 role="radio"
                 aria-checked={kind === k.kind}
                 onClick={() => setKind(k.kind)}
-                className={`rounded-md px-2.5 py-1 text-sm font-medium ${kind === k.kind ? 'bg-surface text-ink shadow-card' : 'text-ink-3 hover:text-ink'}`}
+                className={`h-7 rounded-full px-3 text-sm font-medium transition-colors ${kind === k.kind ? 'bg-surface text-ink shadow-[0_1px_2px_oklch(0.3_0.05_285/0.12)]' : 'text-ink-3 hover:text-ink'}`}
               >
                 {k.label}
               </button>
@@ -393,7 +395,7 @@ function Tokens({ m }: { m: Member }) {
         <ErrorLine error={create.error ?? undefined} />
       </Card>
       {tokens.length > 0 && (
-        <ul className="mt-3 divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card">
+        <ul className={`mt-3 ${rowsCls}`}>
           {tokens.map((t) => (
             <Row
               key={t.id}
@@ -439,12 +441,12 @@ function Sessions({ m }: { m: Member }) {
     (s) => s.member === m.handle && !s.revoked_at
   );
   return (
-    <section className="mb-6">
+    <section>
       <Heading>Signed-in browsers</Heading>
       {sessions.length === 0 ? (
-        <Card className="p-4 text-sm text-ink-3">Not signed in anywhere.</Card>
+        <Quiet>Not signed in anywhere.</Quiet>
       ) : (
-        <ul className="divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card">
+        <ul className={rowsCls}>
           {sessions.map((s) => (
             <Row
               key={s.id}

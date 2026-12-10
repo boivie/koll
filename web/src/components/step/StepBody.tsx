@@ -54,8 +54,10 @@ export function StepBody({
     ? step.past_waits.filter((w) => w.flavor === 'ask')
     : step.past_waits;
 
+  // On its own page the step's parts are parts of a page, parted by room
+  // as the task page's are; opened in the plan they stay close.
   return (
-    <div className="space-y-4">
+    <div className={full ? 'space-y-10' : 'space-y-4'}>
       {wait?.flavor === 'ask' && (
         <AnswerCard
           path={step.path}
@@ -185,7 +187,7 @@ function After({ step }: { step: Step }) {
   return (
     <section>
       <Heading>Comes after</Heading>
-      <Card className="p-1.5">
+      <div className="-mx-2.5">
         <ul>
           {step.after.map((a) => {
             const { board, task, step: s } = splitPath(a.path);
@@ -222,7 +224,7 @@ function After({ step }: { step: Step }) {
             );
           })}
         </ul>
-      </Card>
+      </div>
     </section>
   );
 }

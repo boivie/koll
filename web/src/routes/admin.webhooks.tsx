@@ -17,6 +17,9 @@ import {
   Loading,
   Page,
   Pill,
+  Quiet,
+  Raised,
+  rowsCls,
   ShownOnce,
 } from '../ui';
 
@@ -43,7 +46,7 @@ function Delivery() {
   const hooks = q.data?.webhooks ?? [];
   return (
     <Page title="Delivery" sub="Webhooks, and deliveries that failed">
-      <section className="mb-6">
+      <section>
         <Heading>Webhooks</Heading>
         {q.isPending ? (
           <Loading rows={1} />
@@ -52,10 +55,10 @@ function Delivery() {
         ) : (
           <div className="space-y-3">
             {hooks.length === 0 && (
-              <Card className="p-4 text-sm text-ink-3">
+              <Quiet>
                 No webhooks. A webhook wakes agents (through an agent runner,
                 say) when it is their turn.
-              </Card>
+              </Quiet>
             )}
             {hooks.map((w) => (
               <WebhookCard key={w.id} w={w} />
@@ -80,7 +83,7 @@ function WebhookCard({ w }: { w: Webhook }) {
   const boards = w.boards ?? [];
   const types = w.event_types ?? [];
   return (
-    <Card className="p-4">
+    <Card className="p-5">
       <p className="font-mono text-sm break-all">{w.url}</p>
       <div className="mt-2 flex flex-wrap gap-1.5">
         {w.disabled_at && <Pill tone="err">disabled</Pill>}
@@ -159,7 +162,7 @@ function NewWebhook() {
     list.includes(v) ? list.filter((x) => x !== v) : [...list, v];
 
   return (
-    <section className="mb-6">
+    <section>
       {secret && (
         <div className="mb-3">
           <ShownOnce
@@ -179,7 +182,7 @@ function NewWebhook() {
       ) : (
         <>
           <Heading>New webhook</Heading>
-          <Card className="p-4">
+          <Raised className="p-5">
             <form
               className="space-y-4"
               onSubmit={(e) => {
@@ -261,7 +264,7 @@ function NewWebhook() {
               </div>
               <ErrorLine error={create.error ?? undefined} />
             </form>
-          </Card>
+          </Raised>
         </>
       )}
     </section>
@@ -317,16 +320,14 @@ function WebhookFailures() {
   });
   const fs = q.data?.failures ?? [];
   return (
-    <section className="mb-6">
+    <section>
       <Heading>Recent webhook failures</Heading>
       {q.error ? (
         <ErrorNote error={q.error} />
       ) : fs.length === 0 ? (
-        <Card className="p-4 text-sm text-ink-3">
-          {q.isPending ? 'Loading…' : 'None.'}
-        </Card>
+        <Quiet>{q.isPending ? 'Loading…' : 'None.'}</Quiet>
       ) : (
-        <ul className="divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card">
+        <ul className={rowsCls}>
           {fs.map((f) => (
             <Failure key={f.delivery_id} title={f.url} f={f} />
           ))}
@@ -342,16 +343,14 @@ function PushFailures() {
   });
   const fs = q.data?.failures ?? [];
   return (
-    <section className="mb-6">
+    <section>
       <Heading>Recent push failures</Heading>
       {q.error ? (
         <ErrorNote error={q.error} />
       ) : fs.length === 0 ? (
-        <Card className="p-4 text-sm text-ink-3">
-          {q.isPending ? 'Loading…' : 'None.'}
-        </Card>
+        <Quiet>{q.isPending ? 'Loading…' : 'None.'}</Quiet>
       ) : (
-        <ul className="divide-y divide-hairline overflow-hidden rounded-2xl bg-surface shadow-card">
+        <ul className={rowsCls}>
           {fs.map((f) => (
             <Failure
               key={f.delivery_id}

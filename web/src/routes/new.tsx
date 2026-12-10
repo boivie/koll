@@ -74,16 +74,16 @@ function NewTask() {
           e.preventDefault();
           submit();
         }}
-        className="rounded-2xl bg-surface shadow-card"
+        className="rounded-[28px] bg-surface shadow-lift"
       >
-        <div className="flex flex-wrap items-center gap-2 px-3 pt-3">
+        <div className="flex flex-wrap items-center gap-2 px-3.5 pt-3.5">
           {boards.length > 1 ? (
             <label className="relative inline-flex">
               <span className="sr-only">Board</span>
               <select
                 value={chosen}
                 onChange={(e) => setBoard(e.target.value)}
-                className="h-8 appearance-none rounded-lg bg-sunken pr-7 pl-2.5 text-sm font-medium text-ink-2 outline-none hover:bg-hairline focus-visible:ring-2 focus-visible:ring-primary/40"
+                className="h-9 appearance-none rounded-full bg-sunken pr-8 pl-3.5 text-sm font-medium text-ink-2 outline-none hover:bg-sunken-2 focus-visible:ring-2 focus-visible:ring-primary/40"
               >
                 {boards.map((b) => (
                   <option key={b.slug} value={b.slug}>
@@ -93,13 +93,13 @@ function NewTask() {
               </select>
               <IconSelector
                 size={14}
-                className="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-ink-3"
+                className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-ink-3"
                 aria-hidden
               />
             </label>
           ) : (
             boards[0] && (
-              <span className="flex h-8 items-center rounded-lg bg-sunken px-2.5 text-sm font-medium text-ink-2">
+              <span className="flex h-9 items-center rounded-full bg-sunken px-3.5 text-sm font-medium text-ink-2">
                 {boards[0].name}
               </span>
             )
@@ -107,7 +107,7 @@ function NewTask() {
           <div
             role="radiogroup"
             aria-label="Start from"
-            className="ml-auto flex rounded-lg bg-sunken p-0.5"
+            className="ml-auto flex rounded-full bg-sunken p-1"
           >
             {kinds.map((k) => (
               <button
@@ -116,7 +116,7 @@ function NewTask() {
                 role="radio"
                 aria-checked={kind === k.kind}
                 onClick={() => setKind(k.kind)}
-                className={`inline-flex h-7 items-center gap-1.5 rounded-md px-2.5 text-sm font-medium transition-colors ${kind === k.kind ? 'bg-surface text-ink shadow-card' : 'text-ink-3 hover:text-ink-2'}`}
+                className={`inline-flex h-7 items-center gap-1.5 rounded-full px-3 text-sm font-medium transition-colors ${kind === k.kind ? 'bg-surface text-ink shadow-[0_1px_2px_oklch(0.3_0.05_285/0.12)]' : 'text-ink-3 hover:text-ink-2'}`}
               >
                 {k.kind === 'sentence' && (
                   <IconSparkles
@@ -161,10 +161,10 @@ function NewTask() {
           {kinds.find((k) => k.kind === kind)?.hint}
         </p>
 
-        <div className="rounded-b-2xl bg-sunken/50 px-4 py-3.5">
+        <div className="px-4 pt-1 pb-4">
           <label
             htmlFor={`${uid}-due`}
-            className="mb-1.5 block text-[13px] font-semibold text-ink-2"
+            className="mb-1.5 block text-[13px] font-medium text-ink-2"
           >
             Due <span className="font-normal text-ink-3">(optional)</span>
           </label>
