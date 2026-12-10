@@ -67,6 +67,7 @@ func Root(env *Env, extra ...*cobra.Command) *cobra.Command {
 		RunE:          func(cmd *cobra.Command, _ []string) error { return a.printGuide(cmd) },
 	}
 	a.useServerHelp(root)
+	root.SetUsageFunc(usage)
 	// Shell completion is for people at a terminal; to an agent reading the
 	// command list it is one more thing to skip.
 	root.CompletionOptions.DisableDefaultCmd = true

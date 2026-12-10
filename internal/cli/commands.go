@@ -66,7 +66,8 @@ func (a *app) loginCmd() *cobra.Command {
 		Long: `Save the server URL and an API token from an admin to your config file, after
 checking them with the server. The token is read from --token, else from
 stdin. KOLL_URL and KOLL_TOKEN, when set, win over the file.`,
-		Args: exactArgs("<url>"),
+		Example: `  koll login https://koll.example.com --token koll_…`,
+		Args:    exactArgs("<url>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if token == "" {
 				fmt.Fprintln(a.env.Stderr, "Paste your API token and press Enter:")
@@ -223,8 +224,13 @@ func (a *app) showCmd() *cobra.Command {
 		Short: "Show a task (its brief and plan) or a step (in full)",
 		Long: `Show a task: its brief (summary, Decisions, description) and a compact plan
 without step descriptions. Or show a step in full: its description, fields
-and the outcomes of the steps it comes after. References are board/task and
-board/task/step; the board can be left out when the rest is unambiguous.`,
+and the outcomes of the steps it comes after, past asks with their answers,
+and for a wait step its looks. Both print the version an edit takes
+(--version). References are board/task and board/task/step; the board can be
+left out when the rest is unambiguous. Read a task and its step before you
+work on it: the description holds the task's working rules.`,
+		Example: `  koll show house/paint-the-house
+  koll show house/paint-the-house/call-painters`,
 		Args: exactArgs("<task-or-step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()
@@ -265,11 +271,33 @@ board/task/step; the board can be left out when the rest is unambiguous.`,
 func (a *app) taskCmd() *cobra.Command {
 	return group("task", "Create and change tasks",
 		a.taskCreateCmd(), a.taskEditCmd(),
-		a.taskStateCmd("hold", "on_hold", "Put a task on hold: its steps leave everyone's queues until it is active again", false),
-		a.taskStateCmd("activate", "active", "Make a task active again", false),
-		a.taskStateCmd("done", "done", "Mark a task done", false),
-		a.taskStateCmd("abandon", "abandoned", "Give up a task, optionally saying why", true),
+		explain(a.taskStateCmd("hold", "on_hold", "Put a task on hold: its steps leave everyone's queues until it is active again", false),
+			`Put a task on hold: it is being planned, or paused. Its steps leave every
+queue, keeping their state, until koll task activate. Hold a task whose
+drafted plan a human should approve before work starts, and ask its driver
+to make it active again.`,
+			`  koll task hold house/paint-the-house`),
+		explain(a.taskStateCmd("activate", "active", "Make a task active again", false),
+			`Make a task active, from on hold, done or abandoned: its steps whose turn
+has come are in queues again. Unrelated to task sessions (koll session).`,
+			`  koll task activate house/paint-the-house`),
+		explain(a.taskStateCmd("done", "done", "Mark a task done", false),
+			`Mark a task done. Steps still unfinished keep their state and leave every
+queue. Do it when its steps are done and its description lets you;
+otherwise ask its driver in a comment that @mentions them.`,
+			`  koll task done house/paint-the-house`),
+		explain(a.taskStateCmd("abandon", "abandoned", "Give up a task, optionally saying why", true),
+			`Give up a task: its steps leave every queue, keeping their state, and
+--reason is shown with its state.`,
+			`  koll task abandon house/paint-the-house --reason "we are moving instead"`),
 	)
+}
+
+// explain gives a command built for several uses its own description and
+// examples.
+func explain(c *cobra.Command, long, example string) *cobra.Command {
+	c.Long, c.Example = long, example
+	return c
 }
 
 func (a *app) taskCreateCmd() *cobra.Command {
@@ -278,21 +306,20 @@ func (a *app) taskCreateCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "create [sentence]",
 		Short: "Create a task: with a title, from one sentence, or from a plan document",
-		Long: `Create a task on a board in one of three ways:
-
+		Long: `Create a task on a board in one of three ways (see Examples): with a title
+and no plan yet; from one sentence, which becomes its description, its start
+the title, and its plan one step for an agent to scope the task and propose
+a plan; or with its whole plan from a plan document (YAML or JSON; - reads
+stdin), whose board: may stand in for --board. A plan document is refused as
+a whole, with every error in it, so nothing is created until it is right;
+koll help plan-document says how to write one. You drive the task unless
+--driver names someone else.`,
+		Example: `  # A title, no plan yet
   koll task create --board house --title "Paint the house"
-      a task with a title and no plan yet.
+  # From one sentence: one step for an agent to scope it and propose a plan
   koll task create --board house "I want my house painted next year"
-      a task from one sentence: the sentence becomes its description, its
-      start the title, and its plan one step for an agent to scope the task
-      and propose a plan.
-  koll task create -f plan.yaml
-      a task with its whole plan from a plan document (YAML or JSON; - reads
-      stdin). Its board is --board or the document's board:. The schema is
-      at /api/v1/schema/plan.json on the server.
-
-A plan document is refused as a whole, with every error in it, so nothing is
-created until it is right.`,
+  # With its whole plan, from a plan document
+  koll task create -f plan.yaml`,
 		Args: func(cmd *cobra.Command, args []string) error {
 			if len(args) > 1 {
 				return usagef("%s takes at most one argument, the sentence; quote it (got %d)", cmd.CommandPath(), len(args))
@@ -419,7 +446,14 @@ func (a *app) taskEditCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "edit <task>",
 		Short: "Change a task's title, description or due date",
-		Args:  exactArgs("<task>"),
+		Long: `Change a task's title, description or due; flags left out leave it as it
+is. The description holds the goal and the task's working rules. --version
+is the task's version you last read (koll show prints it): if the task has
+changed since, the edit is refused (conflict) with the current version, so
+show it again and retry. The task's slug never changes.`,
+		Example: `  koll task edit house/paint-the-house --version 4 --due 2027-06-01
+  koll task edit house/paint-the-house --version 4 --description "$(cat brief.md)"`,
+		Args: exactArgs("<task>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f := cmd.Flags()
 			if f.Changed("title") {
@@ -500,7 +534,13 @@ func (a *app) summaryCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:   "set <task> <summary>",
 		Short: "Set a task's status summary: where things stand, in 1-3 sentences",
-		Args:  exactArgs("<task>", "<summary>"),
+		Long: `Set a task's summary, at the top of its brief: where things stand and what
+comes next, in 1-3 sentences, for a human reading it on a phone. Rewrite it
+after a milestone or when the plan shifts. It replaces the summary there was
+without a version; give --version to be refused (conflict) if the task has
+changed since you read it.`,
+		Example: `  koll summary set house/paint-the-house "3 quotes in, 38-52k SEK. Waiting for victor to pick a painter."`,
+		Args:    exactArgs("<task>", "<summary>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onTask(cmd, args[0], http.MethodPut, "/summary", types.SetSummary{Version: version, Summary: args[1]}, func(w io.Writer, t types.Task) {
 				fmt.Fprintf(w, "summary set on %s (version %d)\n", t.Path, t.Version)
@@ -516,7 +556,13 @@ func (a *app) decisionCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:   "set <task> <key> <value>",
 		Short: "Record one of a task's Decisions, such as budget_sek 45000",
-		Args:  exactArgs("<task>", "<key>", "<value>"),
+		Long: `Record a Decision: a lasting fact or choice about the task, kept in its
+brief (koll show <task>) as key: value, where a step's routine outputs never
+overwrite it. Record what later steps and humans must rely on here, not only
+in a comment or a field. Keys are snake_case; setting a key again replaces
+its value. Agents give --reason.`,
+		Example: `  koll decision set house/paint-the-house chosen_colour "Falu red" --reason "victor chose it"`,
+		Args:    exactArgs("<task>", "<key>", "<value>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onTask(cmd, args[0], http.MethodPut, "/decisions/"+esc(args[1]), types.SetDecision{Value: args[2], Reason: reason}, func(w io.Writer, t types.Task) {
 				fmt.Fprintf(w, "decision %s set on %s\n", args[1], t.Path)
@@ -526,9 +572,10 @@ func (a *app) decisionCmd() *cobra.Command {
 	set.Flags().StringVar(&reason, "reason", "", "why (required from agents)")
 	var unsetReason string
 	unset := &cobra.Command{
-		Use:   "unset <task> <key>",
-		Short: "Remove one of a task's Decisions",
-		Args:  exactArgs("<task>", "<key>"),
+		Use:     "unset <task> <key>",
+		Short:   "Remove one of a task's Decisions",
+		Example: `  koll decision unset house/paint-the-house budget_sek --reason "no fixed budget after all"`,
+		Args:    exactArgs("<task>", "<key>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()
 			if err != nil {
@@ -570,7 +617,10 @@ document holds only sections: change the task itself with task edit,
 summary set and decision set.
 
 The document is applied as a whole or not at all, and refused with every
-error in it. The schema is at /api/v1/schema/plan.json on the server.`,
+error in it. koll help plan-document says how to write one; the schema is
+at /api/v1/schema/plan.json on the server. Agents give --reason.`,
+		Example: `  koll plan apply house/paint-the-house -f plan.yaml --reason "plan the painting phase"
+  koll plan apply house/paint-the-house -f - --reason "add the wait for quotes" < plan.yaml`,
 		Args: exactArgs("<task>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if file == "" {
@@ -616,9 +666,10 @@ func (a *app) sectionCmd() *cobra.Command {
 func (a *app) sectionAddCmd() *cobra.Command {
 	var in types.CreateSection
 	cmd := &cobra.Command{
-		Use:   "add <task> <title>",
-		Short: "Add a section to a task's plan",
-		Args:  exactArgs("<task>", "<title>"),
+		Use:     "add <task> <title>",
+		Short:   "Add a section to a task's plan",
+		Example: `  koll section add house/paint-the-house "Prepare the walls" --position 1 --reason "the walls need washing first"`,
+		Args:    exactArgs("<task>", "<title>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in.Title = args[1]
 			return a.onSection(cmd, args[0], "task", http.MethodPost, "/sections", nil, in, func(w io.Writer, s types.Section) {
@@ -636,9 +687,10 @@ func (a *app) sectionAddCmd() *cobra.Command {
 func (a *app) sectionRenameCmd() *cobra.Command {
 	var in types.UpdateSection
 	cmd := &cobra.Command{
-		Use:   "rename <section> <title>",
-		Short: "Change a section's title (its slug stays)",
-		Args:  exactArgs("<section>", "<title>"),
+		Use:     "rename <section> <title>",
+		Short:   "Change a section's title (its slug stays)",
+		Example: `  koll section rename house/paint-the-house/prepare "Prepare the facade" --reason "only the facade is painted"`,
+		Args:    exactArgs("<section>", "<title>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in.Title = args[1]
 			return a.onSection(cmd, args[0], "section", http.MethodPatch, "", nil, in, func(w io.Writer, s types.Section) {
@@ -653,9 +705,10 @@ func (a *app) sectionRenameCmd() *cobra.Command {
 func (a *app) sectionMoveCmd() *cobra.Command {
 	var in types.MoveSection
 	cmd := &cobra.Command{
-		Use:   "move <section>",
-		Short: "Move a section to another position in its task's plan",
-		Args:  exactArgs("<section>"),
+		Use:     "move <section>",
+		Short:   "Move a section to another position in its task's plan",
+		Example: `  koll section move house/paint-the-house/prepare --position 1 --reason "prepare before painting"`,
+		Args:    exactArgs("<section>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onSection(cmd, args[0], "section", http.MethodPost, "/move", nil, in, func(w io.Writer, s types.Section) {
 				fmt.Fprintf(w, "moved section %s to position %d\n", s.Path, in.Position)
@@ -671,9 +724,10 @@ func (a *app) sectionMoveCmd() *cobra.Command {
 func (a *app) sectionDeleteCmd() *cobra.Command {
 	var moveTo, reason string
 	cmd := &cobra.Command{
-		Use:   "delete <section>",
-		Short: "Delete a section; its steps move to another section, never away",
-		Args:  exactArgs("<section>"),
+		Use:     "delete <section>",
+		Short:   "Delete a section; its steps move to another section, never away",
+		Example: `  koll section delete house/paint-the-house/extras --move-steps-to prepare --reason "one phase is enough"`,
+		Args:    exactArgs("<section>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()
 			if err != nil {
@@ -785,7 +839,29 @@ func (a *app) stepAddCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "add <task> <title>",
 		Short: "Add a step to a task's plan",
-		Args:  exactArgs("<task>", "<title>"),
+		Long: `Add a step to a task's plan, last in the first section unless --section and
+--position say otherwise. Write --description as what to do, ending "Done
+when: …". Give it an --owner, --after for the steps it comes after (it is
+ready only once they are done or dropped), and a --field for each output
+later steps or humans need. Agents give --reason. To add several steps at
+once, use koll plan apply.
+
+--kind says what the step is:
+
+  work   a member does it (the default)
+  wait   something outside Koll happens, such as "PR #212 merged": name it
+         by the event; its --owner is who will say it happened; it needs a
+         due (--due, or --within counted from its turn), and --every has
+         its owner look that often until then
+  timer  time passes (--for from its turn, or --until a time) and the
+         clock completes it: put one in front of a step that must not
+         start before a date`,
+		Example: `  koll step add house/paint-the-house "Call the painters" --owner agent --field quotes --field "notes?" --description "Ask three painters for quotes. Done when: three quotes are in." --reason "need quotes to choose"
+  # A wait step, named by the event
+  koll step add house/paint-the-house "Painters send their quotes" --kind wait --owner victor --after call-the-painters --within 5d --every 1d --reason "quotes come by email"
+  # A timer: the step after it is not ready before May 1
+  koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"`,
+		Args: exactArgs("<task>", "<title>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in.Title = args[1]
 			var err error
@@ -841,7 +917,15 @@ func (a *app) stepEditCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "edit <step>",
 		Short: "Change a step; flags left out leave it as it is",
-		Args:  exactArgs("<step>"),
+		Long: `Change a step; flags left out leave it as it is. --description needs
+--version, the step's version you last read (koll show <step> prints it),
+and is refused (conflict) if the step has changed since. --after and --field
+replace the whole list. --kind, --for and --within change only before the
+step's first turn. Fix a plan whose order is wrong with --after. Agents
+cannot edit a done step, and give --reason.`,
+		Example: `  koll step edit house/paint-the-house/book-painter --after compare-quotes --reason "book only once quotes are compared"
+  koll step edit house/paint-the-house/book-painter --version 3 --description "Book the chosen painter. Done when: a date is agreed." --reason "victor picked one"`,
+		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f := cmd.Flags()
 			if f.Changed("title") {
@@ -929,9 +1013,10 @@ func (a *app) stepEditCmd() *cobra.Command {
 func (a *app) stepMoveCmd() *cobra.Command {
 	var in types.MoveStep
 	cmd := &cobra.Command{
-		Use:   "move <step>",
-		Short: "Move a step within its section or to another",
-		Args:  exactArgs("<step>"),
+		Use:     "move <step>",
+		Short:   "Move a step within its section or to another",
+		Example: `  koll step move house/paint-the-house/wash-walls --section prepare --position 1 --reason "wash before painting"`,
+		Args:    exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in.Section = lastPart(in.Section)
 			c, err := a.client()
@@ -988,8 +1073,11 @@ func (a *app) claimCmd() *cobra.Command {
 Claiming a step you already hold resumes it and changes nothing. A step
 someone else holds is refused with the claimant's name (exit 3), and so is
 one that is not ready (not_ready), with the steps that hold it: a timer
-among them is ended early with koll complete.`,
-		Args: exactArgs("<step>"),
+among them is ended early with koll complete. Read the step first
+(koll show <step>), and end your turn on it with complete, ask, wait, drop
+or release: never stop with a step still running.`,
+		Example: `  koll claim house/paint-the-house/quotes`,
+		Args:    exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPost, "/claim", struct{}{}, func(w io.Writer, s types.Step) {
 				fmt.Fprintf(w, "%s is running, claimed by %s since %s\n", s.Path, s.ClaimedBy, fmtTime(*s.ClaimedAt))
@@ -1002,9 +1090,12 @@ func (a *app) releaseCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "release <step>",
 		Short: "Give up a claim: the step is open again for anyone",
-		Long: `Release a claim: the step goes back to open. The member holding it can, and
-so can any human.`,
-		Args: exactArgs("<step>"),
+		Long: `Release a claim: the step goes back to open, for its owner or anyone it
+is offered to. Release a step you stop unfinished that someone else may
+take up; when you need someone's input to go on, koll ask instead. The
+member holding it can release it, and so can any human.`,
+		Example: `  koll release house/paint-the-house/quotes`,
+		Args:    exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPost, "/release", struct{}{}, func(w io.Writer, s types.Step) {
 				fmt.Fprintf(w, "released %s (%s)\n", s.Path, stepState(s.State, s.Ready))
@@ -1039,7 +1130,12 @@ func (a *app) completeCmd() *cobra.Command {
 required field is still empty the step stays as it is, the attempt is
 recorded, and the missing fields are listed (exit 3). A field that is
 already filled keeps its value; change it with koll field set. An open
-step that is not ready is refused (not_ready), as koll claim is.`,
+step that is not ready is refused (not_ready), as koll claim is. A wait
+step is never claimed: anyone completes it once its event has happened,
+even before its turn.`,
+		Example: `  koll complete house/paint-the-house/quotes --field "quotes=3 quotes, 38-52k SEK" --field "notes=all can start in June"
+  # A wait step whose event happened
+  koll complete house/paint-the-house/pr-merged --field merge_sha=4f2a9c1`,
 		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			values, err := parseValues(fields)
@@ -1062,7 +1158,10 @@ func (a *app) fieldCmd() *cobra.Command {
 		Short: "Fill one of a step's fields, or change a filled one (--version)",
 		Long: `Fill one of a step's fields. Filling an empty field needs no version;
 changing a filled one needs the step's version (koll show prints it). Humans
-can change the fields of a done step; agents cannot.`,
+can change the fields of a done step; agents cannot. To fill fields and
+finish in one go, use koll complete --field.`,
+		Example: `  koll field set house/paint-the-house/call call_notes "Painter can start June 3"
+  koll field set house/paint-the-house/call call_notes "Painter can start June 10" --version 5`,
 		Args: exactArgs("<step>", "<key>", "<value>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPut, "/fields/"+esc(args[1]), types.SetField{Value: args[2], Version: version}, func(w io.Writer, s types.Step) {
@@ -1079,7 +1178,12 @@ func (a *app) dropCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "drop <step>",
 		Short: "Drop a step that is no longer needed, saying why",
-		Args:  exactArgs("<step>"),
+		Long: `Drop a step that is no longer needed: any wait or ask on it ends, and the
+steps after it no longer wait for it. Everyone gives --reason. A done step
+cannot be dropped, and an agent cannot drop a step someone else holds.
+koll reopen brings a dropped step back.`,
+		Example: `  koll drop house/paint-the-house/scaffold --reason "the painter brings their own"`,
+		Args:    exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPost, "/drop", types.DropStep{Reason: reason}, func(w io.Writer, s types.Step) {
 				fmt.Fprintf(w, "dropped %s\n", s.Path)
@@ -1096,7 +1200,12 @@ func (a *app) reopenCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "reopen <step>",
 		Short: "Put a done step (humans only) or a dropped step back to open",
-		Args:  exactArgs("<step>"),
+		Long: `Put a step back to open. Anyone can reopen a dropped step, agents with
+--reason. Only a human can reopen a done step: an agent that finds one
+wrong comments on the task about it (koll comment --step) and @mentions a
+human.`,
+		Example: `  koll reopen house/paint-the-house/scaffold --reason "the painter's scaffold is too short"`,
+		Args:    exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPost, "/reopen", types.ReopenStep{Reason: reason}, func(w io.Writer, s types.Step) {
 				fmt.Fprintf(w, "reopened %s (%s)\n", s.Path, stepState(s.State, s.Ready))
@@ -1112,7 +1221,11 @@ func (a *app) driverCmd() *cobra.Command {
 	set := &cobra.Command{
 		Use:   "set <task> <handle>",
 		Short: "Hand a task to another driver, who is told in their Attention",
-		Args:  exactArgs("<task>", "<handle>"),
+		Long: `Hand a task to another driver: the member (never a pool) who answers for
+the task as a whole and holds its turn when no step does. They get a driver
+item in their Attention. Agents give --reason.`,
+		Example: `  koll driver set house/paint-the-house victor --reason "the contract needs a human to sign it"`,
+		Args:    exactArgs("<task>", "<handle>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onTask(cmd, args[0], http.MethodPut, "/driver", types.SetDriver{Driver: args[1], Reason: reason}, func(w io.Writer, t types.Task) {
 				fmt.Fprintf(w, "%s is driven by %s\n", t.Path, t.Driver)
@@ -1127,7 +1240,13 @@ func (a *app) ackCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "ack <task>",
 		Short: "Clear your Attention items on a task",
-		Args:  exactArgs("<task>"),
+		Long: `Clear all your Attention items on a task, when they need nothing from you.
+You rarely need it: any write of yours on the task (a comment, a step
+command, a plan, summary or Decision change) clears them too. Reading
+clears nothing. An acked unattended item stays cleared until the task has
+had a turn and runs out of one again.`,
+		Example: `  koll ack house/paint-the-house`,
+		Args:    exactArgs("<task>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onTask(cmd, args[0], http.MethodPost, "/ack", struct{}{}, func(w io.Writer, t types.Task) {
 				fmt.Fprintf(w, "acknowledged: your Attention items on %s are cleared\n", t.Path)
@@ -1149,7 +1268,11 @@ human or agent for anyone of that kind on the board. When one of them answers
 (koll answer), the step opens again for its owner, who turns the answer into
 fields, Decisions or plan changes. An ask is due in two days unless --due
 says otherwise; past it, the ask is shown late, and the task's driver is
-told unless they were asked.`,
+told unless they were asked. Ask when you cannot go on without someone: a
+decision, information you cannot find, an action in the real world. One
+question or request per ask, not a conversation.`,
+		Example: `  koll ask house/paint-the-house/colour --to victor --prompt "Falu red or ochre?"
+  koll ask house/paint-the-house/scaffold --to human --prompt "Can someone sign the rental contract?" --due fri`,
 		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPost, "/ask", in, func(w io.Writer, s types.Step) {
@@ -1170,9 +1293,12 @@ func (a *app) answerCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "answer <step> <answer>",
 		Short: "Answer the ask a step waits on; the step opens again for its owner",
-		Long: `Answer an ask. Anyone it asks can answer (a named member, or anyone in a named
-pool), and so can any human. The answer is kept verbatim on the step.`,
-		Args: exactArgs("<step>", "<answer>"),
+		Long: `Answer an ask: the step it paused opens again for its owner, with the
+answer kept verbatim on it (koll show <step> lists it under past waits).
+Anyone it asks can answer (a named member, or anyone in a named pool), and
+so can any human; anyone else is refused (forbidden).`,
+		Example: `  koll answer house/paint-the-house/colour "Falu red"`,
+		Args:    exactArgs("<step>", "<answer>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPost, "/answer", types.AnswerStep{Answer: args[1]}, func(w io.Writer, s types.Step) {
 				fmt.Fprintf(w, "answered %s (%s)\n", s.Path, stepState(s.State, s.Ready))
@@ -1198,6 +1324,12 @@ added just before the step, owned by --owner or you, waiting at once until
 it, your claim is released, and it is ready again for its owner once the
 wait step is done. On a timer, move its due instead (koll step edit
 --until).`,
+		Example: `  # A wait step: not yet
+  koll wait house/paint-the-house/quotes-in --note "2 of 3 quotes in" --until tomorrow
+  # A wait step past its due: not yet needs a new due
+  koll wait house/paint-the-house/quotes-in --due fri --note "painter 3 is away until Thursday"
+  # A work step that needs something outside Koll first
+  koll wait house/paint-the-house/deploy --on "CI on #212 green" --until +1h --due +4h`,
 		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()
@@ -1244,7 +1376,13 @@ func (a *app) resumeCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "resume <step>",
 		Short: "End a step's wait early (an ask too, unanswered); on a wait step, look now",
-		Args:  exactArgs("<step>"),
+		Long: `End a step's wait now. On a step paused on an ask, the ask ends without an
+answer and the step opens again for its owner. On a waiting wait step it is
+"look now": the step is ready for its owner at once. A timer is refused:
+complete it to end it now, or move its due (koll step edit --until). Any
+member may.`,
+		Example: `  koll resume house/paint-the-house/quotes-in`,
+		Args:    exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return a.onStep(cmd, args[0], http.MethodPost, "/resume", struct{}{}, func(w io.Writer, s types.Step) {
 				if s.Kind == "wait" {
@@ -1268,7 +1406,9 @@ func (a *app) commentCmd() *cobra.Command {
 Attention. A human's comment on an active task also steers it: the driver and
 the agents working its steps are added to Attention. With --step the comment
 is about that step; --pause-as-ask also pauses the step as an ask to the
-members mentioned.`,
+members mentioned. Your comment clears your own Attention items on the task.`,
+		Example: `  koll comment house/paint-the-house "@victor every step is done. Close the task?"
+  koll comment house/paint-the-house "@victor the quote is for the wrong house" --step call-painters`,
 		Args: exactArgs("<task>", "<body>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in.Body = args[1]
@@ -1321,7 +1461,12 @@ func (a *app) attentionCmd() *cobra.Command {
 	add := &cobra.Command{
 		Use:   "add <task> <handle>",
 		Short: "Add a member (yourself too) to a task's Attention, optionally about a step",
-		Args:  exactArgs("<task>", "<handle>"),
+		Long: `Add a member to a task's Attention: the task is in their koll next until
+they write on it or ack it. A comment that @mentions them does the same and
+says why. Any write of yours on a task clears all your items on it, so add
+yourself back to keep one open for later.`,
+		Example: `  koll attention add house/paint-the-house pm --reason "check the quotes again on Monday"`,
+		Args:    exactArgs("<task>", "<handle>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in.Member = args[1]
 			in.Step = lastPart(in.Step)

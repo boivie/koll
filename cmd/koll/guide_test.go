@@ -130,6 +130,42 @@ func TestGuideExamplesExist(t *testing.T) {
 	}
 }
 
+// TestCommandExamples holds koll <command> --help to the same standard: an
+// agent learns a command from its examples, so every command that takes
+// arguments or flags has one, and every example is a call of that command
+// that the tree accepts whole.
+func TestCommandExamples(t *testing.T) {
+	for _, c := range guide.Commands(newRootCmd(cli.DefaultEnv()))[1:] {
+		path := c.CommandPath()
+		// A group only lists its subcommands.
+		if c.HasSubCommands() && len(guide.Flags(c)) == 0 {
+			continue
+		}
+		if !c.HasExample() {
+			if strings.Contains(c.Use, " ") || len(guide.Flags(c)) > 0 {
+				t.Errorf("%s takes arguments or flags but has no Example", path)
+			}
+			continue
+		}
+		for _, line := range strings.Split(c.Example, "\n") {
+			line = strings.TrimSpace(line)
+			if line == "" || strings.HasPrefix(line, "# ") {
+				continue
+			}
+			if !strings.HasPrefix(line, path+" ") && line != path {
+				t.Errorf("%s: example %q is not a call of it", path, line)
+				continue
+			}
+			// The shell's redirection and pipes are not koll's arguments.
+			line, _, _ = strings.Cut(line, " < ")
+			line, _, _ = strings.Cut(line, " | ")
+			for _, p := range exampleProblems(line, true) {
+				t.Errorf("%s: example %q: %s", path, line, p)
+			}
+		}
+	}
+}
+
 func TestExampleCheckCatchesMistakes(t *testing.T) {
 	for _, tc := range []struct {
 		example string

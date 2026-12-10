@@ -137,21 +137,14 @@ When a command fails:
                             person tells you to.
 
 Usage:
-  koll session [flags]
-  koll session [command]
+  koll session <command>
 
-Available Commands:
-  end         End this directory's task session
-  show        This directory's task session: its task, and how it ended if it has
-  start       Start a task session for this directory: work on one task from here
+Commands:
+  end    End this directory's task session
+  show   This directory's task session: its task, and how it ended if it has
+  start  Start a task session for this directory: work on one task from here
 
-Flags:
-  -h, --help[=true|false]   help for session
-
-Global Flags:
-      --json[=true|false]   print the API's JSON response instead of text
-
-Use "koll session [command] --help" for more information about a command.
+koll session <command> --help describes one.
 
 See also: koll help concepts
 

@@ -52,8 +52,11 @@ func newServeCmd() *cobra.Command {
 		Use:   "serve",
 		Short: "Run the Koll server",
 		Long: `Run the Koll server on a data directory. Only one server may run on a data
-directory at a time.`,
-		Args: cobra.NoArgs,
+directory at a time. On an empty database it creates the first admin
+(--bootstrap-admin) and logs a sign-in link for them (sign_in_link); open it
+at the public URL.`,
+		Example: `  koll serve --data-dir ./data --public-url http://localhost:8080`,
+		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			log, err := newLogger()
 			if err != nil {
@@ -86,7 +89,8 @@ func newSignInLinkCmd() *cobra.Command {
 		Long: `Print a new one-time sign-in link for a human, such as an admin who is locked
 out. It runs on the server host against the data directory, and works while
 the server runs. The link uses the --public-url the server last started with.`,
-		Args: cobra.ExactArgs(1),
+		Example: `  koll serve sign-in-link admin --data-dir /var/lib/koll`,
+		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			link, err := signInLink(cmd.Context(), dataDir, args[0], clockwork.NewRealClock())
 			if err != nil {

@@ -20,7 +20,11 @@ says how the CLI finds its server and token, and
 koll ack <task>
 ```
 
-Clear your Attention items on a task
+Clear all your Attention items on a task, when they need nothing from you. You rarely need it: any write of yours on the task (a comment, a step command, a plan, summary or Decision change) clears them too. Reading clears nothing. An acked unattended item stays cleared until the task has had a turn and runs out of one again.
+
+```text
+koll ack house/paint-the-house
+```
 
 ### koll answer
 
@@ -28,7 +32,11 @@ Clear your Attention items on a task
 koll answer <step> <answer>
 ```
 
-Answer an ask. Anyone it asks can answer (a named member, or anyone in a named pool), and so can any human. The answer is kept verbatim on the step.
+Answer an ask: the step it paused opens again for its owner, with the answer kept verbatim on it (`koll show <step>` lists it under past waits). Anyone it asks can answer (a named member, or anyone in a named pool), and so can any human; anyone else is refused (forbidden).
+
+```text
+koll answer house/paint-the-house/colour "Falu red"
+```
 
 ### koll ask
 
@@ -36,7 +44,12 @@ Answer an ask. Anyone it asks can answer (a named member, or anyone in a named p
 koll ask <step>
 ```
 
-Ask members for input, a decision or an action, in place on the step: it moves to waiting and your claim is released. Ask a member by handle, or human or agent for anyone of that kind on the board. When one of them answers (`koll answer`), the step opens again for its owner, who turns the answer into fields, Decisions or plan changes. An ask is due in two days unless `--due` says otherwise; past it, the ask is shown late, and the task's driver is told unless they were asked.
+Ask members for input, a decision or an action, in place on the step: it moves to waiting and your claim is released. Ask a member by handle, or human or agent for anyone of that kind on the board. When one of them answers (`koll answer`), the step opens again for its owner, who turns the answer into fields, Decisions or plan changes. An ask is due in two days unless `--due` says otherwise; past it, the ask is shown late, and the task's driver is told unless they were asked. Ask when you cannot go on without someone: a decision, information you cannot find, an action in the real world. One question or request per ask, not a conversation.
+
+```text
+koll ask house/paint-the-house/colour --to victor --prompt "Falu red or ochre?"
+koll ask house/paint-the-house/scaffold --to human --prompt "Can someone sign the rental contract?" --due fri
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -52,6 +65,10 @@ koll board <board>
 
 List a board's members (the handles to give steps to and send asks to), then its tasks: active ones (by due date, then age) with whose turn each is (who it needs, who is working on it, what it waits on, or that it is unattended and so its driver's turn), then on-hold ones, then finished ones, most recent first.
 
+```text
+koll board house
+```
+
 ### koll boards
 
 ```text
@@ -66,7 +83,11 @@ The boards you are on
 koll claim <step>
 ```
 
-Claim a step: it moves to running, held by you, so nobody else starts it. Claiming a step you already hold resumes it and changes nothing. A step someone else holds is refused with the claimant's name (exit 3), and so is one that is not ready (not_ready), with the steps that hold it: a timer among them is ended early with `koll complete`.
+Claim a step: it moves to running, held by you, so nobody else starts it. Claiming a step you already hold resumes it and changes nothing. A step someone else holds is refused with the claimant's name (exit 3), and so is one that is not ready (not_ready), with the steps that hold it: a timer among them is ended early with `koll complete`. Read the step first (`koll show <step>`), and end your turn on it with complete, ask, wait, drop or release: never stop with a step still running.
+
+```text
+koll claim house/paint-the-house/quotes
+```
 
 ### koll comment
 
@@ -74,7 +95,12 @@ Claim a step: it moves to running, held by you, so nobody else starts it. Claimi
 koll comment <task> <body>
 ```
 
-Comment on a task. @handle mentions a board member and adds them to the task's Attention. A human's comment on an active task also steers it: the driver and the agents working its steps are added to Attention. With `--step` the comment is about that step; `--pause-as-ask` also pauses the step as an ask to the members mentioned.
+Comment on a task. @handle mentions a board member and adds them to the task's Attention. A human's comment on an active task also steers it: the driver and the agents working its steps are added to Attention. With `--step` the comment is about that step; `--pause-as-ask` also pauses the step as an ask to the members mentioned. Your comment clears your own Attention items on the task.
+
+```text
+koll comment house/paint-the-house "@victor every step is done. Close the task?"
+koll comment house/paint-the-house "@victor the quote is for the wrong house" --step call-painters
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -87,7 +113,13 @@ Comment on a task. @handle mentions a board member and adds them to the task's A
 koll complete <step>
 ```
 
-Mark a step done. `--field` key=value fills an empty field first. While a required field is still empty the step stays as it is, the attempt is recorded, and the missing fields are listed (exit 3). A field that is already filled keeps its value; change it with `koll field set`. An open step that is not ready is refused (not_ready), as `koll claim` is.
+Mark a step done. `--field` key=value fills an empty field first. While a required field is still empty the step stays as it is, the attempt is recorded, and the missing fields are listed (exit 3). A field that is already filled keeps its value; change it with `koll field set`. An open step that is not ready is refused (not_ready), as `koll claim` is. A wait step is never claimed: anyone completes it once its event has happened, even before its turn.
+
+```text
+koll complete house/paint-the-house/quotes --field "quotes=3 quotes, 38-52k SEK" --field "notes=all can start in June"
+# A wait step whose event happened
+koll complete house/paint-the-house/pr-merged --field merge_sha=4f2a9c1
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -99,7 +131,11 @@ Mark a step done. `--field` key=value fills an empty field first. While a requir
 koll drop <step>
 ```
 
-Drop a step that is no longer needed, saying why
+Drop a step that is no longer needed: any wait or ask on it ends, and the steps after it no longer wait for it. Everyone gives `--reason`. A done step cannot be dropped, and an agent cannot drop a step someone else holds. `koll reopen` brings a dropped step back.
+
+```text
+koll drop house/paint-the-house/scaffold --reason "the painter brings their own"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -121,6 +157,11 @@ koll log <task>
 
 Show a task's history, oldest first: the newest entries (50 unless `--limit` says otherwise), and how to page back to older ones (`--before`).
 
+```text
+koll log house/paint-the-house
+koll log house/paint-the-house --before 120 --limit 100
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `--before int` | only entries older than this id (from the previous page's last line) |
@@ -133,6 +174,10 @@ koll login <url>
 ```
 
 Save the server URL and an API token from an admin to your config file, after checking them with the server. The token is read from `--token`, else from stdin. KOLL_URL and KOLL_TOKEN, when set, win over the file.
+
+```text
+koll login https://koll.example.com --token koll_…
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -156,9 +201,15 @@ List what is your turn now, across your boards, one line each: the steps you hol
 
 With `--wait`, an empty queue is not the answer yet: koll waits until something is your turn (a step becomes ready, someone asks you, a wait ends) and then lists it, or, when the time is up, says "nothing needs you now". Use it to idle between runs instead of polling.
 
+```text
+koll next
+# Stay available: list the next item the moment it is your turn
+koll next --wait 30m
+```
+
 | Flag | Description |
 | ---- | ----------- |
-| `--wait duration` | when nothing is your turn, wait up to this long (such as 30m) for something to be (default `0s`) |
+| `--wait duration` | when nothing is your turn, wait up to this long (such as 30m) for something to be your turn (default `0s`) |
 
 ### koll release
 
@@ -166,7 +217,11 @@ With `--wait`, an empty queue is not the answer yet: koll waits until something 
 koll release <step>
 ```
 
-Release a claim: the step goes back to open. The member holding it can, and so can any human.
+Release a claim: the step goes back to open, for its owner or anyone it is offered to. Release a step you stop unfinished that someone else may take up; when you need someone's input to go on, `koll ask` instead. The member holding it can release it, and so can any human.
+
+```text
+koll release house/paint-the-house/quotes
+```
 
 ### koll reopen
 
@@ -174,7 +229,11 @@ Release a claim: the step goes back to open. The member holding it can, and so c
 koll reopen <step>
 ```
 
-Put a done step (humans only) or a dropped step back to open
+Put a step back to open. Anyone can reopen a dropped step, agents with `--reason`. Only a human can reopen a done step: an agent that finds one wrong comments on the task about it (`koll comment --step`) and @mentions a human.
+
+```text
+koll reopen house/paint-the-house/scaffold --reason "the painter's scaffold is too short"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -186,7 +245,11 @@ Put a done step (humans only) or a dropped step back to open
 koll resume <step>
 ```
 
-End a step's wait early (an ask too, unanswered); on a wait step, look now
+End a step's wait now. On a step paused on an ask, the ask ends without an answer and the step opens again for its owner. On a waiting wait step it is "look now": the step is ready for its owner at once. A timer is refused: complete it to end it now, or move its due (`koll step edit --until`). Any member may.
+
+```text
+koll resume house/paint-the-house/quotes-in
+```
 
 ### koll show
 
@@ -194,7 +257,12 @@ End a step's wait early (an ask too, unanswered); on a wait step, look now
 koll show <task-or-step>
 ```
 
-Show a task: its brief (summary, Decisions, description) and a compact plan without step descriptions. Or show a step in full: its description, fields and the outcomes of the steps it comes after. References are board/task and board/task/step; the board can be left out when the rest is unambiguous.
+Show a task: its brief (summary, Decisions, description) and a compact plan without step descriptions. Or show a step in full: its description, fields and the outcomes of the steps it comes after, past asks with their answers, and for a wait step its looks. Both print the version an edit takes (`--version`). References are board/task and board/task/step; the board can be left out when the rest is unambiguous. Read a task and its step before you work on it: the description holds the task's working rules.
+
+```text
+koll show house/paint-the-house
+koll show house/paint-the-house/call-painters
+```
 
 ### koll version
 
@@ -214,6 +282,15 @@ On a wait step whose look has come: it has not happened yet. The step waits agai
 
 On a work step: the work turned out to need something outside Koll first. A wait step titled `--on` (name the event, such as "CI on #212 green") is added just before the step, owned by `--owner` or you, waiting at once until `--until` (required), its due at `--due` or `--until`. The work step comes after it, your claim is released, and it is ready again for its owner once the wait step is done. On a timer, move its due instead (`koll step edit --until`).
 
+```text
+# A wait step: not yet
+koll wait house/paint-the-house/quotes-in --note "2 of 3 quotes in" --until tomorrow
+# A wait step past its due: not yet needs a new due
+koll wait house/paint-the-house/quotes-in --due fri --note "painter 3 is away until Thursday"
+# A work step that needs something outside Koll first
+koll wait house/paint-the-house/deploy --on "CI on #212 green" --until +1h --due +4h
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `--due string` | a wait step: its new due; a work step: the added wait step's due (`--until` when left out) |
@@ -229,6 +306,11 @@ koll waiting
 ```
 
 List what is in flight across your boards that is not your turn: wait steps and timers waiting (by next look, with owner and due), asks for other members, and steps other members hold. Only active tasks count. A wait step whose look has come stays listed ("look due", and overdue once past its due) until it is done or its owner says not yet; its owner also has it in `koll next`. `--mine` lists only the wait steps you own, waiting or due a look: what a watcher reads when it starts.
+
+```text
+koll waiting
+koll waiting --mine
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -254,6 +336,10 @@ koll artifact add-link <task-or-step> <url>
 
 Add a link (an http or https URL) to a task or one of its steps
 
+```text
+koll artifact add-link house/paint-the-house https://example.com/painters --title "Painters' guild" --note "lists local painters"
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `--note string` | a note on what the link is |
@@ -267,6 +353,11 @@ koll artifact add-note <task-or-step>
 
 Add a markdown note to a task, or to one of its steps: a research log, a script, a checklist. The text comes from `-f` (- reads stdin). The title is `--title`, else the file's name without its extension. Notes keep every version: change one with artifact edit-note.
 
+```text
+koll artifact add-note house/paint-the-house/call -f phone-script.md
+koll artifact add-note house/paint-the-house -f - --title "Painters" < painters.md
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `-f, --file string` | the note's markdown text; - reads stdin |
@@ -279,6 +370,10 @@ koll artifact edit-note <id>
 ```
 
 Save a new version of a note. `-f` replaces its whole text (- reads stdin); `--title` renames it. `--version` is the version you last read (artifact list prints it), so you never overwrite someone else's edit unseen. Every version stays readable with artifact get `--version`.
+
+```text
+koll artifact edit-note 3 --version 2 -f phone-script.md
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -294,6 +389,11 @@ koll artifact get <id>
 
 Print a note's markdown text, a link's URL, or a file's content, to stdout or to a file with `-o`. `--version` reads an earlier version of a note. With `--json` it prints what Koll knows about the artifact instead of its content.
 
+```text
+koll artifact get 3
+koll artifact get 4 -o quote.pdf
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `-o, --output string` | write to this file instead of stdout |
@@ -305,7 +405,11 @@ Print a note's markdown text, a link's URL, or a file's content, to stdout or to
 koll artifact list <task-or-step>
 ```
 
-List a task's artifacts (on the task and its steps), or one step's
+List a task's artifacts, on the task and its steps, or one step's: one line each with its id (#3), kind, title, where it is, and a note's version (for artifact edit-note `--version`). Read one with `koll artifact get <id>`.
+
+```text
+koll artifact list house/paint-the-house
+```
 
 ### koll artifact rm
 
@@ -314,6 +418,10 @@ koll artifact rm <id>
 ```
 
 Delete an artifact (history keeps the record, and a file stays stored)
+
+```text
+koll artifact rm 3 --reason "wrong guild"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -326,6 +434,10 @@ koll artifact upload <task-or-step> <file>
 ```
 
 Upload a file to a task, or to one of its steps. Its media type is `--type`, else guessed from its name or content. Uploaded files never change; uploading the same content twice stores it once.
+
+```text
+koll artifact upload house/paint-the-house/call quote.pdf --title "Quote from Måla AB"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -342,7 +454,11 @@ Ask a member to look at a task
 koll attention add <task> <handle>
 ```
 
-Add a member (yourself too) to a task's Attention, optionally about a step
+Add a member to a task's Attention: the task is in their `koll next` until they write on it or ack it. A comment that @mentions them does the same and says why. Any write of yours on a task clears all your items on it, so add yourself back to keep one open for later.
+
+```text
+koll attention add house/paint-the-house pm --reason "check the quotes again on Monday"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -359,7 +475,11 @@ Record a task's lasting facts and choices
 koll decision set <task> <key> <value>
 ```
 
-Record one of a task's Decisions, such as budget_sek 45000
+Record a Decision: a lasting fact or choice about the task, kept in its brief (`koll show <task>`) as key: value, where a step's routine outputs never overwrite it. Record what later steps and humans must rely on here, not only in a comment or a field. Keys are snake_case; setting a key again replaces its value. Agents give `--reason`.
+
+```text
+koll decision set house/paint-the-house chosen_colour "Falu red" --reason "victor chose it"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -372,6 +492,10 @@ koll decision unset <task> <key>
 ```
 
 Remove one of a task's Decisions
+
+```text
+koll decision unset house/paint-the-house budget_sek --reason "no fixed budget after all"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -387,7 +511,11 @@ Change who answers for a task as a whole
 koll driver set <task> <handle>
 ```
 
-Hand a task to another driver, who is told in their Attention
+Hand a task to another driver: the member (never a pool) who answers for the task as a whole and holds its turn when no step does. They get a driver item in their Attention. Agents give `--reason`.
+
+```text
+koll driver set house/paint-the-house victor --reason "the contract needs a human to sign it"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -403,7 +531,12 @@ Fill a step's fields
 koll field set <step> <key> <value>
 ```
 
-Fill one of a step's fields. Filling an empty field needs no version; changing a filled one needs the step's version (`koll show` prints it). Humans can change the fields of a done step; agents cannot.
+Fill one of a step's fields. Filling an empty field needs no version; changing a filled one needs the step's version (`koll show` prints it). Humans can change the fields of a done step; agents cannot. To fill fields and finish in one go, use `koll complete --field`.
+
+```text
+koll field set house/paint-the-house/call call_notes "Painter can start June 3"
+koll field set house/paint-the-house/call call_notes "Painter can start June 10" --version 5
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -421,7 +554,12 @@ koll plan apply <task>
 
 Add the sections and steps of a plan document (YAML or JSON; - reads stdin) to a task. A section whose slug the task already has is appended to, and may leave out its title; any other section is added after the task's sections. Steps may come after steps in the document or steps the task has. The document holds only sections: change the task itself with task edit, summary set and decision set.
 
-The document is applied as a whole or not at all, and refused with every error in it. The schema is at /api/v1/schema/plan.json on the server.
+The document is applied as a whole or not at all, and refused with every error in it. `koll help plan-document` says how to write one; the schema is at /api/v1/schema/plan.json on the server. Agents give `--reason`.
+
+```text
+koll plan apply house/paint-the-house -f plan.yaml --reason "plan the painting phase"
+koll plan apply house/paint-the-house -f - --reason "add the wait for quotes" < plan.yaml
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -440,6 +578,10 @@ koll section add <task> <title>
 
 Add a section to a task's plan
 
+```text
+koll section add house/paint-the-house "Prepare the walls" --position 1 --reason "the walls need washing first"
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `--position int` | 1 is first; last when left out |
@@ -454,6 +596,10 @@ koll section delete <section>
 
 Delete a section; its steps move to another section, never away
 
+```text
+koll section delete house/paint-the-house/extras --move-steps-to prepare --reason "one phase is enough"
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `--move-steps-to string` | the section its steps go to (required when it has steps) |
@@ -466,6 +612,10 @@ koll section move <section>
 ```
 
 Move a section to another position in its task's plan
+
+```text
+koll section move house/paint-the-house/prepare --position 1 --reason "prepare before painting"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -480,6 +630,10 @@ koll section rename <section> <title>
 
 Change a section's title (its slug stays)
 
+```text
+koll section rename house/paint-the-house/prepare "Prepare the facade" --reason "only the facade is painted"
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `--reason string` | why (required from agents) |
@@ -490,7 +644,11 @@ Change a section's title (its slug stays)
 koll serve
 ```
 
-Run the Koll server on a data directory. Only one server may run on a data directory at a time.
+Run the Koll server on a data directory. Only one server may run on a data directory at a time. On an empty database it creates the first admin (`--bootstrap-admin`) and logs a sign-in link for them (sign_in_link); open it at the public URL.
+
+```text
+koll serve --data-dir ./data --public-url http://localhost:8080
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -509,6 +667,11 @@ koll serve backup
 
 Write a backup archive: a snapshot of the database and every uploaded file, as a zip laid out like a data directory, with a manifest (koll-backup.json). It runs on the server host against the data directory, and works while the server runs. To restore, unpack the archive into an empty data directory and start `koll serve` on it.
 
+```text
+koll serve backup --data-dir /var/lib/koll -o koll-backup.zip
+koll serve backup --data-dir /var/lib/koll -o - | ssh backup-host 'cat > koll.zip'
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `--data-dir string` | the server's data directory (required) |
@@ -521,6 +684,10 @@ koll serve sign-in-link <handle>
 ```
 
 Print a new one-time sign-in link for a human, such as an admin who is locked out. It runs on the server host against the data directory, and works while the server runs. The link uses the `--public-url` the server last started with.
+
+```text
+koll serve sign-in-link admin --data-dir /var/lib/koll
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -585,6 +752,10 @@ koll session start <task>
 
 Start a task session on a task for the workspace you are in (the nearest directory up holding .jj or .git, else this one). From then on every koll command run in it is sent in the session: `koll next` lists that task's work alone, and writes to other tasks are refused. Your live session on the task, if one runs elsewhere, is taken over: commands there fail from now on, saying so. A subagent working in another directory needs no session: its writes to this task land in yours. Starting a session on another task from here switches this directory to it, refused while this session holds running steps. The session's label is the workspace's name unless `--label` says.
 
+```text
+koll session start house/paint-the-house
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `--label string` | what the session is called (default: the workspace directory's name) |
@@ -599,7 +770,28 @@ Add, change and move the steps of a task's plan
 koll step add <task> <title>
 ```
 
-Add a step to a task's plan
+Add a step to a task's plan, last in the first section unless `--section` and `--position` say otherwise. Write `--description` as what to do, ending "Done when: …". Give it an `--owner`, `--after` for the steps it comes after (it is ready only once they are done or dropped), and a `--field` for each output later steps or humans need. Agents give `--reason`. To add several steps at once, use `koll plan apply`.
+
+`--kind` says what the step is:
+
+```text
+work   a member does it (the default)
+wait   something outside Koll happens, such as "PR #212 merged": name it
+       by the event; its --owner is who will say it happened; it needs a
+       due (--due, or --within counted from its turn), and --every has
+       its owner look that often until then
+timer  time passes (--for from its turn, or --until a time) and the
+       clock completes it: put one in front of a step that must not
+       start before a date
+```
+
+```text
+koll step add house/paint-the-house "Call the painters" --owner agent --field quotes --field "notes?" --description "Ask three painters for quotes. Done when: three quotes are in." --reason "need quotes to choose"
+# A wait step, named by the event
+koll step add house/paint-the-house "Painters send their quotes" --kind wait --owner victor --after call-the-painters --within 5d --every 1d --reason "quotes come by email"
+# A timer: the step after it is not ready before May 1
+koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -624,7 +816,12 @@ Add a step to a task's plan
 koll step edit <step>
 ```
 
-Change a step; flags left out leave it as it is
+Change a step; flags left out leave it as it is. `--description` needs `--version`, the step's version you last read (`koll show <step>` prints it), and is refused (conflict) if the step has changed since. `--after` and `--field` replace the whole list. `--kind`, `--for` and `--within` change only before the step's first turn. Fix a plan whose order is wrong with `--after`. Agents cannot edit a done step, and give `--reason`.
+
+```text
+koll step edit house/paint-the-house/book-painter --after compare-quotes --reason "book only once quotes are compared"
+koll step edit house/paint-the-house/book-painter --version 3 --description "Book the chosen painter. Done when: a date is agreed." --reason "victor picked one"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -651,6 +848,10 @@ koll step move <step>
 
 Move a step within its section or to another
 
+```text
+koll step move house/paint-the-house/wash-walls --section prepare --position 1 --reason "wash before painting"
+```
+
 | Flag | Description |
 | ---- | ----------- |
 | `--position int` | 1 is first; last when left out |
@@ -667,7 +868,11 @@ Set a task's status summary
 koll summary set <task> <summary>
 ```
 
-Set a task's status summary: where things stand, in 1-3 sentences
+Set a task's summary, at the top of its brief: where things stand and what comes next, in 1-3 sentences, for a human reading it on a phone. Rewrite it after a milestone or when the plan shifts. It replaces the summary there was without a version; give `--version` to be refused (conflict) if the task has changed since you read it.
+
+```text
+koll summary set house/paint-the-house "3 quotes in, 38-52k SEK. Waiting for victor to pick a painter."
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -683,7 +888,11 @@ Create and change tasks
 koll task abandon <task>
 ```
 
-Give up a task, optionally saying why
+Give up a task: its steps leave every queue, keeping their state, and `--reason` is shown with its state.
+
+```text
+koll task abandon house/paint-the-house --reason "we are moving instead"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -695,7 +904,11 @@ Give up a task, optionally saying why
 koll task activate <task>
 ```
 
-Make a task active again
+Make a task active, from on hold, done or abandoned: its steps whose turn has come are in queues again. Unrelated to task sessions (`koll session`).
+
+```text
+koll task activate house/paint-the-house
+```
 
 ### koll task create
 
@@ -703,22 +916,16 @@ Make a task active again
 koll task create [sentence]
 ```
 
-Create a task on a board in one of three ways:
+Create a task on a board in one of three ways (see Examples): with a title and no plan yet; from one sentence, which becomes its description, its start the title, and its plan one step for an agent to scope the task and propose a plan; or with its whole plan from a plan document (YAML or JSON; - reads stdin), whose board: may stand in for `--board`. A plan document is refused as a whole, with every error in it, so nothing is created until it is right; `koll help plan-document` says how to write one. You drive the task unless `--driver` names someone else.
 
 ```text
+# A title, no plan yet
 koll task create --board house --title "Paint the house"
-    a task with a title and no plan yet.
+# From one sentence: one step for an agent to scope it and propose a plan
 koll task create --board house "I want my house painted next year"
-    a task from one sentence: the sentence becomes its description, its
-    start the title, and its plan one step for an agent to scope the task
-    and propose a plan.
+# With its whole plan, from a plan document
 koll task create -f plan.yaml
-    a task with its whole plan from a plan document (YAML or JSON; - reads
-    stdin). Its board is --board or the document's board:. The schema is
-    at /api/v1/schema/plan.json on the server.
 ```
-
-A plan document is refused as a whole, with every error in it, so nothing is created until it is right.
 
 | Flag | Description |
 | ---- | ----------- |
@@ -737,7 +944,11 @@ A plan document is refused as a whole, with every error in it, so nothing is cre
 koll task done <task>
 ```
 
-Mark a task done
+Mark a task done. Steps still unfinished keep their state and leave every queue. Do it when its steps are done and its description lets you; otherwise ask its driver in a comment that @mentions them.
+
+```text
+koll task done house/paint-the-house
+```
 
 ### koll task edit
 
@@ -745,7 +956,12 @@ Mark a task done
 koll task edit <task>
 ```
 
-Change a task's title, description or due date
+Change a task's title, description or due; flags left out leave it as it is. The description holds the goal and the task's working rules. `--version` is the task's version you last read (`koll show` prints it): if the task has changed since, the edit is refused (conflict) with the current version, so show it again and retry. The task's slug never changes.
+
+```text
+koll task edit house/paint-the-house --version 4 --due 2027-06-01
+koll task edit house/paint-the-house --version 4 --description "$(cat brief.md)"
+```
 
 | Flag | Description |
 | ---- | ----------- |
@@ -760,4 +976,8 @@ Change a task's title, description or due date
 koll task hold <task>
 ```
 
-Put a task on hold: its steps leave everyone's queues until it is active again
+Put a task on hold: it is being planned, or paused. Its steps leave every queue, keeping their state, until `koll task activate`. Hold a task whose drafted plan a human should approve before work starts, and ask its driver to make it active again.
+
+```text
+koll task hold house/paint-the-house
+```

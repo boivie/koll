@@ -132,12 +132,15 @@ With --wait, an empty queue is not the answer yet: koll waits until
 something is your turn (a step becomes ready, someone asks you, a wait
 ends) and then lists it, or, when the time is up, says "nothing needs you
 now". Use it to idle between runs instead of polling.`,
+		Example: `  koll next
+  # Stay available: list the next item the moment it is your turn
+  koll next --wait 30m`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return a.showQueue(cmd, "next", wait)
 		},
 	}
-	cmd.Flags().DurationVar(&wait, "wait", 0, "when nothing is your turn, wait up to this long (such as 30m) for something to be")
+	cmd.Flags().DurationVar(&wait, "wait", 0, "when nothing is your turn, wait up to this long (such as 30m) for something to be your turn")
 	return cmd
 }
 
@@ -157,6 +160,8 @@ whose look has come stays listed ("look due", and overdue once past its
 due) until it is done or its owner says not yet; its owner also has it in
 koll next. --mine lists only the wait steps you own, waiting or due a look:
 what a watcher reads when it starts.`,
+		Example: `  koll waiting
+  koll waiting --mine`,
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			c, err := a.client()
@@ -254,7 +259,8 @@ then its tasks: active ones (by due date, then age) with whose turn each is
 (who it needs, who is working on it, what it waits on, or that it is
 unattended and so its driver's turn), then on-hold ones, then finished ones,
 most recent first.`,
-		Args: exactArgs("<board>"),
+		Example: `  koll board house`,
+		Args:    exactArgs("<board>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()
 			if err != nil {
@@ -316,6 +322,8 @@ func (a *app) logCmd() *cobra.Command {
 		Short: "A task's activity log: every change, who made it and why",
 		Long: `Show a task's history, oldest first: the newest entries (50 unless --limit
 says otherwise), and how to page back to older ones (--before).`,
+		Example: `  koll log house/paint-the-house
+  koll log house/paint-the-house --before 120 --limit 100`,
 		Args: exactArgs("<task>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()

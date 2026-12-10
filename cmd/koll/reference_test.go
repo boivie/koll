@@ -161,6 +161,9 @@ func commandBody(b *strings.Builder, c *cobra.Command) {
 		text = c.Short
 	}
 	b.WriteString(description(text))
+	if c.HasExample() {
+		fmt.Fprintf(b, "\n```text\n%s\n```\n", strings.TrimRight(dedent(c.Example), "\n"))
+	}
 	flags := guide.Flags(c)
 	if len(flags) == 0 {
 		return

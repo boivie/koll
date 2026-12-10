@@ -24,6 +24,12 @@ into `backups/` in the data directory.
 - The web app issues full or session-only API tokens, lists a task's live sessions
   on its page with a way to end one, and Needs me names the session a step runs in.
 
+### Changed
+
+- `koll <command> --help` reads as a skill: every command that takes arguments
+  or flags has examples (checked against the command tree), each says when to use
+  it and what refuses it, and the `--help`/`--json` boilerplate is gone.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

@@ -281,7 +281,8 @@ its writes to this task land in yours. Starting a session on another task
 from here switches this directory to it, refused while this session holds
 running steps. The session's label is the workspace's name unless --label
 says.`,
-		Args: exactArgs("<task>"),
+		Example: `  koll session start house/paint-the-house`,
+		Args:    exactArgs("<task>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := a.config()
 			if err != nil {

@@ -66,13 +66,15 @@ Claim a step: it moves to running, held by you, so nobody else starts it.
 Claiming a step you already hold resumes it and changes nothing. A step
 someone else holds is refused with the claimant's name (exit 3), and so is
 one that is not ready (not_ready), with the steps that hold it: a timer
-among them is ended early with koll complete.
+among them is ended early with koll complete. Read the step first
+(koll show <step>), and end your turn on it with complete, ask, wait, drop
+or release: never stop with a step still running.
 
 Usage:
-  koll claim <step> [flags]
+  koll claim <step>
 
-Global Flags:
-      --json[=true|false]   print the API's JSON response instead of text
+Examples:
+  koll claim house/paint-the-house/quotes
 
 pm$ koll help install
 # Installing the CLI
@@ -117,26 +119,51 @@ Claim a step: it moves to running, held by you, so nobody else starts it.
 Claiming a step you already hold resumes it and changes nothing. A step
 someone else holds is refused with the claimant's name (exit 3), and so is
 one that is not ready (not_ready), with the steps that hold it: a timer
-among them is ended early with koll complete.
+among them is ended early with koll complete. Read the step first
+(koll show <step>), and end your turn on it with complete, ask, wait, drop
+or release: never stop with a step still running.
 
 Usage:
-  koll claim <step> [flags]
+  koll claim <step>
 
-Global Flags:
-      --json[=true|false]   print the API's JSON response instead of text
+Examples:
+  koll claim house/paint-the-house/quotes
 
 pm$ koll help step add
-Add a step to a task's plan
+Add a step to a task's plan, last in the first section unless --section and
+--position say otherwise. Write --description as what to do, ending "Done
+when: …". Give it an --owner, --after for the steps it comes after (it is
+ready only once they are done or dropped), and a --field for each output
+later steps or humans need. Agents give --reason. To add several steps at
+once, use koll plan apply.
+
+--kind says what the step is:
+
+  work   a member does it (the default)
+  wait   something outside Koll happens, such as "PR #212 merged": name it
+         by the event; its --owner is who will say it happened; it needs a
+         due (--due, or --within counted from its turn), and --every has
+         its owner look that often until then
+  timer  time passes (--for from its turn, or --until a time) and the
+         clock completes it: put one in front of a step that must not
+         start before a date
 
 Usage:
   koll step add <task> <title> [flags]
 
+Examples:
+  koll step add house/paint-the-house "Call the painters" --owner agent --field quotes --field "notes?" --description "Ask three painters for quotes. Done when: three quotes are in." --reason "need quotes to choose"
+  # A wait step, named by the event
+  koll step add house/paint-the-house "Painters send their quotes" --kind wait --owner victor --after call-the-painters --within 5d --every 1d --reason "quotes come by email"
+  # A timer: the step after it is not ready before May 1
+  koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
+
 Flags:
-      --after strings        steps of this task it comes after (comma-separated or repeated)
+      --after list           steps of this task it comes after (comma-separated or repeated)
       --description string   what to do, and when it is done
       --due string           when it is due, such as 2027-06-01, fri 09:00 or +3d
       --every string         a wait step's owner looks this often until its due, such as 2d
-      --field stringArray    a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable)
+      --field string         a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable)
       --for string           a timer waits this long from its turn, such as 2d
       --kind string          work (the default); wait: something outside Koll happens, and its owner completes it (needs --due or --within); timer: time passes, and the clock completes it (needs --for or --until)
       --owner string         who works it (a wait step: who will say it happened): a member's handle, human or agent; nobody when left out
@@ -147,9 +174,6 @@ Flags:
       --until string         a timer waits until this time, such as 2027-05-01
       --within string        a wait step's due, counted from its turn, such as 5d
 
-Global Flags:
-      --json[=true|false]   print the API's JSON response instead of text
-
 See also: koll help gardening, koll help concepts
 
 pm$ koll claim --help
@@ -157,16 +181,15 @@ Claim a step: it moves to running, held by you, so nobody else starts it.
 Claiming a step you already hold resumes it and changes nothing. A step
 someone else holds is refused with the claimant's name (exit 3), and so is
 one that is not ready (not_ready), with the steps that hold it: a timer
-among them is ended early with koll complete.
+among them is ended early with koll complete. Read the step first
+(koll show <step>), and end your turn on it with complete, ask, wait, drop
+or release: never stop with a step still running.
 
 Usage:
-  koll claim <step> [flags]
+  koll claim <step>
 
-Flags:
-  -h, --help[=true|false]   help for claim
-
-Global Flags:
-      --json[=true|false]   print the API's JSON response instead of text
+Examples:
+  koll claim house/paint-the-house/quotes
 
 pm$ koll help install
 # Installing the CLI

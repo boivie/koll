@@ -134,6 +134,8 @@ func (a *app) artifactAddNoteCmd() *cobra.Command {
 script, a checklist. The text comes from -f (- reads stdin). The title is
 --title, else the file's name without its extension. Notes keep every
 version: change one with artifact edit-note.`,
+		Example: `  koll artifact add-note house/paint-the-house/call -f phone-script.md
+  koll artifact add-note house/paint-the-house -f - --title "Painters" < painters.md`,
 		Args: exactArgs("<task-or-step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if file == "" {
@@ -180,7 +182,8 @@ func (a *app) artifactEditNoteCmd() *cobra.Command {
 --title renames it. --version is the version you last read (artifact list
 prints it), so you never overwrite someone else's edit unseen. Every
 version stays readable with artifact get --version.`,
-		Args: exactArgs("<id>"),
+		Example: `  koll artifact edit-note 3 --version 2 -f phone-script.md`,
+		Args:    exactArgs("<id>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := artifactID(args[0])
 			if err != nil {
@@ -224,9 +227,10 @@ version stays readable with artifact get --version.`,
 func (a *app) artifactAddLinkCmd() *cobra.Command {
 	var in types.CreateLink
 	cmd := &cobra.Command{
-		Use:   "add-link <task-or-step> <url>",
-		Short: "Add a link (an http or https URL) to a task or one of its steps",
-		Args:  exactArgs("<task-or-step>", "<url>"),
+		Use:     "add-link <task-or-step> <url>",
+		Short:   "Add a link (an http or https URL) to a task or one of its steps",
+		Example: `  koll artifact add-link house/paint-the-house https://example.com/painters --title "Painters' guild" --note "lists local painters"`,
+		Args:    exactArgs("<task-or-step>", "<url>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in.URL = args[1]
 			c, err := a.client()
@@ -260,7 +264,8 @@ func (a *app) artifactUploadCmd() *cobra.Command {
 		Long: `Upload a file to a task, or to one of its steps. Its media type is --type, else
 guessed from its name or content. Uploaded files never change; uploading the
 same content twice stores it once.`,
-		Args: exactArgs("<task-or-step>", "<file>"),
+		Example: `  koll artifact upload house/paint-the-house/call quote.pdf --title "Quote from Måla AB"`,
+		Args:    exactArgs("<task-or-step>", "<file>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f, err := os.Open(args[1])
 			if err != nil {
@@ -336,6 +341,8 @@ func (a *app) artifactGetCmd() *cobra.Command {
 		Long: `Print a note's markdown text, a link's URL, or a file's content, to stdout or
 to a file with -o. --version reads an earlier version of a note. With --json
 it prints what Koll knows about the artifact instead of its content.`,
+		Example: `  koll artifact get 3
+  koll artifact get 4 -o quote.pdf`,
 		Args: exactArgs("<id>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := artifactID(args[0])
@@ -421,7 +428,11 @@ func (a *app) artifactListCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:   "list <task-or-step>",
 		Short: "List a task's artifacts (on the task and its steps), or one step's",
-		Args:  exactArgs("<task-or-step>"),
+		Long: `List a task's artifacts, on the task and its steps, or one step's: one line
+each with its id (#3), kind, title, where it is, and a note's version (for
+artifact edit-note --version). Read one with koll artifact get <id>.`,
+		Example: `  koll artifact list house/paint-the-house`,
+		Args:    exactArgs("<task-or-step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()
 			if err != nil {
@@ -458,9 +469,10 @@ func (a *app) artifactListCmd() *cobra.Command {
 func (a *app) artifactRmCmd() *cobra.Command {
 	var reason string
 	cmd := &cobra.Command{
-		Use:   "rm <id>",
-		Short: "Delete an artifact (history keeps the record, and a file stays stored)",
-		Args:  exactArgs("<id>"),
+		Use:     "rm <id>",
+		Short:   "Delete an artifact (history keeps the record, and a file stays stored)",
+		Example: `  koll artifact rm 3 --reason "wrong guild"`,
+		Args:    exactArgs("<id>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id, err := artifactID(args[0])
 			if err != nil {
