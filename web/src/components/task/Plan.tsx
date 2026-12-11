@@ -28,8 +28,8 @@ import {
   finished,
   ownerText,
   progress,
+  openSections,
   showSectionHeaders,
-  startsCollapsed,
   status,
   yourTurn,
 } from '../../task/logic';
@@ -64,9 +64,10 @@ import { StepBody } from '../step/StepBody';
 import { StateIcon } from '../step/StepState';
 
 // The plan: steps grouped under their sections, on the canvas with no card
-// around them. A task with only its default section is a plain list. A section whose steps are all
-// finished starts folded, and so do the finished steps of a plain list:
-// what is left to do comes first.
+// around them. A task with only its default section is a plain list. Only
+// the sections being worked on start unfolded (see openSections), and the
+// finished steps of a plain list start folded: what is left to do comes
+// first.
 //
 // A step is one line: its mark (who does it, and where it stands; see
 // StateIcon), its title, and one short word on the right about what it
@@ -110,10 +111,16 @@ export function Plan({ task }: { task: Task }) {
       </div>
     );
   } else {
+    const current = openSections(sections);
     body = (
       <div className="-mx-2.5 space-y-2">
         {sections.map((s) => (
-          <SectionGroup key={s.slug} task={task} section={s} />
+          <SectionGroup
+            key={s.slug}
+            task={task}
+            section={s}
+            current={current.has(s.slug)}
+          />
         ))}
       </div>
     );
@@ -219,12 +226,28 @@ function Fold({ open }: { open: boolean }) {
   );
 }
 
-function SectionGroup({ task, section }: { task: Task; section: Section }) {
+// A section unfolds when it becomes current, as when the last step of the
+// one before it is done while the page is open, but never folds by itself:
+// that would pull a section out from under the reader.
+function SectionGroup({
+  task,
+  section,
+  current,
+}: {
+  task: Task;
+  section: Section;
+  current: boolean;
+}) {
   const target = useTargetStep();
   const [open, setOpen] = useOpenFor(
     section.steps.some((s) => s.slug === target),
-    !startsCollapsed(section)
+    current
   );
+  const [wasCurrent, setWasCurrent] = useState(current);
+  if (current !== wasCurrent) {
+    setWasCurrent(current);
+    if (current) setOpen(true);
+  }
   const p = progress(section.steps);
   return (
     <div>

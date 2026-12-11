@@ -42,12 +42,22 @@ export function progress(steps: { state: StepState }[]): {
   };
 }
 
-// startsCollapsed: a section whose steps are all done or dropped is history
-// and starts folded; an empty one has nothing to hide.
-export function startsCollapsed(section: SectionLike): boolean {
-  return (
-    section.steps.length > 0 && section.steps.every((s) => finished(s.state))
-  );
+// openSections names the sections that start unfolded: those under way
+// (a step finished or started while others are left) and the first one
+// with anything left to do, so the next section opens once the one before
+// it is finished and a new task opens its first. Finished sections are
+// history and ones not yet reached wait their turn; both start folded, as
+// does an empty section.
+export function openSections(sections: SectionLike[]): Set<string> {
+  const open = new Set<string>();
+  const next = sections.find((s) => s.steps.some((st) => !finished(st.state)));
+  if (next) open.add(next.slug);
+  for (const s of sections) {
+    const left = s.steps.some((st) => !finished(st.state));
+    const moved = s.steps.some((st) => st.state !== 'open');
+    if (left && moved) open.add(s.slug);
+  }
+  return open;
 }
 
 // Mentions follow the server's rule: an @ at the start or after a character

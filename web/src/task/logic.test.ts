@@ -12,8 +12,8 @@ import {
   mentionQuery,
   mentions,
   progress,
+  openSections,
   showSectionHeaders,
-  startsCollapsed,
   taskTurn,
   turnHint,
   whoseTurn,
@@ -47,15 +47,35 @@ test('progress leaves dropped steps out', () => {
   );
 });
 
-test('finished sections start collapsed, empty ones do not', () => {
-  const s = (states: ('done' | 'dropped' | 'open')[]) => ({
-    slug: 'x',
-    title: 'X',
+test('sections under way and the next one start open', () => {
+  const s = (slug: string, states: StepState[]) => ({
+    slug,
+    title: slug,
     steps: states.map((state) => ({ state })),
   });
-  assert.equal(startsCollapsed(s(['done', 'dropped'])), true);
-  assert.equal(startsCollapsed(s(['done', 'open'])), false);
-  assert.equal(startsCollapsed(s([])), false);
+  const open = (...sections: ReturnType<typeof s>[]) => [
+    ...openSections(sections),
+  ];
+  // A new task opens its first section.
+  assert.deepEqual(open(s('a', ['open']), s('b', ['open'])), ['a']);
+  // A finished section folds and the next opens, though nothing in it moved.
+  assert.deepEqual(
+    open(s('a', ['done', 'dropped']), s('b', ['open']), s('c', ['open'])),
+    ['b']
+  );
+  // Every section under way is open; one not yet reached is not.
+  assert.deepEqual(
+    open(
+      s('a', ['done', 'open']),
+      s('b', ['open']),
+      s('c', ['running', 'open']),
+      s('d', ['done', 'waiting'])
+    ),
+    ['a', 'c', 'd']
+  );
+  // Empty sections are passed over; a finished plan opens nothing.
+  assert.deepEqual(open(s('a', []), s('b', ['open'])), ['b']);
+  assert.deepEqual(open(s('a', ['done']), s('b', [])), []);
 });
 
 test('mentions follow the server rule', () => {

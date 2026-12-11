@@ -20,6 +20,8 @@ into `backups/` in the data directory.
   and who else is asked to look in a column beside it.
 - The rest of the web app has the task page's look: lists and parts on the canvas
   rather than in cards, board colours on boards and steps, and round-ended controls.
+- A task's plan unfolds only the sections being worked on and the next one to start;
+  finished sections and those not yet reached start folded.
 
 ## [0.4.0] - 2026-12-10
 
