@@ -488,16 +488,3 @@ func (tx *Tx) FillField(ctx context.Context, stepID int64, key, value string, by
 }
 
 func nullString(s string) sql.Null[string] { return sql.Null[string]{V: s, Valid: s != ""} }
-
-// LastStateChange answers when a task's state was last set: its latest
-// task.created or task.state_changed entry, not valid if it has neither.
-func (r Reader) LastStateChange(ctx context.Context, taskID int64) (NullTime, error) {
-	var at NullTime
-	err := r.q.QueryRowContext(ctx, `
-		SELECT MAX(at) FROM history
-		WHERE task_id = ? AND kind IN ('task.created', 'task.state_changed')`, taskID).Scan(&at)
-	if err != nil {
-		return NullTime{}, fmt.Errorf("last state change: %w", err)
-	}
-	return at, nil
-}

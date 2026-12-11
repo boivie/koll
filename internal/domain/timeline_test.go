@@ -100,8 +100,9 @@ func TestTimeline_Precedence(t *testing.T) {
 	}
 }
 
-// A task marked done days late can say when it really finished: the strip
-// ends then, cutting a step still held, and the change is still dated now.
+// A task marked done days late can say when it really finished, even after
+// a close at the wrong time and a reopening: the strip ends then, cutting
+// those and a step still held, and the change is still dated now.
 func TestTimeline_DoneAsOfEarlier(t *testing.T) {
 	w := newWorld(t)
 	ref := w.task("Paint")
@@ -115,6 +116,11 @@ func TestTimeline_DoneAsOfEarlier(t *testing.T) {
 	wantCode(t, w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "", at), CodeInvalid)
 	wantCode(t, w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", w.clock.Now().Add(time.Hour).UTC().Format(time.RFC3339)), CodeInvalid)
 	wantCode(t, w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", finished.Add(-3*time.Hour).UTC().Format(time.RFC3339)), CodeInvalid)
+	// Closed now by mistake, then reopened to put it right.
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", ""))
+	w.clock.Advance(time.Hour)
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, "", ""))
+	w.clock.Advance(time.Hour)
 	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", at))
 
 	tl, slugs := w.timeline(ref)
@@ -129,9 +135,6 @@ func TestTimeline_DoneAsOfEarlier(t *testing.T) {
 		t.Fatalf("last entry %+v", last)
 	}
 
-	// Active again, it is not done before it became active.
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, "", ""))
-	wantCode(t, w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", at), CodeInvalid)
 }
 
 func idOf(slugs map[int64]string, slug string) int64 {

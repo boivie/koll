@@ -423,7 +423,7 @@ type SetSummary struct {
 type SetTaskState struct {
 	State  string `json:"state" enum:"active,on_hold,done,abandoned"`
 	Reason string `json:"reason,omitempty" doc:"Why, such as why the task is abandoned."`
-	At     string `json:"at,omitempty" doc:"When a task marked done or abandoned late really finished, in the caller's time zone (2027-03-05 17:00, or any form a due takes): not in the future, and not before its state last changed. Where the task's time ends; the change itself is still dated now."`
+	At     string `json:"at,omitempty" doc:"When a task marked done or abandoned late really finished, in the caller's time zone (2027-03-05 17:00, or any form a due takes): not in the future, nor before the task was created. Where the task's time ends; the change itself is still dated now."`
 }
 
 // SetDecision is PUT /boards/{board}/tasks/{task}/decisions/{key}.

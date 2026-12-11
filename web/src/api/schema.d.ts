@@ -1956,7 +1956,7 @@ export interface components {
       version?: number;
     };
     SetTaskState: {
-      /** @description When a task marked done or abandoned late really finished, in the caller's time zone (2027-03-05 17:00, or any form a due takes): not in the future, and not before its state last changed. Where the task's time ends; the change itself is still dated now. */
+      /** @description When a task marked done or abandoned late really finished, in the caller's time zone (2027-03-05 17:00, or any form a due takes): not in the future, nor before the task was created. Where the task's time ends; the change itself is still dated now. */
       at?: string;
       /** @description Why, such as why the task is abandoned. */
       reason?: string;

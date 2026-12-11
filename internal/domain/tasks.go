@@ -626,7 +626,7 @@ func (s *Service) UnsetDecision(ctx context.Context, actor Actor, ref TaskRef, k
 //
 // A task marked done or abandoned late can say when it really finished
 // (at, in any form when.Parse reads): no later than now and no earlier
-// than its state last changed. The history entry is still dated now, as
+// than it was created. The history entry is still dated now, as
 // every change is, and carries the time it finished as at, which is where
 // the task's timeline ends.
 func (s *Service) SetTaskState(ctx context.Context, actor Actor, ref TaskRef, state, reason, at string) error {
@@ -673,9 +673,10 @@ func (s *Service) SetTaskState(ctx context.Context, actor Actor, ref TaskRef, st
 }
 
 // endedAt reads when a task being marked done or abandoned really
-// finished: before now, and not before its state last changed, so a
-// timeline that ends there ends after everything it was before. A time
-// from now to a minute ahead (a clock a little fast) is now: nil.
+// finished: before now and not before it was created. It may be before
+// changes since, such as a close at the wrong time and the reopening that
+// put it right: the timeline ends there and cuts them. A time from now to
+// a minute ahead (a clock a little fast) is now: nil.
 func (c *cmd) endedAt(tc *taskCtx, state, at string) (*time.Time, error) {
 	if state != TaskDone && state != TaskAbandoned {
 		return nil, Errorf(CodeInvalid, "only a task marked %s or %s can say when it finished", TaskDone, TaskAbandoned)
@@ -690,16 +691,8 @@ func (c *cmd) endedAt(tc *taskCtx, state, at string) (*time.Time, error) {
 		}
 		return nil, nil
 	}
-	since := tc.task.CreatedAt
-	last, err := c.tx.LastStateChange(c.ctx, tc.task.ID)
-	if err != nil {
-		return nil, err
-	}
-	if last.Valid && last.Time.After(since) {
-		since = last.Time
-	}
-	if t.Before(since) {
-		return nil, Errorf(CodeInvalid, "at %s is before the task became %s, at %s", timeWords(t), stateWord(tc.task.State), timeWords(since))
+	if t.Before(tc.task.CreatedAt) {
+		return nil, Errorf(CodeInvalid, "at %s is before the task was created, at %s", timeWords(t), timeWords(tc.task.CreatedAt))
 	}
 	return &t, nil
 }
