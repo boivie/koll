@@ -148,7 +148,7 @@ func eventOf(e Entry) (Event, bool) {
 		return Event{Type: EventStepOverdue, Members: dataStrs(d, "told"), Reason: reason}, true
 	case "task.state_changed":
 		return Event{Type: EventTaskStateChanged, Members: nonEmpty(dataStr(d, "driver")),
-			Reason: fmt.Sprintf("changed from %s to %s", stateWord(dataStr(d, "from")), stateWord(dataStr(d, "to")))}, true
+			Reason: fmt.Sprintf("changed from %s to %s", stateWord(dataStr(d, "from")), stateWord(dataStr(d, "to"))) + asOf(dataStr(d, "at"))}, true
 	}
 	if b, _ := d["human_owned_by_agent"].(bool); b {
 		owners := dataStrs(d, "human_owners")

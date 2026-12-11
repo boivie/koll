@@ -10,6 +10,12 @@ into `backups/` in the data directory.
 
 ## [Unreleased]
 
+### Added
+
+- A task marked done or abandoned late can say when it really finished (`at` on
+  `POST …/state`, **Finished** in the web app): Where the time went ends there,
+  and the activity log says "as of" that time.
+
 ### Changed
 
 - The web app's task page labels the Brief's parts (Summary, Decisions, Description),

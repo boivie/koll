@@ -1956,6 +1956,8 @@ export interface components {
       version?: number;
     };
     SetTaskState: {
+      /** @description When a task marked done or abandoned late really finished, in the caller's time zone (2027-03-05 17:00, or any form a due takes): not in the future, and not before its state last changed. Where the task's time ends; the change itself is still dated now. */
+      at?: string;
       /** @description Why, such as why the task is abandoned. */
       reason?: string;
       /** @enum {string} */
@@ -3663,7 +3665,7 @@ export interface operations {
         'application/json': {
           /** @description The board's slug. Optional; when given it must be the board the task is created on. Not in plan apply. */
           board?: string;
-          /** @description Lasting facts and choices by snake_case key, such as budget_sek. Values are text: quote numbers. Not in plan apply. */
+          /** @description Lasting facts and choices by snake_case key, such as budget_sek. Values are text: quote numbers. A key ending in _url holds one full http or https URL. Not in plan apply. */
           decisions?: {
             [key: string]: string;
           };
@@ -3691,7 +3693,7 @@ export interface operations {
               every?: string;
               /** @description Structured outputs filled when the step is completed. A timer has none. */
               fields?: {
-                /** @description snake_case, such as call_notes. */
+                /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
                 key: string;
                 label?: string;
                 /** @description Fields are required unless optional. */
@@ -4258,7 +4260,7 @@ export interface operations {
         'application/json': {
           /** @description The board's slug. Optional; when given it must be the board the task is created on. Not in plan apply. */
           board?: string;
-          /** @description Lasting facts and choices by snake_case key, such as budget_sek. Values are text: quote numbers. Not in plan apply. */
+          /** @description Lasting facts and choices by snake_case key, such as budget_sek. Values are text: quote numbers. A key ending in _url holds one full http or https URL. Not in plan apply. */
           decisions?: {
             [key: string]: string;
           };
@@ -4286,7 +4288,7 @@ export interface operations {
               every?: string;
               /** @description Structured outputs filled when the step is completed. A timer has none. */
               fields?: {
-                /** @description snake_case, such as call_notes. */
+                /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
                 key: string;
                 label?: string;
                 /** @description Fields are required unless optional. */

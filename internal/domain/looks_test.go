@@ -87,7 +87,7 @@ func TestWaitStep_OverdueOnActiveTasksOnly(t *testing.T) {
 	w := newWorld(t)
 	ref := w.task("Ship")
 	pr := w.addStep(ref, NewStep{Title: "PR merged", Kind: StepKindWait, Owner: "pm", Within: "1d"})
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "", ""))
 	w.clock.Advance(2 * 24 * time.Hour)
 	_, err := w.s.ExpireDueWaits(w.ctx)
 	w.must(err)
@@ -97,7 +97,7 @@ func TestWaitStep_OverdueOnActiveTasksOnly(t *testing.T) {
 	if _, ok, _ := w.s.NextWaitUntil(w.ctx); ok {
 		t.Fatal("the scheduler would wake for a task on hold")
 	}
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, "", ""))
 	if hs := filterKind(w.history(ref), "step.overdue"); len(hs) != 1 {
 		t.Fatalf("%d overdue entries", len(hs))
 	}

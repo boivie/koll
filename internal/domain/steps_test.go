@@ -395,7 +395,7 @@ func TestUnattended(t *testing.T) {
 	wantN(w.victor, 0)
 	wantN(w.pm, 1)
 	w.must(w.s.SetDecision(w.ctx, w.victor, ref, "colour", "red", ""))
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, "", ""))
 	if got := w.openAttention(ref); len(got) != 0 {
 		t.Fatalf("asked again after an ack: %v", got)
 	}
@@ -406,11 +406,11 @@ func TestUnattended(t *testing.T) {
 		t.Fatalf("attention %v", got)
 	}
 	// Leaving active clears it; coming back asks again.
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "", ""))
 	if v := w.view(ref); v.Task.Unattended || len(v.Attention) != 0 {
 		t.Fatalf("on hold %+v", v)
 	}
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, "", ""))
 	if got := w.openAttention(ref); !slices.Equal(got, []string{"pm:unattended"}) {
 		t.Fatalf("attention %v", got)
 	}
@@ -571,7 +571,7 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 			err = w.s.ReopenStep(w.ctx, as, step, "r")
 		case 8:
 			op = "task state"
-			err = w.s.SetTaskState(w.ctx, as, ref, states[rng.IntN(len(states))], "")
+			err = w.s.SetTaskState(w.ctx, as, ref, states[rng.IntN(len(states))], "", "")
 		case 9:
 			op = "driver"
 			err = w.s.SetDriver(w.ctx, as, ref, pick(handles), "r")

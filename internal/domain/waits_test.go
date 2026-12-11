@@ -428,7 +428,7 @@ func TestComments_MentionsAndSteering(t *testing.T) {
 		t.Fatalf("agent comment %+v", c)
 	}
 	// A task that is not active is not steered.
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "", ""))
 	c, err = w.s.AddComment(w.ctx, w.victor, ref, NewComment{Body: "later"})
 	w.must(err)
 	if len(c.Steered) != 0 {

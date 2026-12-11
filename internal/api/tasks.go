@@ -280,7 +280,7 @@ func (s *server) registerTasks(a huma.API) {
 
 	huma.Register(a, taskOp("set-task-state", http.MethodPost, "/state", "Put a task on hold, make it active, mark it done or abandon it"),
 		func(ctx context.Context, in *taskInput[types.SetTaskState]) (*body[types.Task], error) {
-			return s.task(ctx, in.ref(), s.svc.SetTaskState(ctx, actor(ctx), in.ref(), in.Body.State, in.Body.Reason))
+			return s.task(ctx, in.ref(), s.svc.SetTaskState(ctx, actor(ctx), in.ref(), in.Body.State, in.Body.Reason, in.Body.At))
 		})
 
 	huma.Register(a, taskOp("set-decision", http.MethodPut, "/decisions/{key}", "Set one of a task's Decisions"),

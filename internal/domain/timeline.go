@@ -172,6 +172,11 @@ func timeline(created time.Time, events []timeEvent, steps []store.Step, links [
 			ended = time.Time{}
 			if taskState == TaskDone || taskState == TaskAbandoned {
 				ended = e.At
+				// Marked done late, saying when it really finished: the
+				// timeline ends then, and what came after is cut.
+				if t := parseDataTime(dataStr(d, "at")); t != nil {
+					ended = *t
+				}
 			}
 			if taskState != TaskActive {
 				// Nothing is ready on a task that is not active; it gets

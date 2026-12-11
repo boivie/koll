@@ -106,7 +106,7 @@ func queryWorld(t *testing.T) *harness {
 	task(victor, domain.NewTask{Board: "house", Title: "Fix the roof"})
 	tick()
 	gutters := task(anna, domain.NewTask{Board: "house", Title: "Clean the gutters", Driver: "anna"})
-	must(h.svc.SetTaskState(ctx, anna, gutters, domain.TaskDone, ""))
+	must(h.svc.SetTaskState(ctx, anna, gutters, domain.TaskDone, "", ""))
 
 	report := task(victor, domain.NewTask{Board: "work", Title: "Quarterly report", Due: "2027-03-02"})
 	step(report, domain.NewStep{Title: "Write it", Slug: "write", Owner: "victor"})

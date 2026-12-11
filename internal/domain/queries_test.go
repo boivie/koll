@@ -133,7 +133,7 @@ func TestQueue_OrderAndReasons(t *testing.T) {
 	if items, err := w.s.Queue(w.ctx, w.outsider); err != nil || len(items) != 0 {
 		t.Fatalf("outsider's queue %+v %v", items, err)
 	}
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "", ""))
 	if items, err := w.s.Queue(w.ctx, w.pm); err != nil || len(items) != 0 {
 		t.Fatalf("queue of an on-hold task %+v %v", items, err)
 	}

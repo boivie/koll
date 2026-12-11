@@ -4,7 +4,7 @@ import { splitPath, type schemas } from '../api/client';
 import { useTimeZone } from '../api/me';
 import { entryMark } from '../history';
 import { useNow } from '../now';
-import { moment } from '../time';
+import { moment, readableTimes } from '../time';
 import { plainText } from '../text';
 import { Avatar } from './Avatar';
 
@@ -25,8 +25,10 @@ export function HistoryRow({ entry, task }: { entry: Entry; task?: string }) {
   const mark = entryMark(entry);
   const step = entry.step ? splitPath(entry.step) : undefined;
   const actor = entry.actor;
-  const text = plainText(
-    task ? entry.text.split(`${task}/`).join('') : entry.text
+  const text = readableTimes(
+    plainText(task ? entry.text.split(`${task}/`).join('') : entry.text),
+    now,
+    tz
   );
   return (
     <li className="flex items-start gap-2.5 rounded-xl px-2.5 py-2">

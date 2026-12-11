@@ -14,7 +14,7 @@ import { $api, errCode } from '../../api/client';
 import { useHandle, useMe, useTimeZone } from '../../api/me';
 import { useAfterWrite, useMember, type Task } from '../../api/task';
 import { useNow } from '../../now';
-import { ago, readableTimes, shortDate } from '../../time';
+import { ago, inputTime, moment, readableTimes, shortDate } from '../../time';
 import { ownerText, progress, whoseTurn } from '../../task/logic';
 import { InRail } from '../../rail';
 import {
@@ -310,8 +310,13 @@ function StateForm({
   preset?: State;
 }) {
   const afterWrite = useAfterWrite(task.board, task.slug);
+  const now = useNow();
+  const tz = useTimeZone();
   const [state, setState] = useState<State | undefined>(preset);
   const [reason, setReason] = useState('');
+  const [at, setAt] = useState('');
+  const ends = state === 'done' || state === 'abandoned';
+  const last = lastFinished(task);
   const set = $api.useMutation(
     'post',
     '/api/v1/boards/{board}/tasks/{task}/state',
@@ -333,7 +338,11 @@ function StateForm({
         if (!state) return;
         set.mutate({
           params: { path: { board: task.board, task: task.slug } },
-          body: { state, reason: reason.trim() || undefined },
+          body: {
+            state,
+            reason: reason.trim() || undefined,
+            at: (ends && at.trim()) || undefined,
+          },
         });
       }}
     >
@@ -369,6 +378,33 @@ function StateForm({
         placeholder="Why (optional)"
         className={`${inputCls} mt-2`}
       />
+      {ends && (
+        <div className="mt-2">
+          <label className="block">
+            <span className="px-1 text-sm font-medium text-ink-2">
+              Finished
+            </span>
+            <input
+              value={at}
+              onChange={(e) => setAt(e.target.value)}
+              placeholder="Now, or earlier: 2027-03-01 17:00"
+              className={`${inputCls} mt-1`}
+            />
+          </label>
+          {last && (
+            <button
+              type="button"
+              onClick={() => setAt(inputTime(last, tz))}
+              className="mt-1.5 rounded-full bg-sunken px-3 py-1 text-xs font-medium text-ink-2 transition-colors hover:text-ink"
+            >
+              When the last step finished, {moment(last, now, tz)}
+            </button>
+          )}
+          <p className="mt-1 px-1 text-xs text-ink-3">
+            Marking it late? Where the time went ends when it really finished.
+          </p>
+        </div>
+      )}
       <div className="mt-2.5 flex gap-2">
         <Button type="submit" tone="primary" disabled={!state || set.isPending}>
           Save
@@ -380,6 +416,20 @@ function StateForm({
       <ErrorLine error={set.error} />
     </form>
   );
+}
+
+// lastFinished is when the task's last step was done or dropped, if any
+// was: usually when the work really finished, for a task marked done late.
+function lastFinished(task: Task): Date | undefined {
+  let last: Date | undefined;
+  for (const sec of task.sections) {
+    for (const st of sec.steps) {
+      if (!st.finished_at) continue;
+      const t = new Date(st.finished_at);
+      if (!last || t > last) last = t;
+    }
+  }
+  return last;
 }
 
 // Where the task stands: the summary, right under the title, on a card of

@@ -75,7 +75,7 @@ func TestTimeline_Precedence(t *testing.T) {
 	w.clock.Advance(hour)
 	w.must(w.s.CompleteStep(w.ctx, w.victor, b, nil))
 	w.clock.Advance(hour)
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", ""))
 	w.clock.Advance(5 * hour)
 
 	tl, slugs = w.timeline(ref)
@@ -100,6 +100,40 @@ func TestTimeline_Precedence(t *testing.T) {
 	}
 }
 
+// A task marked done days late can say when it really finished: the strip
+// ends then, cutting a step still held, and the change is still dated now.
+func TestTimeline_DoneAsOfEarlier(t *testing.T) {
+	w := newWorld(t)
+	ref := w.task("Paint")
+	a := w.addStep(ref, NewStep{Title: "Paint the fence", Owner: "victor"})
+	w.must(w.s.ClaimStep(w.ctx, w.victor, a))
+	w.clock.Advance(2 * time.Hour)
+	finished := w.clock.Now()
+	w.clock.Advance(72 * time.Hour)
+
+	at := finished.UTC().Format(time.RFC3339)
+	wantCode(t, w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "", at), CodeInvalid)
+	wantCode(t, w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", w.clock.Now().Add(time.Hour).UTC().Format(time.RFC3339)), CodeInvalid)
+	wantCode(t, w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", finished.Add(-3*time.Hour).UTC().Format(time.RFC3339)), CodeInvalid)
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", at))
+
+	tl, slugs := w.timeline(ref)
+	wantStrip(t, tl, slugs, "work 2h0m0s paint-the-fence")
+	if !tl.Ended || !tl.To.Equal(finished) {
+		t.Fatalf("to %v, ended %v; want %v", tl.To, tl.Ended, finished)
+	}
+	h, err := w.s.TaskHistory(w.ctx, w.victor, ref, 0, MaxHistoryLimit)
+	w.must(err)
+	last := h.Entries[len(h.Entries)-1]
+	if last.Kind != "task.state_changed" || !last.At.Equal(w.clock.Now()) || !strings.HasSuffix(last.Text, ", as of "+at) {
+		t.Fatalf("last entry %+v", last)
+	}
+
+	// Active again, it is not done before it became active.
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, "", ""))
+	wantCode(t, w.s.SetTaskState(w.ctx, w.victor, ref, TaskDone, "", at), CodeInvalid)
+}
+
 func idOf(slugs map[int64]string, slug string) int64 {
 	for id, s := range slugs {
 		if s == slug {
@@ -116,9 +150,9 @@ func TestTimeline_OnHoldIsNothing(t *testing.T) {
 	ref := w.task("Paint")
 	a := w.addStep(ref, NewStep{Title: "Buy paint", Owner: "victor"})
 	w.clock.Advance(time.Hour)
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "rain"))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "rain", ""))
 	w.clock.Advance(2 * time.Hour)
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, "", ""))
 	back := w.clock.Now()
 	w.clock.Advance(3 * time.Hour)
 

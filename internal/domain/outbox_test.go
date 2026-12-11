@@ -227,7 +227,7 @@ func TestOutbox_EventKinds(t *testing.T) {
 
 	// A state change goes to the driver; a mention to the member.
 	n = w.outboxLen()
-	w.must(w.s.SetTaskState(w.ctx, w.pm, ref, TaskOnHold, "waiting for spring"))
+	w.must(w.s.SetTaskState(w.ctx, w.pm, ref, TaskOnHold, "waiting for spring", ""))
 	_, err := w.s.AddComment(w.ctx, w.pm, ref, NewComment{Body: "@victor look", Step: "call"})
 	w.must(err)
 	got = w.outbox(n)

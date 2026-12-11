@@ -41,7 +41,7 @@ func describe(kind string, d map[string]any) string {
 	case "task.summary_set":
 		return "set the summary: " + oneLine(str("summary"))
 	case "task.state_changed":
-		return fmt.Sprintf("changed the task from %s to %s", stateWord(str("from")), stateWord(str("to")))
+		return fmt.Sprintf("changed the task from %s to %s", stateWord(str("from")), stateWord(str("to"))) + asOf(str("at"))
 	case "task.driver_changed":
 		return fmt.Sprintf("handed the task to %s (was %s)", str("driver"), str("driver_before"))
 	case "decision.set":
@@ -166,6 +166,14 @@ func describe(kind string, d map[string]any) string {
 		return fmt.Sprintf("moved the %s item from %s to %s", str("reason_kind"), str("member_before"), str("member"))
 	}
 	return kind
+}
+
+// asOf says when a change made late took effect, if it says.
+func asOf(at string) string {
+	if at == "" {
+		return ""
+	}
+	return ", as of " + shortTime(at)
 }
 
 // shortTime writes a stored instant the way the CLI writes times: RFC 3339

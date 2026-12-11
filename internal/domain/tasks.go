@@ -623,7 +623,13 @@ func (s *Service) UnsetDecision(ctx context.Context, actor Actor, ref TaskRef, k
 // SetTaskState moves a task to any state from any other. Any member may. The
 // reason is kept with the state (an abandoned task says why); setting the
 // state it already has changes nothing.
-func (s *Service) SetTaskState(ctx context.Context, actor Actor, ref TaskRef, state, reason string) error {
+//
+// A task marked done or abandoned late can say when it really finished
+// (at, in any form when.Parse reads): no later than now and no earlier
+// than its state last changed. The history entry is still dated now, as
+// every change is, and carries the time it finished as at, which is where
+// the task's timeline ends.
+func (s *Service) SetTaskState(ctx context.Context, actor Actor, ref TaskRef, state, reason, at string) error {
 	_, err := s.run(ctx, actor, func(c *cmd) error {
 		tc, err := c.openTask(ref.Board, ref.Task)
 		if err != nil {
@@ -641,6 +647,12 @@ func (s *Service) SetTaskState(ctx context.Context, actor Actor, ref TaskRef, st
 		if state == tc.task.State {
 			return nil
 		}
+		var ended *time.Time
+		if strings.TrimSpace(at) != "" {
+			if ended, err = c.endedAt(tc, state, at); err != nil {
+				return err
+			}
+		}
 		from := tc.task.State
 		tc.task.State, tc.task.StateReason = state, reason
 		if err := c.saveTask(tc); err != nil {
@@ -650,8 +662,44 @@ func (s *Service) SetTaskState(ctx context.Context, actor Actor, ref TaskRef, st
 		if err != nil {
 			return err
 		}
-		c.recordTask(tc, 0, "task.state_changed", reason, map[string]any{"from": from, "to": state, "driver": driver})
+		data := map[string]any{"from": from, "to": state, "driver": driver}
+		if ended != nil {
+			data["at"] = store.FormatTime(*ended)
+		}
+		c.recordTask(tc, 0, "task.state_changed", reason, data)
 		return c.reconcile(tc)
 	})
 	return err
+}
+
+// endedAt reads when a task being marked done or abandoned really
+// finished: before now, and not before its state last changed, so a
+// timeline that ends there ends after everything it was before. A time
+// from now to a minute ahead (a clock a little fast) is now: nil.
+func (c *cmd) endedAt(tc *taskCtx, state, at string) (*time.Time, error) {
+	if state != TaskDone && state != TaskAbandoned {
+		return nil, Errorf(CodeInvalid, "only a task marked %s or %s can say when it finished", TaskDone, TaskAbandoned)
+	}
+	t, err := c.parseTime(tc, at)
+	if err != nil {
+		return nil, err
+	}
+	if !t.Before(c.now) {
+		if t.Sub(c.now) > time.Minute {
+			return nil, Errorf(CodeInvalid, "at %s is in the future", timeWords(t))
+		}
+		return nil, nil
+	}
+	since := tc.task.CreatedAt
+	last, err := c.tx.LastStateChange(c.ctx, tc.task.ID)
+	if err != nil {
+		return nil, err
+	}
+	if last.Valid && last.Time.After(since) {
+		since = last.Time
+	}
+	if t.Before(since) {
+		return nil, Errorf(CodeInvalid, "at %s is before the task became %s, at %s", timeWords(t), stateWord(tc.task.State), timeWords(since))
+	}
+	return &t, nil
 }

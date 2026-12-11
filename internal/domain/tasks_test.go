@@ -67,9 +67,9 @@ func TestCreateTask_Refusals(t *testing.T) {
 func TestSlugs_CollisionsCountDoneTasks(t *testing.T) {
 	w := newWorld(t)
 	first := w.task("Internet is down")
-	w.must(w.s.SetTaskState(w.ctx, w.victor, first, TaskDone, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, first, TaskDone, "", ""))
 	second := w.task("Internet is down")
-	w.must(w.s.SetTaskState(w.ctx, w.victor, second, TaskAbandoned, "false alarm"))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, second, TaskAbandoned, "false alarm", ""))
 	third := w.task("Internet is down")
 	if first.Task != "internet-is-down" || second.Task != "internet-is-down-2" || third.Task != "internet-is-down-3" {
 		t.Fatalf("slugs %s, %s, %s", first.Task, second.Task, third.Task)
@@ -292,11 +292,11 @@ func TestReadiness(t *testing.T) {
 	}
 	// Nothing is ready on a task that is not active, and everything that can
 	// be comes back when it is.
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "", ""))
 	if got := isReady(); len(got) != 0 {
 		t.Fatalf("on hold: ready %v", got)
 	}
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskActive, "", ""))
 	if got := isReady(); !slices.Equal(got, []string{"c"}) {
 		t.Fatalf("active again: ready %v", got)
 	}
@@ -347,14 +347,14 @@ func TestTaskState_AnyTransition(t *testing.T) {
 	w := newWorld(t)
 	ref := w.task("Paint")
 	for _, st := range []string{TaskDone, TaskActive, TaskAbandoned, TaskOnHold, TaskActive} {
-		w.must(w.s.SetTaskState(w.ctx, w.pm, ref, st, ""))
+		w.must(w.s.SetTaskState(w.ctx, w.pm, ref, st, "", ""))
 	}
-	w.must(w.s.SetTaskState(w.ctx, w.pm, ref, TaskAbandoned, "the house was sold"))
+	w.must(w.s.SetTaskState(w.ctx, w.pm, ref, TaskAbandoned, "the house was sold", ""))
 	v := w.view(ref)
 	if v.Task.State != TaskAbandoned || v.Task.StateReason != "the house was sold" {
 		t.Fatalf("task %+v", v.Task)
 	}
-	wantCode(t, w.s.SetTaskState(w.ctx, w.pm, ref, "paused", ""), CodeInvalid)
+	wantCode(t, w.s.SetTaskState(w.ctx, w.pm, ref, "paused", "", ""), CodeInvalid)
 	hs := withoutAttention(w.history(ref))
 	last := hs[len(hs)-1]
 	if last.kind != "task.state_changed" || last.data["from"] != TaskActive || last.data["to"] != TaskAbandoned || last.reason != "the house was sold" {
@@ -615,7 +615,7 @@ func TestHistory_EveryChangeIsAttributedAndTimed(t *testing.T) {
 			return err
 		}},
 		{"driver", w.victor, false, func() error { return w.s.SetDriver(w.ctx, w.victor, ref, "pm", "") }},
-		{"hold", w.pm, false, func() error { return w.s.SetTaskState(w.ctx, w.pm, ref, TaskOnHold, "") }},
+		{"hold", w.pm, false, func() error { return w.s.SetTaskState(w.ctx, w.pm, ref, TaskOnHold, "", "") }},
 		{"delete section", w.victor, false, func() error { return w.s.DeleteSection(w.ctx, w.victor, sec, "steps", "") }},
 	}
 	before, err := w.st.HistoryForTask(w.ctx, w.view(ref).Task.ID)

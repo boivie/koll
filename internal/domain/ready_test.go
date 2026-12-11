@@ -161,7 +161,7 @@ func TestNotReady_TaskOnHold(t *testing.T) {
 	w := newWorld(t)
 	ref := w.task("Paint")
 	step := w.step(ref, "Paint")
-	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, ""))
+	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskOnHold, "", ""))
 	w.wantNotReady(w.pm, step, "step house/paint/paint is not ready: task house/paint is on hold; "+
 		"make it active again (koll task activate house/paint), then claim the step")
 }

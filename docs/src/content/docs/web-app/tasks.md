@@ -73,6 +73,11 @@ press **Save**.
 | **Done**      | Finished                                                      |
 | **Abandoned** | Given up before it was finished                               |
 
+Marking it done or abandoned late? Give **Finished** the time it really
+finished, such as `2027-03-01 17:00`, or press **When the last step
+finished**. [Where the time went](#where-the-time-went) ends then; the
+activity log dates the change when you made it, _as of_ the time you gave.
+
 See [Tasks and the Brief](/concepts/tasks/).
 
 ### The Brief
@@ -111,7 +116,8 @@ wait step or timer was waiting), **Queue** (a step was ready and nobody had
 taken it) and **Nothing** (none of these, or the task was on hold). Above
 it are the share of the time that was work and the time spent in a queue:
 the waiting worth fixing. Point at a stretch, or tap it, to see which steps
-and from when to when. The strip ends when the task is done or abandoned.
+and from when to when. The strip ends when the task is done or abandoned,
+or when it really finished, if you said so when you marked it.
 
 A ready step's row in the plan says how long it has waited for someone,
 such as _Ready 3 days_, once that is an hour or more.
