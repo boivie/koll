@@ -15,6 +15,7 @@ What adds an item for you:
 | `unattended` | you drive an active task and no step is running, waiting or ready                 |
 | `driver`     | you became the task's driver                                                      |
 | `overdue`    | you drive the task and a wait step owned by an agent or nobody, or an ask not to you, is past its due |
+| `pushed_back` | you drive the task and one of its steps came back no with nothing in front of it (held): say what follows |
 | `manual`     | someone, perhaps you, added you: `koll attention add <task> <handle> --reason …`  |
 
 What clears it:
@@ -24,6 +25,7 @@ What clears it:
 | `mention`, `steering`, `manual`, `driver`, `overdue` | **any write of yours on the task**: a comment, any step command, a plan, summary or Decision change; or `koll ack <task>` |
 | `overdue`                                 | also Koll, once the step is finished or its due moves later, or the ask ends                       |
 | `unattended`                              | Koll, once the task has a turn again (a step is ready, running or waiting) or leaves `active`; or `koll ack <task>` |
+| `pushed_back`                             | Koll alone, once the step is no longer held: a step goes in front of it, or it is dropped or completed. Writes and `ack` leave it |
 
 So working on a task answers its Attention: you rarely need `ack`. Use
 `koll ack <task>` when an item needs nothing from you; it clears all your

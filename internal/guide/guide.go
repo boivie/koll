@@ -29,7 +29,7 @@ type Topic struct {
 // file topics/<name>.md; commands is generated. overview.md is the entrypoint
 // printed by koll --help.
 var topics = []Topic{
-	{"concepts", "tasks, plans, steps, waiting, fields and Decisions, references, versions, times and errors"},
+	{"concepts", "tasks, plans, steps, waiting, pushback and rounds, fields and Decisions, references, versions, times and errors"},
 	{"gardening", "keeping a task's plan, summary and Decisions in shape, and when to ask a human"},
 	{"attention", "what puts a task in your queue, and what clears it"},
 	{"plan-document", "creating a task with its whole plan, or adding to a plan, in one call"},

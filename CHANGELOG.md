@@ -26,6 +26,9 @@ into `backups/` in the data directory.
   `POST …/steps/{step}/pushback`; `koll show` puts each no where it happened, folds rounds that are
   over (`--rounds` shows them) and shows a gate's rework and pushbacks; `koll next` names a rework
   step's round and note; webhooks get `step.pushed_back`, and `step.ready`/`step.waiting` the round.
+  The agent guide teaches it (when to push back, `--key`, again, instead or give up, held gates,
+  prepared rework, asking the driver from round 3), the starter template prepares rework for reviews
+  and approvals, and `scripts/eval-help` checks a pushback with a key and a held gate's other route.
 
 ### Changed
 

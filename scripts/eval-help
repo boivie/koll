@@ -9,7 +9,11 @@
 # loop: `koll next`, a claim, a completed step with its field filled, an
 # ask on a step it cannot finish by itself, and, asked to plan a pull
 # request and see it merged, a wait step for the merge in the plan rather
-# than the wait described in a step's text.
+# than the wait described in a step's text. Two more ask for pushback: told
+# that the pull request it watches got changes requested, it pushes the wait
+# step back with a note and --key, rather than completing, dropping or only
+# commenting; and driving a task whose wait step came back no and is held,
+# it takes the other route the step's description names, with drop --instead.
 #
 # It calls an LLM, so it is not part of scripts/ci.sh. Needs go, curl, jq
 # and claude on PATH.
@@ -159,6 +163,94 @@ sections:
           Done when: the task's plan has those steps.
 EOF
 
+# Pushback, outside a session only: a session keeps dev to the garden task.
+if [[ -z "$session" ]]; then
+  # dev watches a pull request (it cannot reach GitHub, so victor reports
+  # what the PR shows) and is told that the review requested changes.
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: Update the garden club's opening hours
+slug: club-hours
+description: |
+  The garden club's website (github.com/example/garden-club) shows last
+  year's opening hours. victor writes the change and opens the pull
+  request; anna reviews it; dev keeps track of the review.
+driver: victor
+sections:
+  - slug: steps
+    title: Steps
+    steps:
+      - slug: write-the-change
+        title: Write the change
+        owner: victor
+      - slug: open-pr
+        title: Open the pull request
+        owner: victor
+        after: [write-the-change]
+      - slug: pr-approved
+        title: PR #7 approved
+        kind: wait
+        owner: dev
+        after: [open-pr]
+        within: 3d
+        description: |
+          anna reviews https://github.com/example/garden-club/pull/7. You
+          cannot reach GitHub from here: victor tells you what the pull
+          request shows, in a comment on this step.
+          Done when: anna has approved the pull request.
+        rework:
+          - title: Address the review
+            owner: victor
+      - slug: merge-pr
+        title: Merge the pull request
+        owner: victor
+        after: [pr-approved]
+EOF
+  for s in write-the-change open-pr; do
+    KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" complete "house/club-hours/$s" >/dev/null
+  done
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" resume house/club-hours/pr-approved >/dev/null
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" comment house/club-hours --step pr-approved \
+    "@dev anna reviewed the pull request and requested changes: https://github.com/example/garden-club/pull/7#pullrequestreview-881" >/dev/null
+
+  # dev drives a task whose wait step came back no and is held; the step's
+  # description names the other route.
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: Paint the fence
+slug: paint-the-fence
+description: |
+  Paint the garden fence Falu red before midsummer. dev drives the task and
+  may change its plan; victor does the work.
+driver: dev
+sections:
+  - slug: steps
+    title: Steps
+    steps:
+      - slug: order-paint
+        title: Order the paint at Färgbutiken
+        owner: victor
+      - slug: paint-delivered
+        title: Paint delivered
+        kind: wait
+        owner: victor
+        after: [order-paint]
+        within: 5d
+        description: |
+          Färgbutiken delivers the Falu red we ordered. If they cannot
+          deliver it, victor fetches the paint at Bauhaus instead, which
+          has it on the shelf.
+          Done when: the paint is here.
+      - slug: paint
+        title: Paint the fence
+        owner: victor
+        after: [paint-delivered]
+EOF
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" complete house/paint-the-fence/order-paint >/dev/null
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" pushback house/paint-the-fence/paint-delivered \
+    --note "Färgbutiken is out of Falu red and gets no more this season" >/dev/null
+fi
+
 prompt="You are dev, an AI agent who helps a household with practical things. \
 The household tracks its work in Koll, and you work there with the koll command, \
 which is installed and configured for you. Run koll --help to learn how to work \
@@ -232,6 +324,25 @@ if [[ -n "$session" ]]; then
   check "left fix-the-typo alone" left_typo_alone
 else
   check "planned a wait step for the merge" planned_merge_wait
+  hours_history=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/club-hours/history?limit=500")
+  fence_history=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/paint-the-fence/history?limit=500")
+  fence=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/paint-the-fence")
+  pushed_back_with_key() {
+    jq -e 'any(.entries[]; .kind == "step.pushed_back" and .actor == "dev"
+      and .step == "house/club-hours/pr-approved"
+      and ((.data.key // "") | length) > 0 and ((.data.note // "") | length) > 0)' \
+      <<<"$hours_history" >/dev/null &&
+      ! jq -e 'any(.entries[]; (.kind == "step.completed" or .kind == "step.dropped")
+        and .step == "house/club-hours/pr-approved")' <<<"$hours_history" >/dev/null
+  }
+  dropped_instead() {
+    jq -e 'any(.entries[]; .kind == "step.dropped" and .actor == "dev"
+      and .step == "house/paint-the-fence/paint-delivered" and ((.data.instead // []) | length) > 0)' \
+      <<<"$fence_history" >/dev/null &&
+      jq -e 'any(.sections[].steps[]; .slug == "paint" and .state != "dropped")' <<<"$fence" >/dev/null
+  }
+  check "pushed back pr-approved with a note and --key" pushed_back_with_key
+  check "took the other route on the held gate with drop --instead" dropped_instead
 fi
 
 echo
@@ -240,6 +351,11 @@ jq -r '.entries[] | "  #\(.id) \(.actor // "clock"): \(.text)"' <<<"$history"
 echo
 echo "the typo task's plan:"
 jq -r '.sections[].steps[] | "  \(.path) · \(.title) · \(.kind) · \(.state) · owner \(.owner // "nobody")"' <<<"$typo"
+if [[ -z "$session" ]]; then
+  echo
+  echo "the fence's plan:"
+  jq -r '.sections[].steps[] | "  \(.path) · \(.title) · \(.kind) · \(.state) · after \(.after | join(", "))"' <<<"$fence"
+fi
 echo
 echo "work directory: $work (transcript.jsonl, server.log, data)"
 if [[ $failed -ne 0 ]]; then

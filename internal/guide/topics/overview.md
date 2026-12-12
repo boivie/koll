@@ -38,7 +38,9 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
   another live session of yours: leave it to that one.
 - `ready, yours`, `ready, for any agent` and `ready, unassigned` are steps
   whose turn has come, owned by you, by any agent (the `agent` pool) or by
-  nobody. Claim one to work it.
+  nobody. Claim one to work it. `; round 2 after <gate> came back no:
+  <note>` after it means the step is rework: the gate's last answer was no,
+  and the note says what came back. Read it first.
 - `asked by <member>: <question>` is a question or request for you, paused
   on that step. Answer it with `koll answer <step> "<answer>"`.
 - `look, yours: did it happen?` is a wait step you own whose time to look
@@ -47,6 +49,8 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
   `koll show <step>` (what to watch, and under `looks:` what you saw last
   time), check, then:
   - it happened: `koll complete <step>`, with any `--field` it asks for;
+  - it came back no (changes requested, out of stock, refused):
+    `koll pushback <step> --note "<what came back>" --key <id>`, below;
   - not yet: `koll wait <step> --note "<what you saw>"`, and `--until <time>`
     to look again sooner than its next `every` or its due;
   - `due …, overdue`: its due has passed, so not yet also needs a new due,
@@ -54,8 +58,10 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
     or drop it if it will not happen.
 - `attention (<reason>): …` is a task (or a step of it) someone wants you
   to look at: a comment that mentions you or steers the task, a task you
-  drive that has nothing left to do, a wait past its due, or a direct
-  request. See `koll help attention`.
+  drive that has nothing left to do, a wait past its due, a step of a task
+  you drive that came back no with nothing in front of it
+  (`attention (pushed_back)`: say what follows, see "When the answer is no"
+  below), or a direct request. See `koll help attention`.
 
 The rest is ordered by due date, then age. `nothing needs you now` means
 you are done for this run: stop. If you are a long-running session that
@@ -102,6 +108,8 @@ with what holds it.
   look at `--until`, and it is overdue after `--due`. Your step is ready
   again once the wait step is done. `<time>` is such as `+1h`, `fri 09:00`
   or `2027-03-01` (`koll help concepts` has them all).
+- `koll pushback <step> --note "<what came back>"` when you review
+  something on this step and the answer is no (below).
 - `koll drop <step> --reason "<why>"` when it is no longer needed.
 - `koll release <step>` to hand it back unfinished, for anyone to pick up.
 
@@ -109,6 +117,32 @@ When you plan steps, a wait is a step too: after a step that hands
 something to the outside world (a pull request to merge, an email to
 answer) comes a wait step, named by the event, owned by whoever will know it
 happened, with a due. See `koll help gardening`.
+
+**When the answer is no.** When what you watch or review comes back no
+(a pull request gets changes requested, a supplier is out of stock, a
+draft is not good enough), push the step back with a note instead of
+completing it, dropping it or only commenting:
+
+```
+$ koll pushback work/fix-login/pr-approved --key pullrequestreview-881 --note "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881"
+pushed back work/fix-login/pr-approved: turn 1 ended in no
+round 2, in front of it:
+  work/fix-login/address-the-review
+its turn comes again when they are done
+```
+
+Put in the note what the next person needs, such as the review's link. A
+watcher passes `--key` with the id of what came back (the review, the
+email's message-id), so seeing it twice pushes back once. The step's
+prepared rework goes in front of it, or, when it has none, the step is held
+and the task's driver says what follows. A no you will wait out is not yet
+(`koll wait`). When you drive a task with a held step
+(`attention (pushed_back)`), say what follows: steps in front of it
+(`koll step add <task> "<title>" --before <step>`), another route (add its
+steps, then `koll drop <step> --instead <steps> --reason "…"`, since a step
+that said no is not dropped as if it were not needed), or give up on it.
+Read the step's description first: it may name the other route. `koll help
+concepts` has all of it, under "Pushback".
 
 Do not stop with a step still `running`: it stays yours, and nobody else
 picks it up until you resume it. When you cannot finish a step (a missing

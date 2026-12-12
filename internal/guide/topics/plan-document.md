@@ -74,6 +74,53 @@ step then starts waiting, and its owner is asked to look at each `every`
 and at its due. A timer waits until its time, and the clock completes it.
 See "Waiting" in `koll help concepts`.
 
+## Prepared rework
+
+When a step's answer may be no (a review, an approval, a supplier's
+confirmation), give it `rework`: what follows a no. Every pushback
+(`koll pushback`) adds these steps in front of it afresh, and its turn
+comes again when they are done. Say in its description when to push back:
+
+```yaml
+sections:
+  - slug: steps
+    title: Steps
+    steps:
+      - slug: write-the-code
+        title: Write the code
+        owner: claude
+      - slug: send-pr-for-review
+        title: Send PR for review
+        owner: victor
+        after: [write-the-code]
+      - slug: pr-approved
+        title: PR approved
+        kind: wait
+        owner: github
+        after: [send-pr-for-review]
+        within: 2d
+        rework: # added in front of this step at every pushback
+          - slug: address-the-review
+            title: Address the review
+            owner: claude
+            description: |
+              The pushback's note links the review. Push the fixes and
+              re-request review.
+        description: |
+          Done when: the PR is approved.
+          Changes requested: push back with the review's link, keyed by its id.
+      - slug: merge-pr
+        title: Merge PR
+        owner: victor
+        after: [pr-approved]
+```
+
+A rework entry takes a step's keys except `after`, `due`, `until` and
+`rework`: its links are made at each pushback. Its `slug` is optional, and
+when it is taken the step gets `-2`, `-3` (`address-the-review`, then
+`address-the-review-2`). `koll step add|edit --rework <file>` takes the
+same list, on its own, as a YAML file.
+
 ## Keys
 
 The task (all optional except `title`; none of them in `plan apply`):
@@ -114,6 +161,7 @@ A step:
 | `every`       | a wait step's owner looks this often until its due, such as `2d`                        |
 | `for`         | a timer waits this long from its turn, such as `2d`                                     |
 | `until`       | a timer waits until this time; a timer needs `for` or `until`                           |
+| `rework`      | prepared rework: a list of steps that every pushback of this step adds in front of it, chained, the last just before it; each a step without `after`, `due` or `until`, and none on a timer (below) |
 
 Times are read in your time zone, as on the command line (see
 `koll help concepts`). Values are text: a YAML date such as `2027-03-01`

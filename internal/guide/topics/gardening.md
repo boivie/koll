@@ -57,6 +57,16 @@ sections:
         after: [pr-merged]
 ```
 
+**Plan for a no where one is expected.** A review, an approval or a
+supplier's confirmation can come back no. Give that step prepared rework:
+`rework` in the plan document (`koll help plan-document` has the pull
+request example), or `koll step edit <step> --rework <file> --reason "…"`.
+Every pushback then puts that work in front of it, and the watcher only has
+to report the no. Say in the step's description when to push back, as
+"Done when:" says when it is done: "Changes requested: push back with the
+review's link, keyed by its id." Where a no would mean going another way,
+say that route in the description too, in prose; the driver acts on it.
+
 **Set owners.** Own a step yourself when you will do it, give it to `agent`
 when any agent may, to a person or `human` when it needs a human (a phone
 call, a payment, a judgement). A step nobody owns is offered to every
@@ -80,7 +90,8 @@ June".
 before work starts, gate it: add a human-owned "Approve plan" step that the
 first steps come after, or put the task on hold (`koll task hold <task>`)
 and ask the driver to make it active again once the plan is right. A plan
-added with `koll plan apply` can carry the gate:
+added with `koll plan apply` can carry the gate, with rework so that a no
+sends the plan back to you:
 
 ```yaml
 sections:
@@ -91,8 +102,11 @@ sections:
         title: Approve plan
         owner: human
         description: |
-          Read the plan below. Done when: you agree with it, or have
-          commented on what to change.
+          Read the plan below. Done when: you agree with it. If not, push
+          it back with what to change.
+        rework:
+          - title: Revise the plan
+            owner: agent
   - slug: quotes
     title: Get quotes
     steps:
@@ -120,6 +134,33 @@ reply, `koll ack <task>` so the task leaves your queue meanwhile.
 **When a done step looks wrong.** You cannot change or reopen it. Comment on
 the task about that step and mention a human:
 `koll comment <task> "@victor the quote in call-painters is for the wrong house" --step call-painters`.
+
+**When the answer is no.** A step you watch or review that comes back no
+is pushed back, with a note that says what came back and, from a watcher,
+`--key` with its id: `koll pushback <step> --note "<what came back>" --key
+<id>`. Do not complete it, do not drop it to unblock what comes after it,
+and do not only comment. A no you will wait out ("back in January") is not
+yet: `koll wait <step> --due <time>`.
+
+**When a task you drive has a held step.** `attention (pushed_back)` on a task you
+drive means a step came back no and nothing is in front of it. Read its
+note and its description, then say what follows:
+
+- again: `koll step add <task> "<title>" --before <step> --reason "…"`, one
+  step or more, each owned by whoever will do it;
+- another route: add its steps (with `--after <step>`, so nothing starts
+  before you switch), then `koll drop <step> --instead <steps> --reason
+  "…"`; the steps after the held one come after the new route instead;
+- give up: drop the steps after it, then it, or ask a human whether the
+  task should be abandoned.
+
+Never drop a step that said no without `--instead` while steps come after
+it: Koll refuses, because they would go on as if the answer were yes.
+
+**When rounds do not end.** A step in round 3 or later (`round 3 after …
+came back no` in `koll next`) has come back no twice already. Before
+reworking it again, ask the task's driver whether to go on:
+`koll ask <step> --to <driver> --prompt "…"`.
 
 **When you cannot go on.** Do not guess, and do not leave a step running.
 Ask on the step (`koll ask <step> --to human --prompt "…"`). When the step

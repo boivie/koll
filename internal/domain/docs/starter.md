@@ -21,13 +21,19 @@ This task was started from one sentence, its description. Scope it with
    sent, a pull request opened) comes a wait step (`kind: wait`), named by
    what must happen, owned by whoever will know it happened, with a due
    (`within: 5d`). Time that must pass is a timer (`kind: timer`, with
-   `for` or `until`). `koll help plan-document` has an example.
+   `for` or `until`). Where the answer may be no (a review, an approval,
+   a supplier's confirmation), give the step `rework`: the steps a
+   pushback puts in front of it, such as "Address the review", and say in
+   its description when to push back. `koll help plan-document` has
+   examples.
 
        koll plan apply {task} -f plan.yaml --reason "…"
 
 5. Keep the plan from starting before it is approved: make a human-owned
-   "Approve plan" step that the other steps come after, or put the task on
-   hold and ask {human} to make it active again once the plan is right:
+   "Approve plan" step that the other steps come after, with `rework` (a
+   "Revise the plan" step for you) so that a no sends the plan back to
+   you; or put the task on hold and ask {human} to make it active again
+   once the plan is right:
 
        koll task hold {task}
 

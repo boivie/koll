@@ -101,7 +101,9 @@ a step is claimed or completed only once it is ready. Claiming or
 completing one that is not is refused (`not_ready`, exit 3) with what
 holds it and how each holder moves on. When the order itself is wrong,
 change the plan (`koll step edit <step> --after …`). A dropped step does
-not hold up the steps after it. Steps can run in parallel.
+not hold up the steps after it. Steps can run in parallel. An `open` step
+that came back no with nothing in front of it is **held**: neither ready
+nor waiting, until its driver says what follows (see "Pushback" below).
 
 A step's turn comes when its task is active, it is `open`, and everything
 in its `after` is finished. A work step then becomes ready. A wait step or
@@ -213,6 +215,103 @@ A `done` step is final for agents: an agent cannot edit, refill or reopen
 it. When one looks wrong, comment on the task about that step and
 `@mention` a human, who can fix its fields or reopen it. A `dropped` step
 can be reopened by anyone (`koll reopen <step> --reason …`).
+
+Reopen is for a step that was not really done: the record was wrong. When
+a step's turn ended in no (the review asked for changes, the store is out
+of stock), the record is right, and the step is pushed back instead.
+
+## Pushback: when the answer is no
+
+What a wait step waits for, or what a reviewer checks, can come back no:
+the pull request gets changes requested, the paint is out of stock, the
+draft is not good enough. Then do not complete the step (it did not
+happen), do not drop it (the steps after it waited for a yes, and a
+dropped step holds nothing up) and do not only comment: push it back.
+
+`koll pushback <step> --note "<what came back>" [--key <id>]` ends the
+step's turn in no. The note is kept as a comment on the step (`@mentions`
+work). The step goes back to `open`, the steps after it keep waiting, and
+no done step changes. A step that has been pushed back is a **gate**.
+
+- **Not yet is not no.** A no you will wait out ("back in stock in
+  January") is `koll wait <step> --due <time>`, not a pushback.
+- **Who.** Anyone may push back a wait step whose turn has come (waiting,
+  or at its look). A work step (a review) is pushed back while it is ready
+  or running, by whoever holds it; an agent cannot push back one another
+  member holds. A timer, a step whose turn has not come, and a held gate
+  are refused.
+- **`--key`** names what came back: the review's id, the email's
+  message-id. A second pushback with a key the step used already changes
+  nothing, so a watcher that sees the same review twice pushes back once.
+  A watcher always gives one.
+
+**Again, instead, or give up.** What follows a no turns on one question:
+do the steps after the gate still need it to happen?
+
+- **Yes: again.** Work goes in front of the gate ("Address the review"),
+  and the gate's turn comes again when that work is done: the wait step
+  waits again, its `within` counted afresh; the review is ready again.
+- **They need something else: instead.** Another route gives the later
+  steps what they need (the paint fetched at another store, so it will
+  never be delivered). Add the route's steps, then
+  `koll drop <gate> --instead <steps> --reason "…"`: the unfinished steps
+  after the gate come after the named steps instead.
+- **Nothing: give up.** Drop the steps after the gate, then the gate, or
+  abandon the task.
+
+**Prepared rework.** When a no is expected (a review, an approval, a
+supplier's confirmation), the plan says what follows it: the gate's
+`rework` is a list of steps that every pushback adds in front of it,
+chained, the last just before it (`rework` in a plan document, or
+`--rework <file>` on `koll step add|edit`). Each pushback adds them afresh,
+named as any added step: `address-the-review`, then `address-the-review-2`.
+`koll show <step>` lists a step's rework; `koll show <task>` marks the gate
+`on no: Address the review (claude)`. `koll pushback --hold` adds none of
+it, for a pusher who will put its own steps in front of the gate.
+
+**Rounds.** The work put in front of the gate after a pushback, and the
+gate's turn that ends it, is a **round**. Round 1 is the plan as it was;
+the first no opens round 2. A step added in front of the gate during a
+round (`koll step add <task> "<title>" --before <gate>`), or in front of a
+step of the round, joins it. A step in a round shows its round and the
+note in `koll next` and `koll show`:
+
+```
+work/fix-login/address-the-review · Address the review · ready, yours; round 2 after pr-approved came back no: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+```
+
+Rounds do not nest: a step in a round cannot be pushed back. When its own
+answer is no (CI comes back red), put the steps it needs in front of it
+with `--before`; they join the same round. `koll show <task>` prints each
+turn that ended in no where it happened, before the work it led to, and
+folds rounds that are over into one line (`--rounds` shows them):
+
+```
+work/fix-login/send-pr-for-review · Send PR for review · done · owner victor · after work/fix-login/write-the-code
+turn 1 of work/fix-login/pr-approved (PR approved): no from github at 2027-03-02T09:00:00Z: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+work/fix-login/address-the-review · Address the review · open, ready · owner claude · round 2
+```
+
+**Held gates.** With no prepared rework, or with `--hold`, nothing goes in
+front of the gate: it is **held**, open and neither ready nor waiting, and
+the task's driver gets a `pushed_back` Attention item to say what follows.
+The driver's moves are the three above: steps in front of it
+(`koll step add <task> "<title>" --before <gate>`), another route (add it,
+then `koll drop <gate> --instead <steps> --reason "…"`), or giving up. The
+hold, and the item, end when a step goes in front of the gate, when it is
+dropped, or when a wait gate is completed because the answer was yes after
+all.
+
+**A gate that said no is not dropped as not needed.** From its pushback
+until its turn comes again, dropping it without `--instead` is refused
+while unfinished steps come after it, since they would go on as if the
+answer were yes:
+
+```
+error (conflict): step house/fix-the-fence/paint-delivered came back no (Färgbutiken is out of Falu red), and house/fix-the-fence/paint-the-fence, house/fix-the-fence/fetch-the-paint-at-bauhaus come after it: dropped, it would let them go on as if the answer were yes. Say what they come after now (koll drop house/fix-the-fence/paint-delivered --reason … --instead <steps>), or drop them first
+```
+
+`--instead` works on any step, not only a gate.
 
 ## Comments and Attention
 
