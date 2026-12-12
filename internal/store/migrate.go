@@ -133,7 +133,8 @@ CREATE INDEX task_sessions_token ON task_sessions(token_id) WHERE ended_at IS NU
 ALTER TABLE steps ADD COLUMN session_id INTEGER REFERENCES task_sessions(id);
 ALTER TABLE history ADD COLUMN session_id INTEGER REFERENCES task_sessions(id);
 `},
-	{Version: 8, Name: "pushbacks, rounds and prepared rework", SQL: `
+	// attention is rebuilt, as in 5, to take the pushed_back reason.
+	{Version: 8, Name: "pushbacks, rounds and prepared rework", DisableForeignKeys: true, SQL: `
 ALTER TABLE steps ADD COLUMN rework TEXT;
 CREATE TABLE pushbacks (
     id              INTEGER PRIMARY KEY,
@@ -159,6 +160,25 @@ CREATE TABLE replacements (
     by_id   INTEGER NOT NULL REFERENCES steps(id),
     PRIMARY KEY (step_id, by_id)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE attention_new (
+    id                INTEGER PRIMARY KEY,
+    task_id           INTEGER NOT NULL REFERENCES tasks(id),
+    member_id         INTEGER NOT NULL REFERENCES members(id),
+    step_id           INTEGER REFERENCES steps(id),
+    reason_kind       TEXT    NOT NULL
+                      CHECK (reason_kind IN ('mention', 'steering', 'unattended', 'driver', 'manual', 'overdue', 'pushed_back')),
+    reason_text       TEXT    NOT NULL DEFAULT '',
+    source_history_id INTEGER NOT NULL REFERENCES history(id),
+    created_at        TEXT    NOT NULL,
+    cleared_at        TEXT,
+    cleared_by        INTEGER REFERENCES members(id)
+) STRICT;
+INSERT INTO attention_new SELECT id, task_id, member_id, step_id, reason_kind, reason_text, source_history_id,
+    created_at, cleared_at, cleared_by FROM attention;
+DROP TABLE attention;
+ALTER TABLE attention_new RENAME TO attention;
+CREATE INDEX attention_open_task ON attention(task_id) WHERE cleared_at IS NULL;
+CREATE INDEX attention_open_member ON attention(member_id, task_id) WHERE cleared_at IS NULL;
 `},
 }
 

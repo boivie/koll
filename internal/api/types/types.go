@@ -289,7 +289,7 @@ type Attention struct {
 	ID         int64     `json:"id"`
 	Member     string    `json:"member"`
 	Step       string    `json:"step,omitempty" doc:"The path of the step it is about, if any."`
-	Reason     string    `json:"reason" enum:"mention,steering,unattended,driver,manual,overdue"`
+	Reason     string    `json:"reason" enum:"mention,steering,unattended,driver,manual,overdue,pushed_back"`
 	ReasonText string    `json:"reason_text,omitempty"`
 	CreatedAt  time.Time `json:"created_at"`
 }
@@ -607,7 +607,7 @@ type QueueItem struct {
 	Prompt        string     `json:"prompt,omitempty" doc:"ask: the question."`
 	WaitID        int64      `json:"wait_id,omitempty"`
 	AttentionID   int64      `json:"attention_id,omitempty"`
-	AttentionKind string     `json:"attention_reason,omitempty" enum:"mention,steering,unattended,driver,manual,overdue"`
+	AttentionKind string     `json:"attention_reason,omitempty" enum:"mention,steering,unattended,driver,manual,overdue,pushed_back"`
 	AttentionText string     `json:"attention_text,omitempty"`
 	Session       string     `json:"session,omitempty" doc:"running: the live task session holding the step, by label; empty when it is to be resumed."`
 	ThisSession   bool       `json:"this_session,omitempty" doc:"running: the step is held in the session the queue was read in."`

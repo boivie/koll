@@ -51,8 +51,17 @@ func (c *cmd) notReady(pc *planCtx, st store.Step, what string) error {
 		return Errorf(CodeNotReady, "step %s is not ready: task %s is %s, so none of its steps is ready", path, pc.path(), pc.task.State)
 	}
 	hs, err := c.holders(pc, st)
-	if err != nil || len(hs) == 0 {
+	if err != nil {
 		return err
+	}
+	if len(hs) == 0 {
+		rs, err := loadRounds(c.ctx, c.tx.Reader, pc.task.ID)
+		if err != nil || !rs.heldGate(st) {
+			return err
+		}
+		return Errorf(CodeNotReady, "step %s is not ready: it came back no and is held until someone says what follows; "+
+			"put steps in front of it (koll step add %s \"<title>\" --before %s), and its turn comes again when they are done",
+			path, pc.path(), st.Slug)
 	}
 	if len(hs) == 1 {
 		words, act, err := c.holderWords(pc, hs[0])

@@ -536,6 +536,39 @@ type Pushback struct {
 	PushedBackBy  int64
 	CommentID     int64  // the note
 	Key           string // "" when the pusher gave none
+	// Note is the note's text, as Pushbacks reads it from the comment.
+	Note string
+}
+
+// Pushbacks lists a task's pushbacks, by gate and then number.
+func (r Reader) Pushbacks(ctx context.Context, taskID int64) ([]Pushback, error) {
+	return list(ctx, r.q, "pushbacks", func(sc scanner) (Pushback, error) {
+		var p Pushback
+		var turn, at Time
+		err := sc.Scan(&p.ID, &p.TaskID, &p.GateID, &p.Number, &turn, &at, &p.PushedBackBy, &p.CommentID, &p.Key, &p.Note)
+		p.TurnStartedAt, p.PushedBackAt = turn.Time, at.Time
+		return p, err
+	}, `
+		SELECT p.id, p.task_id, p.gate_id, p.number, p.turn_started_at, p.pushed_back_at, p.pushed_back_by,
+			p.comment_id, COALESCE(p.key, ''), c.body
+		FROM pushbacks p JOIN comments c ON c.id = p.comment_id
+		WHERE p.task_id = ? ORDER BY p.gate_id, p.number`, taskID)
+}
+
+// RoundStep is one row of round_steps: Step is in the round Pushback opened.
+type RoundStep struct {
+	StepID     int64
+	PushbackID int64
+}
+
+// RoundSteps lists the steps of a task's rounds, oldest step first.
+func (r Reader) RoundSteps(ctx context.Context, taskID int64) ([]RoundStep, error) {
+	return list(ctx, r.q, "round steps", func(sc scanner) (RoundStep, error) {
+		var x RoundStep
+		return x, sc.Scan(&x.StepID, &x.PushbackID)
+	}, `
+		SELECT r.step_id, r.pushback_id FROM round_steps r JOIN pushbacks p ON p.id = r.pushback_id
+		WHERE p.task_id = ? ORDER BY r.step_id`, taskID)
 }
 
 // InsertPushback records a pushback and answers its id.

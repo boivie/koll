@@ -61,7 +61,11 @@ func describe(kind string, d map[string]any) string {
 		return "deleted section " + str("section")
 	case "step.added":
 		if b := str("before"); b != "" {
-			return fmt.Sprintf("added step %s before %s (owner %s)", step, b, owner("owner"))
+			out := fmt.Sprintf("added step %s before %s (owner %s)", step, b, owner("owner"))
+			if n, ok := d["round"]; ok {
+				out += fmt.Sprintf(", round %v", n)
+			}
+			return out
 		}
 		return fmt.Sprintf("added step %s (owner %s)", step, owner("owner"))
 	case "step.edited":
@@ -94,6 +98,12 @@ func describe(kind string, d map[string]any) string {
 		return "dropped " + step
 	case "step.reopened":
 		return "reopened " + step
+	case "step.pushed_back":
+		out := fmt.Sprintf("pushed back %s (turn %v): %s", step, d["number"], oneLine(str("note")))
+		if held, _ := d["held"].(bool); held {
+			return out + "; held for the driver"
+		}
+		return out + "; round " + fmt.Sprint(d["round"]) + ": " + list("rework")
 	case "step.asked":
 		return fmt.Sprintf("asked %s on %s: %s", list("to"), step, oneLine(str("prompt")))
 	case "step.answered":

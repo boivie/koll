@@ -332,6 +332,12 @@ type NewStep struct {
 	// in front of it.
 	Rework []ReworkStep
 	Reason string
+
+	// working is set when the step is added by a command working another
+	// step (a pushback adding rework), which needs no reason: the command
+	// says why. extra goes into its step.added entry.
+	working bool
+	extra   map[string]any
 }
 
 func (ns NewStep) timing() Timing {
@@ -358,8 +364,10 @@ func (s *Service) AddStep(ctx context.Context, actor Actor, ref TaskRef, ns NewS
 
 // addStep adds a step and leaves reconciling to the caller.
 func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
-	if err := needReason(pc.taskCtx, ns.Reason, "change the plan"); err != nil {
-		return "", err
+	if !ns.working {
+		if err := needReason(pc.taskCtx, ns.Reason, "change the plan"); err != nil {
+			return "", err
+		}
 	}
 	title, err := cleanTitle("step title", ns.Title)
 	if err != nil {
@@ -376,11 +384,17 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	}
 	position := ns.Position
 	var before store.Step
+	var rs *rounds
+	var front map[int64]map[int64]int
 	if strings.TrimSpace(ns.Before) != "" {
 		if before, err = pc.beforeStep(ns); err != nil {
 			return "", err
 		}
 		sec, position = sectionByID(pc.sections, before.SectionID), before.Position
+		// Only a step put in front of another can be in front of a gate.
+		if rs, front, err = c.frontOfGates(pc); err != nil {
+			return "", err
+		}
 	}
 	sl, err := pickSlug(ns.Slug, title, "step", "a section or step of "+pc.path(), c.nameTaken(pc.task.ID))
 	if err != nil {
@@ -444,13 +458,43 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	if before.ID != 0 {
 		data["before"] = pc.itemPath(before.Slug)
 	}
+	for k, v := range ns.extra {
+		data[k] = v
+	}
 	c.recordTask(pc.taskCtx, st.ID, "step.added", ns.Reason, data)
 	if before.ID != 0 {
 		if err := c.putInFront(pc, st, before, ns.Reason); err != nil {
 			return "", err
 		}
+		if rework != "" {
+			// Not a gate's round: rounds do not nest, so a step with rework
+			// is never put in front of a gate during its round.
+			if behind := gatesBehind(rs, front, pc, before); behind != "" {
+				return "", Errorf(CodeInvalid, "--before %s puts the step in front of %s during its round, and rounds do not nest: leave the rework out, or put it on %s", data["before"], behind, behind)
+			}
+		}
+		joined, err := c.joinRounds(pc, rs, front)
+		if err != nil {
+			return "", err
+		}
+		// The entry is still queued, so the round goes in with it.
+		joinedData(pc, data, st.ID, joined)
 	}
 	return sl, c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
+}
+
+// gatesBehind names the gate whose round is under way that step before is,
+// or is in front of: a step put in front of it would be in that round.
+func gatesBehind(rs *rounds, front map[int64]map[int64]int, pc *planCtx, before store.Step) string {
+	for _, g := range pc.steps {
+		if _, ok := rs.current(g); !ok {
+			continue
+		}
+		if _, ok := front[g.ID][before.ID]; ok || g.ID == before.ID {
+			return pc.itemPath(g.Slug)
+		}
+	}
+	return ""
 }
 
 // beforeStep is the step a new step goes in front of (--before). It fixes
@@ -786,6 +830,15 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 			return err
 		}
 		changed = append(changed, timed...)
+		if slices.Contains(timed, "kind") && kindOf(st) == StepKindTimer {
+			rs, err := loadRounds(c.ctx, c.tx.Reader, pc.task.ID)
+			if err != nil {
+				return err
+			}
+			if _, pushed := rs.latest[st.ID]; pushed {
+				return Errorf(CodeInvalid, "step %s was pushed back, and a timer cannot be a gate: the clock completes it, so it never comes back no", path)
+			}
+		}
 		rework := st.Rework
 		if e.Rework != nil {
 			if rework, err = c.checkRework(pc.taskCtx, kindOf(st), *e.Rework); err != nil {
@@ -831,9 +884,21 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 				if err := c.checkCycle(pc, st.ID, ids); err != nil {
 					return err
 				}
+				rs, front, err := c.frontOfGates(pc)
+				if err != nil {
+					return err
+				}
 				if err := c.tx.SetAfter(c.ctx, st.ID, ids); err != nil {
 					return err
 				}
+				// The step's own row is written below; joining reads the
+				// edit as it will be.
+				pc.put(st)
+				joined, err := c.joinRounds(pc, rs, front)
+				if err != nil {
+					return err
+				}
+				joinedData(pc, data, st.ID, joined)
 				data["after"] = names
 				changed = append(changed, "after")
 			}

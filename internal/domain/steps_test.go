@@ -539,7 +539,7 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 		}
 		var op string
 		var err error
-		switch rng.IntN(24) {
+		switch rng.IntN(26) {
 		case 0, 1:
 			op = "add step"
 			ns := NewStep{Title: fmt.Sprintf("Step %d", i), After: after, Reason: "r"}
@@ -683,6 +683,21 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 				rework = append(rework, ReworkStep{Title: "Rework", Owner: pick(handles), Fields: []DocField{{Key: "out"}}})
 			}
 			err = w.s.EditStep(w.ctx, as, step, StepEdit{Rework: &rework, Reason: "r"})
+		case 24, 25:
+			// Mostly on a waiting wait step, so most go through; the keys
+			// repeat now and then.
+			op = "pushback"
+			if ws := waitingOf(ref); len(ws) > 0 && rng.IntN(4) > 0 {
+				step.Name = pick(ws)
+			}
+			spec := PushbackSpec{Note: fmt.Sprintf("no @%s", pick(handles))}
+			if rng.IntN(2) == 0 {
+				spec.Key = fmt.Sprintf("k%d", rng.IntN(4))
+			}
+			if rng.IntN(3) == 0 {
+				spec.Rework = &[]ReworkStep{}
+			}
+			_, err = w.s.Pushback(w.ctx, as, step, spec)
 		}
 		if err != nil {
 			var e *Error
@@ -709,7 +724,7 @@ func (w *world) checkClearedFor(ref TaskRef, as Actor, when string) {
 	items, err := w.st.OpenAttentionOf(w.ctx, v.Task.ID, id)
 	w.must(err)
 	for _, a := range items {
-		if a.ReasonKind != AttentionUnattended {
+		if a.ReasonKind != AttentionUnattended && a.ReasonKind != AttentionPushedBack {
 			w.t.Fatalf("%s: %s keeps a %s item after writing", when, ref.Task, a.ReasonKind)
 		}
 	}
@@ -725,14 +740,26 @@ func (w *world) checkTurn(ref TaskRef, when string) {
 	w.must(err)
 	links, err := w.st.AfterLinks(w.ctx, task.ID)
 	w.must(err)
-	want := ready(task.State, rows, links)
+	rs, err := loadRounds(w.ctx, w.st.Reader, task.ID)
+	w.must(err)
+	held := rs.held(rows)
+	want := ready(task.State, rows, links, held)
 	hasTurn := false
 	for _, s := range rows {
 		if s.Ready != want[s.ID] {
 			w.t.Fatalf("%s: %s/%s stored ready %v, recomputed %v", when, ref.Task, s.Slug, s.Ready, want[s.ID])
 		}
-		if s.Ready || s.State == StepRunning || s.State == StepWaiting {
+		if s.Ready || s.State == StepRunning || s.State == StepWaiting || held[s.ID] {
 			hasTurn = true
+		}
+		// A round is in front of its gate's turn, and rounds do not nest.
+		if p, ok := rs.inRound(s.ID); ok {
+			if rs.isGate(s) {
+				w.t.Fatalf("%s: %s/%s is in a round and a gate", when, ref.Task, s.Slug)
+			}
+			if _, ok := rs.latest[p.GateID]; !ok {
+				w.t.Fatalf("%s: %s/%s is in a round with no gate", when, ref.Task, s.Slug)
+			}
 		}
 	}
 	waits, err := w.st.CurrentWaits(w.ctx, task.ID)
@@ -749,7 +776,7 @@ func (w *world) checkTurn(ref TaskRef, when string) {
 			w.t.Fatalf("%s: %s/%s is waiting and claimed", when, ref.Task, s.Slug)
 		}
 	}
-	un, _ := unattended(task.State, rows, want)
+	un, _ := unattended(task.State, rows, want, held)
 	if task.Unattended != un {
 		w.t.Fatalf("%s: %s stored unattended %v, recomputed %v", when, ref.Task, task.Unattended, un)
 	}
@@ -768,6 +795,32 @@ func (w *world) checkTurn(ref TaskRef, when string) {
 	}
 	if items > 1 {
 		w.t.Fatalf("%s: %s has %d unattended items", when, ref.Task, items)
+	}
+	// A pushed_back item is open for the driver, once, on each held gate of
+	// a task that is not finished, and on nothing else.
+	finished := task.State == TaskDone || task.State == TaskAbandoned
+	gates := map[string]int{}
+	for _, a := range v.Attention {
+		if a.ReasonKind != AttentionPushedBack {
+			continue
+		}
+		gates[a.Step]++
+		if a.Member != v.Driver {
+			w.t.Fatalf("%s: %s has a pushed_back item for %s, not the driver %s", when, ref.Task, a.Member, v.Driver)
+		}
+	}
+	for _, s := range rows {
+		want := 0
+		if held[s.ID] && !finished {
+			want = 1
+		}
+		if n := gates[s.Slug]; n != want {
+			w.t.Fatalf("%s: %s/%s has %d pushed_back items, held %v", when, ref.Task, s.Slug, n, held[s.ID])
+		}
+		delete(gates, s.Slug)
+	}
+	if len(gates) > 0 {
+		w.t.Fatalf("%s: %s has pushed_back items on %v", when, ref.Task, gates)
 	}
 	// An overdue item is about a wait step still past its due and
 	// reported, or a current ask reported past its due.

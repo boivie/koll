@@ -1420,7 +1420,7 @@ export interface components {
       member: string;
       /** @enum {string} */
       reason:
-        'mention' | 'steering' | 'unattended' | 'driver' | 'manual' | 'overdue';
+        'mention' | 'steering' | 'unattended' | 'driver' | 'manual' | 'overdue' | 'pushed_back';
       reason_text?: string;
       /** @description The path of the step it is about, if any. */
       step?: string;
@@ -1846,7 +1846,7 @@ export interface components {
       attention_id?: number;
       /** @enum {string} */
       attention_reason?:
-        'mention' | 'steering' | 'unattended' | 'driver' | 'manual' | 'overdue';
+        'mention' | 'steering' | 'unattended' | 'driver' | 'manual' | 'overdue' | 'pushed_back';
       attention_text?: string;
       /**
        * Format: date-time

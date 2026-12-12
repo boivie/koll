@@ -1334,7 +1334,8 @@ func (a *app) ackCmd() *cobra.Command {
 You rarely need it: any write of yours on the task (a comment, a step
 command, a plan, summary or Decision change) clears them too. Reading
 clears nothing. An acked unattended item stays cleared until the task has
-had a turn and runs out of one again.`,
+had a turn and runs out of one again. A pushed_back item is not acked: it
+stays until someone says what follows the no.`,
 		Example: `  koll ack house/paint-the-house`,
 		Args:    exactArgs("<task>"),
 		RunE: func(cmd *cobra.Command, args []string) error {

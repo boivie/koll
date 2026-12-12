@@ -632,6 +632,7 @@ UPDATE steps SET session_id = 1 WHERE id = 1;`); err != nil {
 
 // Migration 8 adds pushbacks, rounds, replacements and prepared rework: a
 // task from before reads with none of them, and a gate's keys are its own.
+// It rebuilds attention to take the pushed_back reason, keeping every item.
 func TestMigration8_PushbacksRoundsAndRework(t *testing.T) {
 	const at = "2027-01-04T09:00:00.000000000Z"
 	db := migrateFrom(t, migrations, 7, func(t *testing.T, db *sql.DB) {
@@ -647,6 +648,10 @@ INSERT INTO steps (id, task_id, slug, section_id, position, title, state, kind, 
   (2, 1, 'delivered', 1, 2, 'Paint delivered', 'waiting', 'wait', '2027-02-01T00:00:00.000000000Z', '` + at + `', 1, '` + at + `', '` + at + `');
 INSERT INTO step_after (step_id, after_step_id) VALUES (2, 1);
 INSERT INTO comments (id, task_id, step_id, author_id, body, created_at) VALUES (1, 1, 2, 1, 'Out of Falu red', '` + at + `');
+INSERT INTO history (id, board_id, task_id, actor_id, at, kind) VALUES (1, 1, 1, 1, '` + at + `', 'attention.added');
+INSERT INTO attention (id, task_id, member_id, step_id, reason_kind, reason_text, source_history_id, created_at, cleared_at, cleared_by) VALUES
+  (1, 1, 1, NULL, 'mention', 'look', 1, '` + at + `', NULL, NULL),
+  (2, 1, 1, 2, 'overdue', 'late', 1, '` + at + `', '` + at + `', 1);
 `); err != nil {
 			t.Fatal(err)
 		}
@@ -687,5 +692,14 @@ INSERT INTO replacements (step_id, by_id) VALUES (2, 1);`); err != nil {
 	}
 	if _, err := db.Exec(`INSERT INTO round_steps (step_id, pushback_id) VALUES (1, 2)`); err == nil {
 		t.Error("a step went in two rounds")
+	}
+	var n int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM attention WHERE (id = 1 AND cleared_at IS NULL AND reason_text = 'look')
+		OR (id = 2 AND step_id = 2 AND reason_kind = 'overdue' AND cleared_by = 1)`).Scan(&n); err != nil || n != 2 {
+		t.Fatalf("kept %d items, %v", n, err)
+	}
+	if _, err := db.Exec(`INSERT INTO attention (task_id, member_id, step_id, reason_kind, source_history_id, created_at)
+		VALUES (1, 1, 2, 'pushed_back', 1, '` + at + `')`); err != nil {
+		t.Fatalf("a pushed_back item: %v", err)
 	}
 }

@@ -78,18 +78,22 @@ func (s *Service) taskTurn(ctx context.Context, t store.Task, steps []store.Step
 	if err != nil {
 		return nil, err
 	}
-	turn := whoseTurn(t, steps, links, waits, targets, items, handles)
+	rs, err := loadRounds(ctx, s.store.Reader, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	turn := whoseTurn(t, steps, links, rs.held(steps), waits, targets, items, handles)
 	return &turn, nil
 }
 
 // whoseTurn computes a task's Turn. Readiness and unattended come from the
 // same definitions reconcile stores, so the summary never disagrees with
 // the queues.
-func whoseTurn(t store.Task, steps []store.Step, links []store.After, waits []store.Wait,
+func whoseTurn(t store.Task, steps []store.Step, links []store.After, held map[int64]bool, waits []store.Wait,
 	targets map[int64][]string, items []store.Attention, handles map[int64]string) Turn {
 	var out Turn
 	count := map[string]int{}
-	isReady := ready(t.State, steps, links)
+	isReady := ready(t.State, steps, links, held)
 	stepOf := map[int64]store.Step{}
 	for _, st := range steps {
 		stepOf[st.ID] = st
@@ -138,7 +142,7 @@ func whoseTurn(t store.Task, steps []store.Step, links []store.After, waits []st
 	}
 	slices.SortFunc(out.Needs, func(a, b TurnNeed) int { return cmp.Compare(a.Who, b.Who) })
 	slices.SortStableFunc(out.Waiting, func(a, b TurnWaiting) int { return cmpDue(a.Until, b.Until) })
-	out.Unattended, out.Why = unattended(t.State, steps, isReady)
+	out.Unattended, out.Why = unattended(t.State, steps, isReady, held)
 	return out
 }
 

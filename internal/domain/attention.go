@@ -15,6 +15,10 @@ const (
 	AttentionDriver     = "driver"
 	AttentionManual     = "manual"
 	AttentionOverdue    = "overdue"
+	// AttentionPushedBack is the driver's while a gate is held: it came
+	// back no and nobody has said what follows. reconcile alone adds and
+	// clears it.
+	AttentionPushedBack = "pushed_back"
 )
 
 // Why reconcile says a task is unattended. The driver reads these in their
@@ -68,7 +72,7 @@ func (c *cmd) addAttention(tc *taskCtx, memberID, stepID int64, kind, text strin
 // driver items on every task the command wrote history for: working on a
 // task answers what it asked of you, so nobody has to remember to ack. It
 // leaves the items the command itself opened (a member adding themselves
-// back) and unattended items, which reconcile owns. The clock and the
+// back) and unattended and pushed_back items, which reconcile owns. The clock and the
 // operator have no items.
 func (c *cmd) clearOnWrite() error {
 	me, ok := c.actor.MemberID()
@@ -92,7 +96,7 @@ func (c *cmd) clearOnWrite() error {
 			return err
 		}
 		for _, a := range items {
-			if c.added[a.ID] || a.ReasonKind == AttentionUnattended {
+			if c.added[a.ID] || a.ReasonKind == AttentionUnattended || a.ReasonKind == AttentionPushedBack {
 				continue
 			}
 			if err := c.clearAttention(tc, a, me, "write"); err != nil {
@@ -120,7 +124,9 @@ func (c *cmd) clearAttention(tc *taskCtx, a store.Attention, by int64, how strin
 }
 
 // Ack clears the caller's open Attention items on a task and answers how
-// many there were. Any member may, for their own items only.
+// many there were. Any member may, for their own items only. A pushed_back
+// item stays: it is the driver's turn while the gate is held, and clearing
+// it would leave the task with nobody's turn until the hold ends.
 func (s *Service) Ack(ctx context.Context, actor Actor, ref TaskRef) (int, error) {
 	n := 0
 	_, err := s.run(ctx, actor, func(c *cmd) error {
@@ -133,7 +139,7 @@ func (s *Service) Ack(ctx context.Context, actor Actor, ref TaskRef) (int, error
 			return err
 		}
 		for _, a := range items {
-			if a.MemberID != tc.me.ID {
+			if a.MemberID != tc.me.ID || a.ReasonKind == AttentionPushedBack {
 				continue
 			}
 			if err := c.clearAttention(tc, a, tc.me.ID, "ack"); err != nil {

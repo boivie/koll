@@ -76,18 +76,9 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, ref TaskRef, nc N
 				return err
 			}
 		}
-		var mentioned []Member
-		ignored := []string{}
-		for _, h := range mentions(nc.Body) {
-			m, ok, err := c.attentionTarget(pc.taskCtx, h)
-			switch {
-			case err != nil:
-				return err
-			case !ok && !reservedHandles[h]:
-				ignored = append(ignored, h)
-			case ok && m.ID != pc.me.ID:
-				mentioned = append(mentioned, m)
-			}
+		mentioned, ignored, err := c.mentioned(pc.taskCtx, nc.Body)
+		if err != nil {
+			return err
 		}
 		if nc.PauseAsAsk {
 			switch {
@@ -149,6 +140,26 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, ref TaskRef, nc N
 		return CommentView{}, err
 	}
 	return out, nil
+}
+
+// mentioned resolves the @mentions of a comment by the caller: the board
+// members it adds to Attention (never the author), and the handles that
+// name nobody on the board, so the author can tell.
+func (c *cmd) mentioned(tc *taskCtx, body string) ([]Member, []string, error) {
+	var out []Member
+	ignored := []string{}
+	for _, h := range mentions(body) {
+		m, ok, err := c.attentionTarget(tc, h)
+		switch {
+		case err != nil:
+			return nil, nil, err
+		case !ok && !reservedHandles[h]:
+			ignored = append(ignored, h)
+		case ok && m.ID != tc.me.ID:
+			out = append(out, m)
+		}
+	}
+	return out, ignored, nil
 }
 
 // addAttentionOnce opens an Attention item unless the member already has an

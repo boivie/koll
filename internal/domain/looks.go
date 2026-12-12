@@ -238,6 +238,10 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 	if err != nil {
 		return "", err
 	}
+	rs, front, err := c.frontOfGates(pc)
+	if err != nil {
+		return "", err
+	}
 
 	st := store.Step{TaskID: pc.task.ID, Slug: sl, SectionID: work.SectionID, Title: title, State: StepWaiting,
 		OwnerKind: ownerKind, OwnerMemberID: ownerID, Due: &due, Kind: StepKindWait, StartedAt: &c.now,
@@ -261,6 +265,7 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 	}
 	timingData(st, data)
 	c.recordTask(pc.taskCtx, st.ID, "step.added", "", data)
+	added := data
 	id, err := c.tx.InsertWait(c.ctx, store.Wait{StepID: st.ID, Flavor: FlavorWait, WaitingOn: title, Until: &look,
 		Prompt: note, CreatedBy: pc.me.ID, CreatedAt: c.now}, nil)
 	if err != nil {
@@ -317,6 +322,13 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 		data["human_owners"] = []string{data["owner"].(string)}
 	}
 	c.recordTask(pc.taskCtx, work.ID, "step.edited", "", data)
+	// In front of a step of a round, or of a gate, the wait step joins the
+	// round; its step.added entry is still queued, so the round goes in it.
+	joined, err := c.joinRounds(pc, rs, front)
+	if err != nil {
+		return "", err
+	}
+	joinedData(pc, added, st.ID, joined)
 	return sl, c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
 }
 

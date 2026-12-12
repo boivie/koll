@@ -3,9 +3,10 @@ package domain
 import "github.com/boivie/koll/internal/store"
 
 // ready reports which of a task's steps are ready: the task is active, the
-// step is open, and every step it comes after is done or dropped. It is the
-// one definition of readiness; reconcile stores what it answers.
-func ready(taskState string, steps []store.Step, links []store.After) map[int64]bool {
+// step is open and not a held gate, and every step it comes after is done
+// or dropped. It is the one definition of readiness; reconcile stores what
+// it answers.
+func ready(taskState string, steps []store.Step, links []store.After, held map[int64]bool) map[int64]bool {
 	out := map[int64]bool{}
 	if taskState != TaskActive {
 		return out
@@ -21,7 +22,7 @@ func ready(taskState string, steps []store.Step, links []store.After) map[int64]
 		}
 	}
 	for _, s := range steps {
-		if s.State == StepOpen && !blocked[s.ID] {
+		if s.State == StepOpen && !blocked[s.ID] && !held[s.ID] {
 			out[s.ID] = true
 		}
 	}
@@ -29,12 +30,18 @@ func ready(taskState string, steps []store.Step, links []store.After) map[int64]
 }
 
 // unattended reports whether an active task has no turn: none of its steps
-// is running, waiting or ready, so it is its driver's turn. It also says why,
-// for the driver. It is the one definition; reconcile stores what it
-// answers.
-func unattended(taskState string, steps []store.Step, isReady map[int64]bool) (bool, string) {
+// is running, waiting or ready, and no gate is held (a held gate is its
+// driver's turn already, through the pushed_back item, which says more), so
+// it is its driver's turn. It also says why, for the driver. It is the one
+// definition; reconcile stores what it answers.
+func unattended(taskState string, steps []store.Step, isReady, held map[int64]bool) (bool, string) {
 	if taskState != TaskActive {
 		return false, ""
+	}
+	for _, s := range steps {
+		if held[s.ID] {
+			return false, ""
+		}
 	}
 	finished := 0
 	for _, s := range steps {
@@ -59,7 +66,7 @@ func unattended(taskState string, steps []store.Step, isReady map[int64]bool) (b
 // seen ready in between. A timer the clock completes at once can bring the
 // next turns, so it goes on until no turn starts, and answers the steps as
 // they are then and which of them are ready.
-func (c *cmd) takeTurns(tc *taskCtx) ([]store.Step, map[int64]bool, error) {
+func (c *cmd) takeTurns(tc *taskCtx, rs *rounds) ([]store.Step, map[int64]bool, error) {
 	links, err := c.tx.AfterLinks(c.ctx, tc.task.ID)
 	if err != nil {
 		return nil, nil, err
@@ -69,7 +76,7 @@ func (c *cmd) takeTurns(tc *taskCtx) ([]store.Step, map[int64]bool, error) {
 		if err != nil {
 			return nil, nil, err
 		}
-		want := ready(tc.task.State, steps, links)
+		want := ready(tc.task.State, steps, links, rs.held(steps))
 		started := false
 		for _, s := range steps {
 			if !want[s.ID] || !takesTurn(s) {
@@ -91,15 +98,21 @@ func (c *cmd) takeTurns(tc *taskCtx) ([]store.Step, map[int64]bool, error) {
 // becomes ready gets a step.ready history entry, which is what tells its
 // owner it is their turn. A task that becomes unattended puts its driver in
 // Attention; one that has a turn again, or leaves active, clears that item.
-// Wait steps past their due are reported (reconcileOverdue).
+// Wait steps past their due are reported (reconcileOverdue), and the driver
+// holds a pushed_back item while a gate is held (reconcileHolds).
 // It acts only on a change, so a driver who acked the item is not asked
 // again until the task has had a turn in between. Every command that changes
 // a task calls it last, so the derived state is right whichever command ran.
 func (c *cmd) reconcile(tc *taskCtx) error {
-	steps, want, err := c.takeTurns(tc)
+	rs, err := loadRounds(c.ctx, c.tx.Reader, tc.task.ID)
 	if err != nil {
 		return err
 	}
+	steps, want, err := c.takeTurns(tc, rs)
+	if err != nil {
+		return err
+	}
+	held := rs.held(steps)
 	for _, s := range steps {
 		if want[s.ID] == s.Ready {
 			continue
@@ -126,9 +139,10 @@ func (c *cmd) reconcile(tc *taskCtx) error {
 	if err := c.reconcileOverdue(tc, steps, items); err != nil {
 		return err
 	}
-	// The unattended item belongs to whoever drives the task now.
+	// The unattended and pushed_back items belong to whoever drives the
+	// task now.
 	for i, a := range items {
-		if a.ReasonKind != AttentionUnattended || a.MemberID == tc.task.DriverID {
+		if (a.ReasonKind != AttentionUnattended && a.ReasonKind != AttentionPushedBack) || a.MemberID == tc.task.DriverID {
 			continue
 		}
 		if err := c.tx.MoveAttention(c.ctx, a.ID, tc.task.DriverID); err != nil {
@@ -147,7 +161,10 @@ func (c *cmd) reconcile(tc *taskCtx) error {
 			"member": to, "member_before": from, "reason_kind": a.ReasonKind, "reason_text": a.ReasonText, "attention_id": a.ID,
 		})
 	}
-	un, why := unattended(tc.task.State, steps, want)
+	if err := c.reconcileHolds(tc, steps, rs, held, items); err != nil {
+		return err
+	}
+	un, why := unattended(tc.task.State, steps, want, held)
 	if un == tc.task.Unattended {
 		return nil
 	}

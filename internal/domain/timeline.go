@@ -96,6 +96,7 @@ var timeKinds = map[string]bool{
 	"step.claimed": true, "step.released": true, "step.completed": true, "step.dropped": true, "step.reopened": true,
 	"step.asked": true, "step.answered": true, "step.resumed": true,
 	"step.wait_started": true, "step.looked": true, "step.wait_expired": true,
+	"step.pushed_back": true,
 }
 
 // timeEvent is a history entry, as the timeline reads it.
@@ -221,6 +222,9 @@ func timeline(created time.Time, events []timeEvent, steps []store.Step, links [
 			s.running = false
 		case "step.completed", "step.dropped":
 			*s = stepTime{finished: true}
+		case "step.pushed_back":
+			// Its turn ended in no: it waits for what is put in front of it.
+			*s = stepTime{}
 		case "step.reopened":
 			*s = stepTime{}
 			for _, id := range dependents[e.Step] {

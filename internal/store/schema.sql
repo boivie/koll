@@ -268,14 +268,15 @@ CREATE INDEX history_board ON history(board_id, id);
 -- source_history_id is the attention.added entry that opened it. Items with
 -- the reason 'unattended' are written by reconcile alone; 'overdue' ones are
 -- added when a wait passes its due and cleared by reconcile once it is
--- finished or its due moves later.
+-- finished or its due moves later; 'pushed_back' ones are reconcile's alone,
+-- open for the driver while a gate is held.
 CREATE TABLE attention (
     id                INTEGER PRIMARY KEY,
     task_id           INTEGER NOT NULL REFERENCES tasks(id),
     member_id         INTEGER NOT NULL REFERENCES members(id),
     step_id           INTEGER REFERENCES steps(id),
     reason_kind       TEXT    NOT NULL
-                      CHECK (reason_kind IN ('mention', 'steering', 'unattended', 'driver', 'manual', 'overdue')),
+                      CHECK (reason_kind IN ('mention', 'steering', 'unattended', 'driver', 'manual', 'overdue', 'pushed_back')),
     reason_text       TEXT    NOT NULL DEFAULT '',
     source_history_id INTEGER NOT NULL REFERENCES history(id),
     created_at        TEXT    NOT NULL,

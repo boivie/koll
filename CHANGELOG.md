@@ -18,6 +18,9 @@ into `backups/` in the data directory.
 - Prepared rework on a step (`rework` in plan documents, `--rework <file>` on `koll step add|edit`),
   `koll step add --before <step>`, and `koll drop --instead <steps>`, which moves the steps
   after the dropped one to come after the other route. The CLI needs 0.5.0 or newer.
+- Pushback on wait steps: a no ends the gate's turn, its prepared rework goes in front of it as a
+  round (steps put in front of it join), or it is held with a `pushed_back` Attention item for the
+  driver; a gate whose last answer was no is not dropped while steps after it wait, unless `--instead`.
 
 ### Changed
 

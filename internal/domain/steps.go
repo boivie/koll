@@ -427,6 +427,11 @@ func (s *Service) DropStepInstead(ctx context.Context, actor Actor, ref SectionR
 		if err != nil {
 			return err
 		}
+		if len(insteadIDs) == 0 {
+			if err := c.droppingANo(pc, st); err != nil {
+				return err
+			}
+		}
 		data, err := c.stepData(pc.taskCtx, st)
 		if err != nil {
 			return err
@@ -473,6 +478,37 @@ func (s *Service) DropStepInstead(ctx context.Context, actor Actor, ref SectionR
 		return c.reconcile(pc.taskCtx)
 	})
 	return err
+}
+
+// droppingANo refuses to drop, as not needed, a gate whose last answer was
+// no while unfinished steps come after it: they waited for a yes, and a
+// dropped step holds up nothing, so they would go on as if the answer had
+// been yes. The refusal names them and the two ways out.
+func (c *cmd) droppingANo(pc *planCtx, st store.Step) error {
+	rs, err := loadRounds(c.ctx, c.tx.Reader, pc.task.ID)
+	if err != nil || !rs.answeredNo(st) {
+		return err
+	}
+	links, err := c.tx.AfterLinks(c.ctx, pc.task.ID)
+	if err != nil {
+		return err
+	}
+	var waiting []string
+	for _, l := range links {
+		if l.AfterID != st.ID {
+			continue
+		}
+		if s := pc.stepByID(l.StepID); s.State != StepDone && s.State != StepDropped {
+			waiting = append(waiting, pc.itemPath(s.Slug))
+		}
+	}
+	if len(waiting) == 0 {
+		return nil
+	}
+	path := pc.itemPath(st.Slug)
+	return Errorf(CodeConflict, "step %s came back no (%s), and %s come after it: dropped, it would let them go on as if the answer were yes. "+
+		"Say what they come after now (koll drop %s --reason … --instead <steps>), or drop them first",
+		path, oneLine(rs.latest[st.ID].Note), strings.Join(waiting, ", "), path)
 }
 
 // insteadList resolves the steps a dropped step is replaced by. A step

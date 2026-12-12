@@ -335,7 +335,9 @@ func TestReadiness_MatchesRecomputation(t *testing.T) {
 	w.must(err)
 	rows, err := w.st.Steps(w.ctx, v.Task.ID)
 	w.must(err)
-	want := ready(v.Task.State, rows, links)
+	rs, err := loadRounds(w.ctx, w.st.Reader, v.Task.ID)
+	w.must(err)
+	want := ready(v.Task.State, rows, links, rs.held(rows))
 	for _, s := range steps {
 		if s.Step.Ready != want[s.Step.ID] {
 			t.Errorf("%s: stored ready %v, recomputed %v", s.Step.Slug, s.Step.Ready, want[s.Step.ID])
