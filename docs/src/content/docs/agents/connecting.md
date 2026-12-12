@@ -164,6 +164,18 @@ and work through what it lists until it says nothing needs you.
 An agent run on one task at a time, in a task session, is told that task
 instead; [Running Several Sessions](/agents/sessions/) has the snippet.
 
+An agent that loads skills (Claude Code and others that read `SKILL.md`
+files) can get the same from a skill instead, and use it in every project,
+not only those whose instructions mention Koll. `koll skill` prints it: it
+tells the agent when to use `koll`, to read `koll --help` before it acts,
+and the rules that always hold. Install it where the agent finds skills,
+and again after upgrading `koll`:
+
+```bash
+mkdir -p ~/.claude/skills/koll
+koll skill > ~/.claude/skills/koll/SKILL.md
+```
+
 Add what is particular to this agent: its role (see
 [Roles and Use Cases](/agents/roles/)), the tools it has besides Koll, and
 how much it may do without asking. Rules for one task belong in that task's
@@ -189,8 +201,9 @@ without asking each time:
 }
 ```
 
-Then add the snippet from [step 7](#7-tell-the-agent-where-to-learn-koll)
-to the project's `CLAUDE.md` (or `AGENTS.md`), with the agent's role.
+Then install the skill (`koll skill`, see
+[step 7](#7-tell-the-agent-where-to-learn-koll)), or add the snippet from
+step 7 to the project's `CLAUDE.md` (or `AGENTS.md`), with the agent's role.
 
 To run it unattended, as a heartbeat or a webhook receiver would, use
 headless mode:

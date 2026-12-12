@@ -80,7 +80,7 @@ func Root(env *Env, extra ...*cobra.Command) *cobra.Command {
 		a.decisionCmd(), a.sectionCmd(), a.stepCmd(), a.claimCmd(), a.releaseCmd(), a.completeCmd(), a.fieldCmd(),
 		a.dropCmd(), a.pushbackCmd(), a.reopenCmd(), a.driverCmd(), a.ackCmd(), a.askCmd(), a.answerCmd(), a.waitCmd(),
 		a.resumeCmd(), a.commentCmd(), a.attentionCmd(), a.nextCmd(), a.needsCmd(), a.waitingCmd(), a.boardCmd(),
-		a.logCmd(), a.artifactCmd(), a.sessionCmd())
+		a.logCmd(), a.artifactCmd(), a.sessionCmd(), a.skillCmd())
 	root.AddCommand(extra...)
 	return root
 }

@@ -300,6 +300,23 @@ koll show house/paint-the-house/call-painters
 | ---- | ----------- |
 | `--rounds` | a task: show the rounds that are over, which fold by default |
 
+### koll skill
+
+```text
+koll skill
+```
+
+Print an agent skill (a SKILL.md, in the format Claude Code and other agents load skills from) that tells an AI agent when to use koll and to learn it from koll --help before it acts. It is the same for every server, so it needs none.
+
+Install it where your agent finds skills, for example for Claude Code:
+
+```text
+mkdir -p ~/.claude/skills/koll
+koll skill > ~/.claude/skills/koll/SKILL.md
+```
+
+Run it again after upgrading koll.
+
 ### koll version
 
 ```text

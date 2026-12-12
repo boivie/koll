@@ -12,6 +12,8 @@ into `backups/` in the data directory.
 
 ### Added
 
+- `koll skill` prints an agent skill (`SKILL.md`) that tells an AI agent when to use koll and to learn
+  it from `koll --help` first; install it where your agent finds skills.
 - A task marked done or abandoned late can say when it really finished (`at` on
   `POST …/state`, **Finished** in the web app): Where the time went ends there,
   and the activity log says "as of" that time.

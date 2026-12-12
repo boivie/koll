@@ -34,6 +34,7 @@ Commands:
   reopen <step>           Put a done step (humans only) or a dropped step back to open
   resume <step>           End a step's wait early (an ask too, unanswered); on a wait step, look now
   show <task-or-step>     Show a task (its brief and plan) or a step (in full)
+  skill                   Print an agent skill that teaches an AI agent to work in Koll
   wait <step>             Not yet, on a wait step; on a work step, add a wait step in front of it
   waiting                 What is in flight outside your hands: wait steps and timers, asks for others, steps others hold
   whoami                  Who you are signed in as, your boards, and this directory's task session
@@ -267,6 +268,7 @@ Commands:
   reopen <step>           Put a done step (humans only) or a dropped step back to open
   resume <step>           End a step's wait early (an ask too, unanswered); on a wait step, look now
   show <task-or-step>     Show a task (its brief and plan) or a step (in full)
+  skill                   Print an agent skill that teaches an AI agent to work in Koll
   wait <step>             Not yet, on a wait step; on a work step, add a wait step in front of it
   waiting                 What is in flight outside your hands: wait steps and timers, asks for others, steps others hold
   whoami                  Who you are signed in as, your boards, and this directory's task session
