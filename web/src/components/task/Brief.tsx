@@ -14,7 +14,7 @@ import { $api, errCode } from '../../api/client';
 import { useHandle, useMe, useTimeZone } from '../../api/me';
 import { useAfterWrite, useMember, type Task } from '../../api/task';
 import { useNow } from '../../now';
-import { ago, inputTime, moment, readableTimes, shortDate } from '../../time';
+import { ago, inputTime, moment, shortDate } from '../../time';
 import { ownerText, progress, whoseTurn } from '../../task/logic';
 import { InRail } from '../../rail';
 import {
@@ -29,6 +29,7 @@ import { isLinkKey } from '../../links';
 import { LinkedText } from '../LinkedText';
 import { Avatar } from '../Avatar';
 import { People } from './People';
+import { attentionText } from './attention';
 import { boardHue } from '../../boards';
 import { BoardMark, BoardWash } from '../BoardMark';
 import { Fold } from '../Fold';
@@ -196,8 +197,7 @@ export function TaskRail({
     >
       <InRail.Provider value={true}>
         <Properties task={task} />
-        <People board={task.board} task={task.slug} />
-        <AskedToLook task={task} />
+        <People task={task} />
         <Decisions task={task} stacked />
         {children}
       </InRail.Provider>
@@ -252,10 +252,6 @@ function Properties({ task }: { task: Task }) {
             </span>
           </Property>
         )}
-        <Property label="Driver">
-          <Avatar who={task.driver} member={member(task.driver)} size={20} />
-          <span>{task.driver === me ? 'You' : task.driver}</span>
-        </Property>
         {task.due && (
           <Property label="Due">
             <span className={overdue ? 'font-medium text-err' : ''}>
@@ -805,7 +801,7 @@ export function Description({ text }: { text: string }) {
 // Why the member is asked to look at the task: their own Attention items,
 // cleared here once seen (any write on the task clears them too). Who
 // else is asked is not said here, on the part of the page the member acts
-// on, but beside it (see AskedToLook).
+// on, but beside it, under People.
 export function AttentionCard({ task }: { task: Task }) {
   const me = useHandle();
   const tz = useTimeZone();
@@ -871,60 +867,4 @@ export function AttentionCard({ task }: { task: Task }) {
       )}
     </div>
   );
-}
-
-// Who else is asked to look at the task, and why: a quiet part of the
-// column beside the page, or of the page below the plan on a phone. Who
-// it is and the reason are for the curious, not something to act on.
-export function AskedToLook({ task }: { task: Task }) {
-  const me = useHandle();
-  const tz = useTimeZone();
-  const now = useNow();
-  const member = useMember(task.board);
-  const others = task.attention.filter((a) => a.member !== me);
-  if (others.length === 0) return null;
-  return (
-    <Part title="Asked to look" count={others.length}>
-      <ul className="space-y-2.5">
-        {others.map((a) => (
-          <li key={a.id} className="flex items-start gap-2.5">
-            <Avatar
-              who={a.member}
-              member={member(a.member)}
-              size={20}
-              className="mt-px"
-            />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm leading-5 text-ink">
-                <span className="font-medium">{a.member}</span>
-                <span className="text-ink-3">
-                  {' '}
-                  · {ago(new Date(a.created_at), now, tz)}
-                </span>
-              </p>
-              <p className="text-[13px] leading-5 break-words text-ink-3">
-                {attentionText(a, task, now, tz)}
-              </p>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </Part>
-  );
-}
-
-// attentionText is an Attention item's reason as the member reads it: its
-// times in their zone, and an overdue item names the step it is about.
-function attentionText(
-  a: Task['attention'][number],
-  task: Task,
-  now: Date,
-  tz: string
-): string {
-  const text = readableTimes(a.reason_text || a.reason, now, tz);
-  if (a.reason !== 'overdue' || !a.step) return text;
-  const step = task.sections
-    .flatMap((s) => s.steps)
-    .find((s) => s.path === a.step);
-  return step ? `${step.title}: ${text}` : text;
 }

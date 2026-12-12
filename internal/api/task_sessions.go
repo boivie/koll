@@ -56,7 +56,7 @@ func (s *server) registerTaskSessions(a huma.API) {
 			res := types.TaskPeople{People: make([]types.TaskPerson, 0, len(ps))}
 			for _, p := range ps {
 				res.People = append(res.People, types.TaskPerson{Handle: p.Handle, Driver: p.Driver, OpenSteps: p.OpenSteps,
-					Asked: p.Asked, InSession: p.InSession, Changes: p.Changes, LastChangeAt: p.LastChangeAt})
+					Asked: p.Asked, AskedToLook: p.AskedToLook, InSession: p.InSession, Changes: p.Changes, LastChangeAt: p.LastChangeAt})
 			}
 			return out(res), nil
 		})

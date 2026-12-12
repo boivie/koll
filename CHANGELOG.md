@@ -47,7 +47,8 @@ into `backups/` in the data directory.
 - Who is online: the web app puts a green dot on the avatar of a member with a live stream open or a
   request in the last five minutes. An agent in a task session is online on that task alone
   (`GET /api/v1/boards/{board}/presence`). The task page's **People** lists who is involved in the
-  task, online first (`GET …/tasks/{task}/people`).
+  task, each once with their roles and why they are asked to look, online first; it takes the place
+  of the Driver row and Asked to look (`GET …/tasks/{task}/people`).
 
 ### Changed
 

@@ -8,8 +8,8 @@ import (
 )
 
 // TaskPerson is a member involved in a task: its driver, a member with work
-// on it still to do or a question on it to answer, one in a session on it,
-// or one who has changed anything on it.
+// on it still to do, a question on it to answer or an open Attention item on
+// it, one in a session on it, or one who has changed anything on it.
 type TaskPerson struct {
 	Handle string
 	Driver bool
@@ -18,6 +18,8 @@ type TaskPerson struct {
 	OpenSteps int
 	// Asked: an open question on one of the task's steps is for it by name.
 	Asked bool
+	// AskedToLook: it has an open Attention item on the task.
+	AskedToLook bool
 	// InSession: it has a live task session on the task.
 	InSession bool
 	// Changes are the task's history entries it made; LastChangeAt is the
@@ -27,8 +29,8 @@ type TaskPerson struct {
 }
 
 // TaskPeople lists who is involved in a task: the driver first, then those
-// with steps to do or questions to answer, then the rest, the most recently
-// active first. Pools (any human, any agent) are no one in particular, and
+// with steps to do, questions to answer or something to look at, then the
+// rest, the most recently active first. Pools (any human, any agent) are no one in particular, and
 // are left out.
 func (s *Service) TaskPeople(ctx context.Context, actor Actor, ref TaskRef) ([]TaskPerson, error) {
 	p, err := s.readPlan(ctx, actor, ref)
@@ -65,6 +67,15 @@ func (s *Service) TaskPeople(ctx context.Context, actor Actor, ref TaskRef) ([]T
 			}
 		}
 	}
+	items, err := s.store.OpenAttention(ctx, p.task.ID)
+	if err != nil {
+		return nil, err
+	}
+	for _, a := range items {
+		if x := person(p.handles[a.MemberID]); x != nil {
+			x.AskedToLook = true
+		}
+	}
 	sessions, err := s.store.LiveTaskSessions(ctx, p.task.ID)
 	if err != nil {
 		return nil, err
@@ -93,7 +104,7 @@ func (s *Service) TaskPeople(ctx context.Context, actor Actor, ref TaskRef) ([]T
 		switch {
 		case x.Driver:
 			return 0
-		case x.OpenSteps > 0 || x.Asked:
+		case x.OpenSteps > 0 || x.Asked || x.AskedToLook:
 			return 1
 		}
 		return 2

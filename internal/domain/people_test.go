@@ -56,4 +56,11 @@ func TestTaskPeople(t *testing.T) {
 	if p := people()["pm"]; p.OpenSteps != 1 {
 		t.Fatalf("pm after completing %+v", p)
 	}
+
+	// Someone asked to look is involved, though they have done nothing.
+	w.must(w.s.SetBoardMember(w.ctx, OperatorActor(), "house", "eva", true))
+	w.must(w.s.AddAttention(w.ctx, w.victor, ref, "eva", "", "have a look"))
+	if e := people()["eva"]; !e.AskedToLook || e.Changes != 0 {
+		t.Fatalf("eva %+v", e)
+	}
 }

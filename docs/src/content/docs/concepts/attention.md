@@ -14,7 +14,7 @@ Each task has an Attention set. An item names a member, a reason, and
 sometimes a step. While it is open, the task is in that member's queue (under
 **Look at** in Needs me, as `attention (<reason>): …` in `koll next`). The
 task page lists the open items, yours under **For you** and others' under
-**Asked to look**, and `koll show <task>` prints them under `attention:`.
+their names in **People**, and `koll show <task>` prints them under `attention:`.
 
 ## What adds an item
 

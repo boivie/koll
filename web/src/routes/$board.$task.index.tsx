@@ -8,7 +8,6 @@ import { AnswerCard } from '../components/step/AnswerCard';
 import { Activity } from '../components/task/Activity';
 import { CaseFile } from '../components/task/Artifacts';
 import {
-  AskedToLook,
   AttentionCard,
   Decisions,
   Description,
@@ -108,8 +107,7 @@ function TaskView({ task }: { task: Task }) {
             stepTitle={stepTitle}
             shown={1}
           />
-          {!wide && <People board={task.board} task={task.slug} />}
-          {!wide && <AskedToLook task={task} />}
+          {!wide && <People task={task} />}
           {!wide && <Decisions task={task} />}
           {task.description && <Description text={task.description} />}
           <TimeStrip task={task} />

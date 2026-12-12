@@ -2414,6 +2414,8 @@ export interface components {
     TaskPerson: {
       /** @description An open question on one of the task's steps is for it by name. */
       asked?: boolean;
+      /** @description It has an open Attention item on the task: the task's attention says why. */
+      asked_to_look?: boolean;
       /**
        * Format: int64
        * @description How many of the task's history entries it made.
