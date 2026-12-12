@@ -46,6 +46,21 @@ func (s *server) registerTaskSessions(a huma.API) {
 			return out(res), nil
 		})
 
+	huma.Register(a, taskOp("list-task-people", http.MethodGet, "/people",
+		"Who is involved in the task: its driver, owners of steps still to do, whom open questions are for, members in a session on it, and anyone who changed it"),
+		func(ctx context.Context, in *taskPath) (*body[types.TaskPeople], error) {
+			ps, err := s.svc.TaskPeople(ctx, actor(ctx), in.ref())
+			if err != nil {
+				return nil, s.fail(err)
+			}
+			res := types.TaskPeople{People: make([]types.TaskPerson, 0, len(ps))}
+			for _, p := range ps {
+				res.People = append(res.People, types.TaskPerson{Handle: p.Handle, Driver: p.Driver, OpenSteps: p.OpenSteps,
+					Asked: p.Asked, InSession: p.InSession, Changes: p.Changes, LastChangeAt: p.LastChangeAt})
+			}
+			return out(res), nil
+		})
+
 	huma.Register(a, taskOp("list-task-sessions", http.MethodGet, "/sessions", "The task's live task sessions"),
 		func(ctx context.Context, in *taskPath) (*body[types.TaskSessions], error) {
 			vs, err := s.svc.TaskSessions(ctx, actor(ctx), in.ref())

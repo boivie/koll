@@ -17,6 +17,7 @@ import {
 } from '../components/task/Brief';
 import { CommentsCard } from '../components/task/Comments';
 import { Plan } from '../components/task/Plan';
+import { People } from '../components/task/People';
 import { Sessions } from '../components/task/Sessions';
 import { TimeStrip } from '../components/task/TimeStrip';
 import { ErrorNote, Loading } from '../ui';
@@ -107,6 +108,7 @@ function TaskView({ task }: { task: Task }) {
             stepTitle={stepTitle}
             shown={1}
           />
+          {!wide && <People board={task.board} task={task.slug} />}
           {!wide && <AskedToLook task={task} />}
           {!wide && <Decisions task={task} />}
           {task.description && <Description text={task.description} />}

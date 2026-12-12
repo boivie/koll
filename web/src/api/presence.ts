@@ -16,6 +16,13 @@ export function usePresence(handle: string): Presence | undefined {
   return useContext(PresenceContext)?.(handle);
 }
 
+// usePresenceOf answers any member's presence, for a list of them; it
+// answers undefined for everyone outside a PresenceProvider.
+export function usePresenceOf(): (handle: string) => Presence | undefined {
+  const lookup = useContext(PresenceContext);
+  return (handle) => lookup?.(handle);
+}
+
 // presenceOf says whether a member is online on the task `here`
 // (board/task), or on the board when it is undefined: online itself, or in
 // a session there. Offline, it says where else it is in a session, or when

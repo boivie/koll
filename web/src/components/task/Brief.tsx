@@ -28,6 +28,7 @@ import {
 import { isLinkKey } from '../../links';
 import { LinkedText } from '../LinkedText';
 import { Avatar } from '../Avatar';
+import { People } from './People';
 import { boardHue } from '../../boards';
 import { BoardMark, BoardWash } from '../BoardMark';
 import { Fold } from '../Fold';
@@ -195,6 +196,7 @@ export function TaskRail({
     >
       <InRail.Provider value={true}>
         <Properties task={task} />
+        <People board={task.board} task={task.slug} />
         <AskedToLook task={task} />
         <Decisions task={task} stacked />
         {children}

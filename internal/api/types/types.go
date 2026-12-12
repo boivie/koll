@@ -108,6 +108,24 @@ type SessionPresence struct {
 	LastSeenAt time.Time `json:"last_seen_at"`
 }
 
+// TaskPeople is GET /boards/{board}/tasks/{task}/people: who is involved in
+// a task, the driver first, then those with steps to do or questions to
+// answer, then the rest, the most recently active first.
+type TaskPeople struct {
+	People []TaskPerson `json:"people"`
+}
+
+// TaskPerson is one member involved in a task.
+type TaskPerson struct {
+	Handle       string     `json:"handle"`
+	Driver       bool       `json:"driver,omitempty"`
+	OpenSteps    int        `json:"open_steps" doc:"Steps not done or dropped that it owns by name, or holds."`
+	Asked        bool       `json:"asked,omitempty" doc:"An open question on one of the task's steps is for it by name."`
+	InSession    bool       `json:"in_session,omitempty" doc:"It has a live task session on the task."`
+	Changes      int        `json:"changes" doc:"How many of the task's history entries it made."`
+	LastChangeAt *time.Time `json:"last_change_at,omitempty"`
+}
+
 // Boards is a list of boards.
 type Boards struct {
 	Boards []Board `json:"boards"`

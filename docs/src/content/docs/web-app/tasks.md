@@ -49,6 +49,7 @@ what is read now and then below them.
 | **For you**             | Why you are asked to look at the task                            |
 | **Plan**                | The steps, under their sections                                  |
 | **Comments**            | The conversation: the newest comment, earlier ones on request    |
+| **People**              | Who is involved in the task, and which of them are online        |
 | **Decisions**           | Lasting facts, as a key and a value                              |
 | **Description**         | The goal and the task's working rules, folded to its first lines |
 | **Where the time went** | What the task was doing, from its start to now                   |
@@ -56,8 +57,20 @@ what is read now and then below them.
 | **Activity**            | Every change, with who made it and why                           |
 
 Parts with nothing in them are left out. On a wide screen the state, whose
-turn it is, the driver, the due date and the progress, with the Decisions,
-the case file and the agents' sessions, sit in a column beside the page.
+turn it is, the driver, the due date and the progress, with People, the
+Decisions, the case file and the agents' sessions, sit in a column beside
+the page.
+
+### People
+
+**People** lists everyone involved in the task: its driver, whoever owns or
+holds a step still to do (a wait step included) or has a question on it to
+answer, members in a session on it, and anyone who has changed it. A step
+for any human or any agent names no one, until someone takes it. Those
+[online](/web-app/views/#who-is-online) on this task come first, with a
+green dot, and the heading counts them (`4 · 2 online`). Under each name: what
+they are to the task (`driver`, `2 steps to do`, `a question to answer`, or
+`took part`), and whether they are online or when they were last seen.
 
 ### Changing the task's state
 

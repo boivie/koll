@@ -55,3 +55,20 @@ func TestPresence_EndToEnd(t *testing.T) {
 		t.Fatalf("another board: %d %s", r.status, r.body)
 	}
 }
+
+func TestTaskPeople_EndToEnd(t *testing.T) {
+	f, victor, pm, _ := taskFixture(t)
+	doc := "title: Paint\nsections: [{slug: s, title: S, steps: [{slug: buy, title: Buy paint, owner: pm}, {title: Mix, owner: agent}]}]\n"
+	if r := f.do("POST", "/api/v1/boards/house/tasks", req{token: victor, yaml: doc}); r.status != http.StatusCreated {
+		t.Fatalf("create: %d %s", r.status, r.body)
+	}
+	r := f.do("GET", "/api/v1/boards/house/tasks/paint/people", req{token: pm})
+	if r.status != http.StatusOK {
+		t.Fatalf("people: %d %s", r.status, r.body)
+	}
+	ps := decode[types.TaskPeople](t, r).People
+	if len(ps) != 2 || ps[0].Handle != "victor" || !ps[0].Driver || ps[0].Changes == 0 ||
+		ps[1].Handle != "pm" || ps[1].OpenSteps != 1 || ps[1].Changes != 0 {
+		t.Fatalf("people %+v", ps)
+	}
+}

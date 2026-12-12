@@ -309,6 +309,26 @@ func (r Reader) TaskHistory(ctx context.Context, taskID, before int64, limit int
 		ORDER BY h.id DESC LIMIT ?`, taskID, before, limit)
 }
 
+// TaskActor is how many of a task's history entries a member made, and when
+// the last one was.
+type TaskActor struct {
+	MemberID int64
+	Changes  int
+	LastAt   time.Time
+}
+
+// TaskActors lists the members who made any of a task's history entries.
+func (r Reader) TaskActors(ctx context.Context, taskID int64) ([]TaskActor, error) {
+	return list(ctx, r.q, "task actors", func(sc scanner) (TaskActor, error) {
+		var a TaskActor
+		var last Time
+		err := sc.Scan(&a.MemberID, &a.Changes, &last)
+		a.LastAt = last.Time
+		return a, err
+	}, `SELECT h.actor_id, COUNT(*), MAX(h.at) FROM history h
+		WHERE h.task_id = ? AND h.actor_id IS NOT NULL GROUP BY h.actor_id`, taskID)
+}
+
 // WaitHistory lists the entries that started waits on a task's steps, or
 // on one of them when stepID is not 0 (step.wait_started, and step.looked
 // for a wait step's "not yet"), oldest first.

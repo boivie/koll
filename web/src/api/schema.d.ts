@@ -645,6 +645,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/boards/{board}/tasks/{task}/people': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Who is involved in the task: its driver, owners of steps still to do, whom open questions are for, members in a session on it, and anyone who changed it */
+    get: operations['list-task-people'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/boards/{board}/tasks/{task}/plan': {
     parameters: {
       query?: never;
@@ -2390,6 +2407,29 @@ export interface components {
       /** @description The task's path. */
       task: string;
       title: string;
+    };
+    TaskPeople: {
+      people: components['schemas']['TaskPerson'][] | null;
+    };
+    TaskPerson: {
+      /** @description An open question on one of the task's steps is for it by name. */
+      asked?: boolean;
+      /**
+       * Format: int64
+       * @description How many of the task's history entries it made.
+       */
+      changes: number;
+      driver?: boolean;
+      handle: string;
+      /** @description It has a live task session on the task. */
+      in_session?: boolean;
+      /** Format: date-time */
+      last_change_at?: string;
+      /**
+       * Format: int64
+       * @description Steps not done or dropped that it owns by name, or holds.
+       */
+      open_steps: number;
     };
     TaskSession: {
       /** Format: date-time */
@@ -4533,6 +4573,40 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TaskHistory'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'list-task-people': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+        /** @description The task's slug. */
+        task: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskPeople'];
         };
       };
       /** @description Error */
