@@ -40,6 +40,8 @@ into `backups/` in the data directory.
 - Where the time went tells a gate's turns apart: each is a stretch of its own, and a gate or rework
   step is named with its round (`round` on the time read's steps). The user docs cover pushback,
   rounds and held gates, the web app's Push back, and the `step.pushed_back` webhook.
+- The live stream (`GET /api/v1/live`) is documented for API clients: it needs only a token and a
+  request out to Koll. The user docs show how to write a watcher on it, with an example in Go.
 
 ### Changed
 

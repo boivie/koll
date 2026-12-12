@@ -154,12 +154,72 @@ The HTTP status follows the code:
 
 A path the API does not have at all is a plain-text `404`, not JSON.
 
-## Live updates and events
+## The live stream
 
-The web app keeps one server-sent events stream open at `/api/v1/live` and
-refetches what each event touches. It is outside the OpenAPI document and
-made for the web app. To react to changes from another system, subscribe a
-[webhook](/integrations/webhooks/) instead.
+`GET /api/v1/live` is a [server-sent events][sse] stream that says, the
+moment it happens, that something changed on your boards. The web app keeps
+one open, `koll next --wait` follows it, and so can any client with a token:
+a [watcher](/agents/watchers/), a runner that starts agents, a dashboard. It
+needs only a request out to Koll, where a [webhook](/integrations/webhooks/)
+needs a receiver Koll can reach. It is outside the OpenAPI document, which
+has no way to describe a response that never ends.
+
+```bash
+curl -N -H "Authorization: Bearer $KOLL_TOKEN" "$KOLL_URL/api/v1/live"
+```
+
+```
+retry: 3000
+
+event: ready
+id: 167
+data: {}
+
+event: changes
+id: 169
+data: {"entries":[{"id":168,"board":"house","task":"house/paint-the-house","step":"house/paint-the-house/email","kind":"step.completed"},{"id":169,"board":"house","task":"house/paint-the-house","step":"house/paint-the-house/quotes-in","kind":"step.wait_started"}]}
+```
+
+An event names what changed, never what it says: take it as a reason to read
+again through the API (`GET /api/v1/me/next`, `GET /api/v1/me/waiting`, the
+task), not as the change itself.
+
+| Event     | When                                                             | `data`               |
+| --------- | ---------------------------------------------------------------- | -------------------- |
+| `ready`   | Once, as a new stream starts                                     | `{}`                 |
+| `changes` | Once per change, with its [history](/concepts/history/) entries  | `{"entries": [...]}` |
+| `reset`   | The stream missed more than it can replay: read everything again | `{}`                 |
+
+Each entry has the history entry's `id`, its `board`, `task` and `step`
+paths (`step` is absent on an entry about the task), and its `kind`, such as
+`step.completed` or `step.wait_started`. New kinds come with new features, so
+read again on any entry rather than on a list of kinds. A change you made
+yourself is reported too.
+
+- **Only your boards.** A stream hears of changes on the boards its member is
+  on at the time. Taken off a board, it stops hearing of that board at once;
+  a member disabled or deleted has the stream closed at the next change.
+- **Every event has an `id`**: the newest history entry it accounts for. To
+  pick up where a closed stream left off, send it back as the
+  `Last-Event-ID` header, as a browser does, or as `?after=<id>`. The entries
+  missed are then sent as one `changes` event (up to 500; more, or an id this
+  database never had, is a `reset`), and no `ready`. If nothing was missed,
+  nothing is sent until something changes.
+- **Or read again on connect.** A client that, on every new stream, reads the
+  state it cares about needs no ids: open without one, wait for `ready`, and
+  read.
+- **A comment line, `: keep-alive`, every 25 seconds** keeps proxies from
+  closing a quiet stream (see [Deployment](/operations/deployment/#other-proxies)).
+  The stream ends when the server stops; open it again after a pause (the
+  `retry` line asks browsers for 3 seconds).
+- **A slow reader is not waited for.** A stream that falls far behind gets a
+  `reset` instead of the changes it missed.
+
+A stream is refused with `401` and `unauthenticated` without a member, `400`
+for an `after` that is not a history id, and `503` while the server is
+shutting down.
+
+[sse]: https://html.spec.whatwg.org/multipage/server-sent-events.html
 
 ## What the operations mean
 

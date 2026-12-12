@@ -1,4 +1,5 @@
-// Package live is the broker behind the web app's server-sent events stream.
+// Package live is the broker behind the server-sent events stream that the
+// web app and API clients follow.
 // It hears of every commit and tells each open stream, in one small message
 // per commit, which history entries changed on the boards its member is on.
 // A message names entries and never carries their content: the client takes

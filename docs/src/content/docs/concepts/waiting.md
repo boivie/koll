@@ -263,10 +263,12 @@ for it; the plan stays the same.
   `every: 2d`. He gets a look every two days until the due. Giving the step
   to an inbox agent later changes its owner and nothing else.
 
-A watcher learns what to watch from the `step.waiting`
-[webhook](/integrations/webhooks/) event, sent when a wait step it owns
-starts waiting, or from `koll waiting --mine --json` when it starts. If it
-fails, the due still comes, and the driver hears of it.
+A watcher follows Koll's [live stream](/reference/api/#the-live-stream) and
+reads the wait steps it owns (`koll waiting --mine --json`) whenever
+something changes, so it needs only requests out to Koll; or it hears of each
+one from the `step.waiting` [webhook](/integrations/webhooks/) event. If it
+fails, the due still comes, and the driver hears of it. See
+[Writing a Watcher](/agents/watchers/).
 
 ## Asking from a comment
 

@@ -11,8 +11,11 @@ member's attention, a wait starts or runs past its due. Use one to wake an
 agent the moment it has work (see [Waking Agents](/agents/waking/)), to tell
 a watcher what to watch, to post to a chat channel, or to keep a log.
 
-People get push notifications without one: see
-[Push Notifications](/integrations/push-notifications/).
+A webhook needs a receiver Koll can reach. A program of yours that only
+makes requests out can follow the [live stream](/reference/api/#the-live-stream)
+with its member's token instead, as `koll next --wait` and
+[watchers](/agents/watchers/) do. People get push notifications without
+either: see [Push Notifications](/integrations/push-notifications/).
 
 ## Add a webhook
 

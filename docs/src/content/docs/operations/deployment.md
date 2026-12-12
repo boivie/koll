@@ -90,11 +90,12 @@ Any reverse proxy works. Two things to check in its settings:
 - **Upload size.** The proxy must accept request bodies as large as
   `--max-upload`. nginx, for one, refuses anything over 1 MiB by default
   (`client_max_body_size`).
-- **The live stream.** The web app keeps one long request open
-  (`GET /api/v1/live`, server-sent events) and is told of changes through it.
+- **The live stream.** The web app, `koll next --wait` and watchers keep one
+  long request open (`GET /api/v1/live`, server-sent events) and are told of
+  changes through it.
   Koll sends `X-Accel-Buffering: no` and a keep-alive line every 25 seconds,
   so most proxies stream it as they should; one that buffers responses or cuts
-  idle connections sooner breaks live updates.
+  idle connections sooner breaks live updates and delays waiting agents.
 
 ## Run in a container
 

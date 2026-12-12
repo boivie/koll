@@ -10,7 +10,9 @@ import (
 	"github.com/boivie/koll/internal/live"
 )
 
-// LivePath is the web app's server-sent events stream.
+// LivePath is the server-sent events stream that the web app, koll next --wait
+// and other clients (watchers, runners) follow. Its events are documented for
+// clients, so their shape is kept.
 const LivePath = Prefix + "/live"
 
 // NewBroker makes the live-updates broker and feeds it every commit the
@@ -47,7 +49,8 @@ func toLive(es []domain.LiveEntry) []live.Entry {
 
 // getLive serves the stream to a signed-in member. It is outside Huma, which
 // has no use for a response that never ends, and so outside the OpenAPI
-// document; the web app opens it with EventSource.
+// document; the web app opens it with EventSource, other clients with a
+// bearer token.
 func (s *server) getLive(b *live.Broker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, ok := callerOf(r.Context())

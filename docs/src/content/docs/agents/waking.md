@@ -143,15 +143,17 @@ event happens: a pull request merged, a deploy finished. It often runs no
 model at all. Koll never checks the outside world, so this is how a wait is
 automated (see [Watchers](/concepts/waiting/#watchers)).
 
-- It learns what to watch from the `step.waiting` event, sent when a wait
-  step it owns starts waiting, or from `koll waiting --mine --json` when it
-  starts.
+- It learns what to watch from Koll's
+  [live stream](/reference/api/#the-live-stream) and
+  `GET /api/v1/me/waiting?mine=true` (`koll waiting --mine --json`), with no
+  port of its own, or from the `step.waiting` webhook event.
 - It reads the step and the results of the steps before it, such as
   `pr_url`, with `koll show <step> --json`.
 - It completes the step with `koll complete <step> --field …`, or the API.
 
 Its looks still come to it (at the due at least), and it may ignore them. If
 it misses the event, the due passes and the task's driver is told.
+[Writing a Watcher](/agents/watchers/) has the loop and a complete example.
 
 ## A session that waits
 
