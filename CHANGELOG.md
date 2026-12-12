@@ -34,6 +34,9 @@ into `backups/` in the data directory.
   held gate offers **Add a step in front** and **Go another way**; the plan shows each no where it
   happened, linked to its comment, a gate's round and "on no", a rework step's round and note, and
   "replaced by". Webhook filters list `step.waiting`, `step.overdue` and `step.pushed_back`.
+- The web app folds a gate's rounds that are over into one line (`2 rounds · 4 days`), each no
+  says how long the gate waited, a link to a step in a folded round unfolds it, progress leaves out
+  the done rework of rounds that are over, and editing a step offers its **Rework**.
 
 ### Changed
 

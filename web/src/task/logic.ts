@@ -30,12 +30,18 @@ export function showSectionHeaders(sections: SectionLike[]): boolean {
 }
 
 // progress counts a section's done steps against the steps that still
-// count: dropped steps are neither done nor to do.
-export function progress(steps: { state: StepState }[]): {
+// count: dropped steps are neither done nor to do, and nor is the done
+// rework of a round that is over, so three rounds of review do not read
+// as progress. Rework still to do counts, wherever its round stands.
+export function progress(
+  steps: { state: StepState; round?: { over?: boolean } | null }[]
+): {
   done: number;
   total: number;
 } {
-  const live = steps.filter((s) => s.state !== 'dropped');
+  const live = steps.filter(
+    (s) => s.state !== 'dropped' && !(s.state === 'done' && s.round?.over)
+  );
   return {
     done: live.filter((s) => s.state === 'done').length,
     total: live.length,
@@ -591,4 +597,81 @@ export function turnHint(
     );
   }
   return parts.join(' · ');
+}
+
+// A round of a gate's that folds: the gate, the rounds, how many steps and
+// turn lines fold with them, and when the first began and the last ended.
+export type RoundFold = {
+  gate: string;
+  rounds: number[];
+  steps: number;
+  turns: number;
+  from?: string;
+  to?: string;
+};
+
+type FoldStep = {
+  path: string;
+  state: StepState;
+  finished_at?: string;
+  round?: { gate: string; number: number; over?: boolean } | null;
+  pushbacks?: { number: number; pushed_back_at: string }[] | null;
+};
+
+// roundFolds finds, by gate, the rounds the plan folds: a round folds once
+// it is over and none of its steps is left to do, so the current round
+// always shows. Turn n ends round n and folds with it, except the turn that
+// ended round 1: the plan as it was is never folded, nor is its no. Round
+// n began at the gate's (n-1)th no and ended at its nth, or when it was
+// done.
+export function roundFolds(
+  steps: FoldStep[],
+  turns: { gate: string; number: number }[]
+): Map<string, RoundFold> {
+  const open = new Set<string>();
+  const key = (gate: string, n: number) => `${gate}#${n}`;
+  for (const s of steps) {
+    if (s.round && (!s.round.over || !finished(s.state))) {
+      open.add(key(s.round.gate, s.round.number));
+    }
+  }
+  const folds = new Map<string, RoundFold>();
+  for (const s of steps) {
+    const r = s.round;
+    if (!r || open.has(key(r.gate, r.number))) continue;
+    const f = folds.get(r.gate) ?? {
+      gate: r.gate,
+      rounds: [],
+      steps: 0,
+      turns: 0,
+    };
+    if (!f.rounds.includes(r.number)) f.rounds.push(r.number);
+    f.steps++;
+    folds.set(r.gate, f);
+  }
+  for (const t of turns) {
+    const f = folds.get(t.gate);
+    if (f && t.number >= 2 && f.rounds.includes(t.number)) f.turns++;
+  }
+  for (const f of folds.values()) {
+    f.rounds.sort((a, b) => a - b);
+    const gate = steps.find((s) => s.path === f.gate);
+    const nos = gate?.pushbacks ?? [];
+    const first = f.rounds[0];
+    const last = f.rounds[f.rounds.length - 1];
+    f.from = nos.find((p) => p.number === first - 1)?.pushed_back_at;
+    f.to =
+      nos.find((p) => p.number === last)?.pushed_back_at ?? gate?.finished_at;
+  }
+  return folds;
+}
+
+// folds says whether a step or a gate's turn line folds: a step in a round
+// that folds, or turn n of a gate whose round n folds (never turn 1).
+export function folds(
+  f: Map<string, RoundFold>,
+  gate: string,
+  round: number
+): boolean {
+  return round >= 2 && !!f.get(gate)?.rounds.includes(round);
 }

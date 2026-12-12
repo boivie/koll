@@ -1,7 +1,12 @@
 import { useId, useMemo, useState } from 'react';
-import { IconAlertTriangle, IconCheck, IconX } from '@tabler/icons-react';
+import {
+  IconAlertTriangle,
+  IconCheck,
+  IconPlus,
+  IconX,
+} from '@tabler/icons-react';
 import { $api, errCode, splitPath } from '../../api/client';
-import { useTimeZone } from '../../api/me';
+import { useHandle, useTimeZone } from '../../api/me';
 import { useAfterWrite, type Section, type Step } from '../../api/task';
 import { laterSteps } from '../../task/logic';
 import type { StepKind } from '../../task/waits';
@@ -20,7 +25,33 @@ type Draft = {
   due: string;
   after: string[]; // step paths
   section: string;
+  rework: ReworkDraft[];
 };
+
+type ReworkStep = NonNullable<Step['rework']>[number];
+
+// A step of the prepared rework, as the form holds it: its title and
+// owner, and the entry it began as, whose description, kind and fields
+// stay with it.
+type ReworkDraft = { title: string; owner: string; from?: ReworkStep };
+
+// reworkOf is the prepared rework the drafts make. An entry keeps what the
+// form does not show; retitled, it leaves its slug behind, so the steps it
+// adds are named by the new title.
+function reworkOf(drafts: ReworkDraft[]): ReworkStep[] {
+  return drafts
+    .filter((r) => r.title.trim())
+    .map((r) => {
+      const title = r.title.trim();
+      const owner = r.owner || undefined;
+      if (!r.from) return { title, owner };
+      if (title === r.from.title) return { ...r.from, owner };
+      return { ...r.from, slug: undefined, title, owner };
+    });
+}
+
+const sameRework = (a: ReworkDraft[], b: ReworkDraft[]) =>
+  JSON.stringify(reworkOf(a)) === JSON.stringify(reworkOf(b));
 
 function draftOf(step: Step, tz: string): Draft {
   return {
@@ -34,6 +65,11 @@ function draftOf(step: Step, tz: string): Draft {
     due: step.due ? inputTime(new Date(step.due), tz) : '',
     after: step.after.map((a) => a.path),
     section: step.section,
+    rework: (step.rework ?? []).map((r) => ({
+      title: r.title,
+      owner: r.owner ?? '',
+      from: r,
+    })),
   };
 }
 
@@ -42,8 +78,9 @@ const sameSet = (a: string[], b: string[]) =>
 
 // Edits a step's title, description, owner, due, the steps it comes after
 // and its section; before its first turn, its kind and, for a wait or a
-// timer, how long after its turn it is due or lasts; and how often a wait
-// step's owner looks. Only what changed is sent, against the version read when
+// timer, how long after its turn it is due or lasts; how often a wait
+// step's owner looks; and its rework, what a push back adds in front of
+// it, unless it is a timer or is itself in a round. Only what changed is sent, against the version read when
 // editing began; if someone changed the step meanwhile the editor keeps
 // what the person typed and offers to save it over the newer step.
 export function StepEditor({
@@ -90,7 +127,8 @@ export function StepEditor({
     d.every !== base.draft.every ||
     d.for !== base.draft.for ||
     !sameSet(d.after, base.draft.after) ||
-    d.section !== base.draft.section;
+    d.section !== base.draft.section ||
+    !sameRework(d.rework, base.draft.rework);
 
   // save sends what differs from b, the step as read at version.
   const save = async (version: number, b: Draft) => {
@@ -109,6 +147,7 @@ export function StepEditor({
       if (!sameSet(d.after, b.after)) {
         body.after = d.after.map((p) => splitPath(p).step!);
       }
+      if (!sameRework(d.rework, b.rework)) body.rework = reworkOf(d.rework);
       if (Object.keys(body).length > 1) {
         await update.mutateAsync({ params: { path }, body });
       }
@@ -251,6 +290,13 @@ export function StepEditor({
         value={d.after}
         onChange={(v) => set('after', v)}
       />
+      {d.kind !== 'timer' && !step.round && (
+        <ReworkEditor
+          board={board}
+          value={d.rework}
+          onChange={(v) => set('rework', v)}
+        />
+      )}
 
       {conflict ? (
         <div className="rounded-2xl bg-warn-soft px-4 py-3 text-sm text-on-warn-soft">
@@ -423,5 +469,71 @@ export function AfterPicker({
         </div>
       )}
     </div>
+  );
+}
+
+// The prepared rework: the steps every push back of this step puts in
+// front of it, one after another, so the plan says what follows a no
+// before one comes. Each is a title and whose step it is.
+function ReworkEditor({
+  board,
+  value,
+  onChange,
+}: {
+  board: string;
+  value: ReworkDraft[];
+  onChange: (v: ReworkDraft[]) => void;
+}) {
+  const me = useHandle();
+  const set = (i: number, r: Partial<ReworkDraft>) =>
+    onChange(value.map((x, j) => (j === i ? { ...x, ...r } : x)));
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium text-ink-2">Rework</legend>
+      <p className="text-xs text-ink-3">
+        {value.length > 0
+          ? 'When this step comes back no, these go in front of it, one after another, and its turn comes again when they are done.'
+          : 'What goes in front of this step when it comes back no. With none, it is held and the driver says what follows.'}
+      </p>
+      {value.length > 0 && (
+        <ul className="mt-1.5 space-y-2">
+          {value.map((r, i) => (
+            <li
+              key={i}
+              className="grid grid-cols-[minmax(0,1fr)_auto] gap-1.5 sm:grid-cols-[minmax(0,1fr)_11rem_auto]"
+            >
+              <input
+                value={r.title}
+                onChange={(e) => set(i, { title: e.target.value })}
+                aria-label={`Rework step ${i + 1}`}
+                placeholder="Address the review"
+                className={`${inputCls} max-sm:col-span-2`}
+              />
+              <OwnerSelect
+                board={board}
+                value={r.owner}
+                onChange={(owner) => set(i, { owner })}
+              />
+              <button
+                type="button"
+                aria-label={`Remove rework step ${i + 1}`}
+                title="Remove"
+                onClick={() => onChange(value.filter((_, j) => j !== i))}
+                className="flex size-10 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-sunken hover:text-ink"
+              >
+                <IconX size={17} aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button
+        tone="ghost"
+        className="mt-1 -ml-2"
+        onClick={() => onChange([...value, { title: '', owner: me ?? '' }])}
+      >
+        <IconPlus size={16} aria-hidden /> Add a rework step
+      </Button>
+    </fieldset>
   );
 }

@@ -1,4 +1,12 @@
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  Fragment,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import {
   IconArrowDown,
@@ -9,6 +17,7 @@ import {
   IconLink,
   IconPencil,
   IconPlus,
+  IconRotate,
   IconTrash,
 } from '@tabler/icons-react';
 import { $api, splitPath } from '../../api/client';
@@ -26,14 +35,17 @@ import { useNow } from '../../now';
 import {
   doer,
   finished,
+  folds,
   kindOf,
   ownerText,
   progress,
   openSections,
+  roundFolds,
   roundOf,
   showSectionHeaders,
   status,
   yourTurn,
+  type RoundFold,
 } from '../../task/logic';
 import {
   askOverdue,
@@ -42,6 +54,7 @@ import {
   lastLook,
   lateWords,
   lookedWords,
+  spanWords,
   tookWords,
   untilWords,
   waitPhase,
@@ -83,9 +96,14 @@ import { StateIcon, StepMark } from '../step/StepState';
 // happened, before the work each no led to (see TurnRow), so the plan reads
 // in order: sent for review, changes requested, addressed, approved.
 //
+// Rounds that are over fold, with the turns that ended them, into one line
+// where they stood (see FoldRow): what three rounds of review took stays in
+// the plan without pushing what is left to do down the page. The current
+// round always shows.
+//
 // A step's permalink is the task page with #step-<slug>: the step is
-// unfolded (its section and the finished list too), scrolled to, focused
-// and outlined.
+// unfolded (its section, the finished list and its round too), scrolled
+// to, focused and outlined.
 //
 // Reading the plan shows no controls for changing it. "Edit" turns the
 // rows into them: adding steps at the foot of each section, moving steps
@@ -134,23 +152,69 @@ export function Plan({ task }: { task: Task }) {
   const p = progress(sections.flatMap((s) => s.steps));
 
   return (
-    <Part
-      title="Plan"
-      count={p.total > 0 ? `${p.done} of ${p.total} done` : undefined}
-      action={
-        editing ? (
-          <PartAction pressed onClick={() => setEditing(false)}>
-            <IconCheck size={15} aria-hidden /> Done
-          </PartAction>
-        ) : (
-          <PartAction onClick={() => setEditing(true)}>
-            <IconPencil size={15} aria-hidden /> Edit
-          </PartAction>
-        )
-      }
-    >
-      {body}
-    </Part>
+    <RoundFolds task={task}>
+      <Part
+        title="Plan"
+        count={p.total > 0 ? `${p.done} of ${p.total} done` : undefined}
+        action={
+          editing ? (
+            <PartAction pressed onClick={() => setEditing(false)}>
+              <IconCheck size={15} aria-hidden /> Done
+            </PartAction>
+          ) : (
+            <PartAction onClick={() => setEditing(true)}>
+              <IconPencil size={15} aria-hidden /> Edit
+            </PartAction>
+          )
+        }
+      >
+        {body}
+      </Part>
+    </RoundFolds>
+  );
+}
+
+type Folds = {
+  of: Map<string, RoundFold>;
+  open: Set<string>; // gates whose folded rounds are shown
+  toggle: (gate: string) => void;
+};
+
+const FoldsContext = createContext<Folds>({
+  of: new Map(),
+  open: new Set(),
+  toggle: () => {},
+});
+
+// RoundFolds holds which gates' rounds are folded for the whole plan, so
+// a round's parts fold and unfold together across sections and the
+// finished list. A permalink to a step in a folded round unfolds it.
+function RoundFolds({ task, children }: { task: Task; children: ReactNode }) {
+  const steps = task.sections.flatMap((s) => s.steps);
+  const of = roundFolds(steps, task.turns);
+  const target = useTargetStep();
+  const round = steps.find((s) => s.slug === target)?.round;
+  const targetGate =
+    round && folds(of, round.gate, round.number) ? round.gate : undefined;
+  const [open, setOpen] = useState(
+    () => new Set(targetGate ? [targetGate] : [])
+  );
+  const [wasTarget, setWasTarget] = useState(targetGate);
+  if (targetGate !== wasTarget) {
+    setWasTarget(targetGate);
+    if (targetGate && !open.has(targetGate)) {
+      setOpen(new Set(open).add(targetGate));
+    }
+  }
+  const toggle = (gate: string) => {
+    const next = new Set(open);
+    if (!next.delete(gate)) next.add(gate);
+    setOpen(next);
+  };
+  return (
+    <FoldsContext.Provider value={{ of, open, toggle }}>
+      {children}
+    </FoldsContext.Provider>
   );
 }
 
@@ -199,6 +263,10 @@ function FinishedSteps({ steps, task }: { steps: StepSummary[]; task: Task }) {
 // takes a tone under the pointer.
 const lineCls =
   'flex w-full items-center gap-2.5 rounded-xl px-2.5 text-left transition-colors hover:bg-sunken';
+
+// The rows of a folded round, shown: a sunken tone, so they read as the
+// part that folds.
+const foldedCls = 'bg-sunken/60';
 
 // An open step, lifted off the canvas onto a white surface of its own with
 // some room around it: what is being worked on is the one thing raised.
@@ -297,34 +365,128 @@ function Progress({ done, total }: { done: number; total: number }) {
 
 // A turn line stands before the step it names, unless that is the gate
 // itself: then nothing stands between the no and the gate, and the gate's
-// row carries it.
+// row carries it. A gate's folded rounds are one line in the list, where
+// the first of their steps stands; a turn line that folds with them is
+// hidden wherever it stands, as it is never the first of a round's parts
+// in plan order.
 function StepList({ steps, task }: { steps: StepSummary[]; task: Task }) {
+  const f = useContext(FoldsContext);
   const gates = new Map(
     task.sections.flatMap((s) => s.steps).map((s) => [s.path, s])
   );
+  const placed = new Set<string>();
+  // The turn lines standing before a step: those that do not fold come
+  // first, so the no that began the first folded round stands before its
+  // fold line.
+  const turnsBefore = (path: string) =>
+    task.turns
+      .filter((t) => t.before === path && t.before !== t.gate)
+      .map((t) => ({ turn: t, folded: folds(f.of, t.gate, t.number) }));
+  const turnRow = ({ turn, folded }: { turn: Turn; folded: boolean }) => (
+    <TurnRow
+      key={`${turn.gate}#${turn.number}`}
+      turn={turn}
+      gate={gates.get(turn.gate)}
+      folded={folded}
+    />
+  );
   return (
     <ul>
-      {steps.map((s) => (
-        <Fragment key={s.slug}>
-          {task.turns
-            .filter((t) => t.before === s.path && t.before !== t.gate)
-            .map((t) => (
-              <TurnRow
-                key={`${t.gate}#${t.number}`}
-                turn={t}
-                gate={gates.get(t.gate)}
+      {steps.map((s) => {
+        const r = s.round;
+        const folded = !!r && folds(f.of, r.gate, r.number);
+        const fold = folded && !placed.has(r.gate) ? f.of.get(r.gate) : null;
+        if (fold) placed.add(fold.gate);
+        return (
+          <Fragment key={s.slug}>
+            {turnsBefore(s.path)
+              .filter((t) => !t.folded)
+              .map(turnRow)}
+            {fold && (
+              <FoldRow
+                fold={fold}
+                gate={gates.get(fold.gate)}
+                open={f.open.has(fold.gate)}
+                onToggle={() => f.toggle(fold.gate)}
               />
-            ))}
-          <StepRow
-            step={s}
-            task={task}
-            no={task.turns.findLast(
-              (t) => t.gate === s.path && t.before === s.path
             )}
-          />
-        </Fragment>
-      ))}
+            {turnsBefore(s.path)
+              .filter((t) => t.folded && f.open.has(t.turn.gate))
+              .map(turnRow)}
+            {(!folded || f.open.has(r.gate)) && (
+              <StepRow
+                step={s}
+                task={task}
+                folded={folded}
+                no={task.turns.findLast(
+                  (t) => t.gate === s.path && t.before === s.path
+                )}
+              />
+            )}
+          </Fragment>
+        );
+      })}
     </ul>
+  );
+}
+
+// FoldRow is a gate's rounds that are over, folded: how many and how long
+// they took, from the no that began the first to the end of the last.
+// Unfolded, their rows sit on a sunken tone under it, so what folds again
+// is plain.
+function FoldRow({
+  fold,
+  gate,
+  open,
+  onToggle,
+}: {
+  fold: RoundFold;
+  gate?: StepSummary;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const n = fold.rounds.length;
+  const span =
+    fold.from && fold.to
+      ? spanWords(
+          Math.max(
+            0,
+            new Date(fold.to).getTime() - new Date(fold.from).getTime()
+          )
+        )
+      : undefined;
+  const which =
+    n === 1
+      ? `Round ${fold.rounds[0]}`
+      : `Rounds ${fold.rounds.slice(0, -1).join(', ')} and ${fold.rounds[n - 1]}`;
+  const parts = [
+    `${fold.steps} step${fold.steps === 1 ? '' : 's'}`,
+    ...(fold.turns > 0
+      ? [`${fold.turns} no${fold.turns === 1 ? '' : 's'}`]
+      : []),
+  ];
+  return (
+    <li>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={onToggle}
+        title={`${which} of ${gate?.title ?? splitPath(fold.gate).step}: ${parts.join(' and ')}`}
+        className={`${lineCls} min-h-8 py-1 text-[13px] text-ink-3`}
+      >
+        <Fold open={open} />
+        <span className="min-w-0 flex-1 truncate">
+          <IconRotate
+            size={14}
+            stroke={2}
+            className="mr-1 inline align-[-2px]"
+            aria-hidden
+          />
+          {n} round{n === 1 ? '' : 's'}
+          {span && ` · ${span}`}
+        </span>
+      </button>
+    </li>
   );
 }
 
@@ -335,7 +497,15 @@ type Turn = Task['turns'][number];
 // draws the gate's mark with a dash, names the turn, who said no and what
 // they said, and leads to the gate's page at the comment the note is kept
 // as.
-function TurnRow({ turn, gate }: { turn: Turn; gate?: StepSummary }) {
+function TurnRow({
+  turn,
+  gate,
+  folded,
+}: {
+  turn: Turn;
+  gate?: StepSummary;
+  folded?: boolean;
+}) {
   const tz = useTimeZone();
   const now = useNow();
   const { board, task, step } = splitPath(turn.gate);
@@ -344,8 +514,18 @@ function TurnRow({ turn, gate }: { turn: Turn; gate?: StepSummary }) {
     !gate || gate.kind !== 'work'
       ? 'wait'
       : kindOf(gate.owner ?? '', member(gate.owner ?? ''));
+  // How long the turn lasted before the no: a wait step waited that long
+  // for what came back, and a work step's turn took it.
+  const began = gate?.pushbacks?.find(
+    (p) => p.number === turn.number
+  )?.turn_started_at;
+  const span =
+    began &&
+    spanWords(
+      Math.max(0, new Date(turn.at).getTime() - new Date(began).getTime())
+    );
   return (
-    <li className="rounded-xl">
+    <li className={`rounded-xl ${folded ? foldedCls : ''}`}>
       <Link
         to="/$board/$task/$step"
         params={{ board, task, step: step! }}
@@ -360,6 +540,7 @@ function TurnRow({ turn, gate }: { turn: Turn; gate?: StepSummary }) {
           <span className="block truncate">
             <span className="text-ink-2">{turn.gate_title}</span> · turn{' '}
             {turn.number}: no
+            {span && ` · ${gate?.kind === 'work' ? 'took' : 'waited'} ${span}`}
           </span>
           <span className="line-clamp-2 text-[13px] leading-snug">
             <Who who={turn.by} board={board} />: {turn.note}
@@ -381,10 +562,12 @@ function StepRow({
   step,
   task,
   no,
+  folded,
 }: {
   step: StepSummary;
   task: Task;
   no?: Turn; // the gate's last no, when nothing stands between them
+  folded?: boolean; // in a round that folds, shown unfolded
 }) {
   const sections = task.sections;
   const me = useHandle();
@@ -425,7 +608,7 @@ function StepRow({
       ref={row}
       id={`step-${step.slug}`}
       data-open={open || undefined}
-      className={`scroll-mt-20 ${open ? openCls : 'rounded-xl'} ${targeted ? 'ring-2 ring-primary/40' : ''}`}
+      className={`scroll-mt-20 ${open ? openCls : `rounded-xl ${folded ? foldedCls : ''}`} ${targeted ? 'ring-2 ring-primary/40' : ''}`}
     >
       <button
         type="button"

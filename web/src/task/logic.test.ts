@@ -14,6 +14,8 @@ import {
   mentions,
   progress,
   openSections,
+  roundFolds,
+  folds,
   roundOf,
   showSectionHeaders,
   taskTurn,
@@ -429,4 +431,79 @@ test('whose turn: holders, askees and ready owners, the member first', () => {
     { who: 'dev', steps: 1 },
     { who: '', steps: 1 },
   ]);
+});
+
+test('progress leaves out the done rework of rounds that are over', () => {
+  const over = { gate: 'b/t/pr', number: 2, over: true };
+  const current = { gate: 'b/t/pr', number: 3, over: false };
+  assert.deepEqual(
+    progress([
+      { state: 'done' },
+      { state: 'done', round: over },
+      { state: 'open', round: over },
+      { state: 'done', round: current },
+      { state: 'open' },
+    ]),
+    { done: 2, total: 4 }
+  );
+});
+
+test('rounds that are over fold, with the turns that ended them', () => {
+  const gate = 'b/t/pr';
+  const nos = [
+    { number: 1, pushed_back_at: '2027-03-02T09:00:00Z' },
+    { number: 2, pushed_back_at: '2027-03-04T09:00:00Z' },
+  ];
+  const turns = [
+    { gate, number: 1 },
+    { gate, number: 2 },
+  ];
+  const r = (number: number, over: boolean) => ({ gate, number, over });
+  // Round 3 is under way: only round 2 folds, with turn 2.
+  let f = roundFolds(
+    [
+      { path: 'b/t/fix', state: 'done', round: r(2, true) },
+      { path: 'b/t/fix-2', state: 'open', round: r(3, false) },
+      { path: gate, state: 'open', pushbacks: nos },
+    ],
+    turns
+  );
+  assert.deepEqual(f.get(gate), {
+    gate,
+    rounds: [2],
+    steps: 1,
+    turns: 1,
+    from: '2027-03-02T09:00:00Z',
+    to: '2027-03-04T09:00:00Z',
+  });
+  assert.equal(folds(f, gate, 1), false);
+  assert.equal(folds(f, gate, 2), true);
+  assert.equal(folds(f, gate, 3), false);
+
+  // The gate is done: both rounds fold, until it finished.
+  f = roundFolds(
+    [
+      { path: 'b/t/fix', state: 'done', round: r(2, true) },
+      { path: 'b/t/fix-2', state: 'done', round: r(3, true) },
+      {
+        path: gate,
+        state: 'done',
+        pushbacks: nos,
+        finished_at: '2027-03-07T09:00:00Z',
+      },
+    ],
+    turns
+  );
+  assert.deepEqual(f.get(gate)?.rounds, [2, 3]);
+  assert.equal(f.get(gate)?.to, '2027-03-07T09:00:00Z');
+
+  // A round that is over with a step still to do stays.
+  f = roundFolds(
+    [
+      { path: 'b/t/fix', state: 'done', round: r(2, true) },
+      { path: 'b/t/ask', state: 'open', round: r(2, true) },
+    ],
+    turns
+  );
+  assert.equal(f.size, 0);
 });
