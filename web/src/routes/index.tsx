@@ -3,6 +3,7 @@ import {
   IconAt,
   IconCircleCheck,
   IconClockExclamation,
+  IconCornerUpLeft,
   IconEye,
   IconMessage,
   IconFlag,
@@ -98,6 +99,7 @@ const attention: Record<string, { label: string; icon: Icon }> = {
   driver: { label: 'You drive it', icon: IconSteeringWheel },
   manual: { label: 'Asked to look', icon: IconEye },
   overdue: { label: 'Late', icon: IconClockExclamation },
+  pushed_back: { label: 'Came back no', icon: IconCornerUpLeft },
 };
 
 // sentence starts a line of text with a capital, as the server's reasons
@@ -128,12 +130,16 @@ function QueueRow({ item }: { item: Item }) {
         })
       : undefined;
   const onTask = item.kind === 'attention' && item.path === item.task;
+  // A step in a round is there because something came back no: what came
+  // back is what its work is about.
   const text =
     item.kind === 'ask'
       ? item.prompt
       : item.kind === 'attention'
         ? item.attention_text && readableTimes(item.attention_text, now, tz)
-        : undefined;
+        : item.round && item.pushed_back
+          ? `Round ${item.round.number}: ${item.pushed_back.note}`
+          : undefined;
   const looking = item.kind === 'ready' && item.step_kind === 'wait';
 
   return (

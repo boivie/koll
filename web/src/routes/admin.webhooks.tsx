@@ -36,6 +36,9 @@ const eventTypes = [
   'attention.added',
   'task.state_changed',
   'step.human_owned_changed',
+  'step.waiting',
+  'step.overdue',
+  'step.pushed_back',
 ];
 
 // How Koll reaches the outside: webhook subscriptions (each with a test

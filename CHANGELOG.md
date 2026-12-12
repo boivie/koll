@@ -29,6 +29,11 @@ into `backups/` in the data directory.
   The agent guide teaches it (when to push back, `--key`, again, instead or give up, held gates,
   prepared rework, asking the driver from round 3), the starter template prepares rework for reviews
   and approvals, and `scripts/eval-help` checks a pushback with a key and a held gate's other route.
+- The web app pushes back too: **Push back** beside It happened, Not yet or Mark done asks for the
+  note and the steps to put in front (prefilled with the prepared rework; none holds the gate). A
+  held gate offers **Add a step in front** and **Go another way**; the plan shows each no where it
+  happened, linked to its comment, a gate's round and "on no", a rework step's round and note, and
+  "replaced by". Webhook filters list `step.waiting`, `step.overdue` and `step.pushed_back`.
 
 ### Changed
 

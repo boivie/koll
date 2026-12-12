@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { useLocation, useNavigate } from '@tanstack/react-router';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate } from '@tanstack/react-router';
 import {
   IconArrowDown,
   IconArrowUp,
@@ -26,9 +26,11 @@ import { useNow } from '../../now';
 import {
   doer,
   finished,
+  kindOf,
   ownerText,
   progress,
   openSections,
+  roundOf,
   showSectionHeaders,
   status,
   yourTurn,
@@ -47,7 +49,7 @@ import {
 } from '../../task/waits';
 import { readyWords } from '../../task/strip';
 import { copyText } from '../../clipboard';
-import { dueText, moment, shortDate } from '../../time';
+import { ago, dueText, moment, shortDate } from '../../time';
 import {
   Button,
   Card,
@@ -61,7 +63,7 @@ import { Avatar, Who } from '../Avatar';
 import { AddStep } from '../plan/AddStep';
 import { StepEditor } from '../plan/StepEditor';
 import { StepBody } from '../step/StepBody';
-import { StateIcon } from '../step/StepState';
+import { StateIcon, StepMark } from '../step/StepState';
 
 // The plan: steps grouped under their sections, on the canvas with no card
 // around them. A task with only its default section is a plain list. Only
@@ -76,6 +78,10 @@ import { StateIcon } from '../step/StepState';
 // hover say where one ends. An open step is lifted off the canvas onto a
 // surface of its own, and a thread from its mark runs down beside what it
 // holds (see openCls).
+//
+// A gate's turns that ended in no are lines of their own where they
+// happened, before the work each no led to (see TurnRow), so the plan reads
+// in order: sent for review, changes requested, addressed, approved.
 //
 // A step's permalink is the task page with #step-<slug>: the step is
 // unfolded (its section and the finished list too), scrolled to, focused
@@ -106,8 +112,8 @@ export function Plan({ task }: { task: Task }) {
       </div>
     ) : (
       <div className="-mx-2.5">
-        <StepList steps={live} sections={sections} />
-        {done.length > 0 && <FinishedSteps steps={done} sections={sections} />}
+        <StepList steps={live} task={task} />
+        {done.length > 0 && <FinishedSteps steps={done} task={task} />}
       </div>
     );
   } else {
@@ -167,13 +173,7 @@ function useOpenFor(target: boolean, initial: boolean) {
   return [open, setOpen] as const;
 }
 
-function FinishedSteps({
-  steps,
-  sections,
-}: {
-  steps: StepSummary[];
-  sections: Section[];
-}) {
+function FinishedSteps({ steps, task }: { steps: StepSummary[]; task: Task }) {
   const target = useTargetStep();
   const [open, setOpen] = useOpenFor(
     steps.some((s) => s.slug === target),
@@ -190,7 +190,7 @@ function FinishedSteps({
         <Fold open={open} />
         {steps.length} finished
       </button>
-      {open && <StepList steps={steps} sections={sections} />}
+      {open && <StepList steps={steps} task={task} />}
     </div>
   );
 }
@@ -265,7 +265,7 @@ function SectionGroup({
       </button>
       {open &&
         (section.steps.length > 0 ? (
-          <StepList steps={section.steps} sections={task.sections} />
+          <StepList steps={section.steps} task={task} />
         ) : (
           <p className="py-1.5 pr-2.5 pl-[38px] text-sm text-ink-3">
             No steps yet.
@@ -295,31 +295,98 @@ function Progress({ done, total }: { done: number; total: number }) {
   );
 }
 
-function StepList({
-  steps,
-  sections,
-}: {
-  steps: StepSummary[];
-  sections: Section[];
-}) {
+// A turn line stands before the step it names, unless that is the gate
+// itself: then nothing stands between the no and the gate, and the gate's
+// row carries it.
+function StepList({ steps, task }: { steps: StepSummary[]; task: Task }) {
+  const gates = new Map(
+    task.sections.flatMap((s) => s.steps).map((s) => [s.path, s])
+  );
   return (
     <ul>
       {steps.map((s) => (
-        <StepRow key={s.slug} step={s} sections={sections} />
+        <Fragment key={s.slug}>
+          {task.turns
+            .filter((t) => t.before === s.path && t.before !== t.gate)
+            .map((t) => (
+              <TurnRow
+                key={`${t.gate}#${t.number}`}
+                turn={t}
+                gate={gates.get(t.gate)}
+              />
+            ))}
+          <StepRow
+            step={s}
+            task={task}
+            no={task.turns.findLast(
+              (t) => t.gate === s.path && t.before === s.path
+            )}
+          />
+        </Fragment>
       ))}
     </ul>
   );
 }
 
+type Turn = Task['turns'][number];
+
+// A gate's turn that ended in no: not a step, so it has no state or
+// actions of its own, and takes the quiet look of a finished step. It
+// draws the gate's mark with a dash, names the turn, who said no and what
+// they said, and leads to the gate's page at the comment the note is kept
+// as.
+function TurnRow({ turn, gate }: { turn: Turn; gate?: StepSummary }) {
+  const tz = useTimeZone();
+  const now = useNow();
+  const { board, task, step } = splitPath(turn.gate);
+  const member = useMember(board);
+  const shape =
+    !gate || gate.kind !== 'work'
+      ? 'wait'
+      : kindOf(gate.owner ?? '', member(gate.owner ?? ''));
+  return (
+    <li className="rounded-xl">
+      <Link
+        to="/$board/$task/$step"
+        params={{ board, task, step: step! }}
+        hash={`comment-${turn.comment_id}`}
+        title={`Turn ${turn.number} of ${turn.gate_title} ended in no · ${moment(new Date(turn.at), now, tz)}`}
+        className={`${lineCls} min-h-8 items-start py-1.5`}
+      >
+        <span className="mt-0.5 flex">
+          <StepMark state="no" kind={shape} size={16} />
+        </span>
+        <span className="min-w-0 flex-1 text-sm text-ink-3">
+          <span className="block truncate">
+            <span className="text-ink-2">{turn.gate_title}</span> · turn{' '}
+            {turn.number}: no
+          </span>
+          <span className="line-clamp-2 text-[13px] leading-snug">
+            <Who who={turn.by} board={board} />: {turn.note}
+          </span>
+        </span>
+        <span className="shrink-0 text-[13px] text-ink-3 tabular-nums">
+          {ago(new Date(turn.at), now, tz)}
+        </span>
+      </Link>
+    </li>
+  );
+}
+
 // A step in the list. Its description and actions stay folded until it is
-// opened, so a long plan stays scannable.
+// opened, so a long plan stays scannable. A line under the title says what
+// the step's rounds make of it (see RowNote), and its round stands beside
+// its meta.
 function StepRow({
   step,
-  sections,
+  task,
+  no,
 }: {
   step: StepSummary;
-  sections: Section[];
+  task: Task;
+  no?: Turn; // the gate's last no, when nothing stands between them
 }) {
+  const sections = task.sections;
   const me = useHandle();
   const tz = useTimeZone();
   const now = useNow();
@@ -327,12 +394,15 @@ function StepRow({
   const [open, setOpen] = useOpenFor(targeted, false);
   const done = finished(step.state);
   const overdue = !!step.due && !done && new Date(step.due) < now;
+  const round = roundOf(step);
   // What the line leaves out, for the pointer: the full status, and when
   // and by whom a finished step was finished.
-  const hint = step.finished_by
-    ? `${step.state === 'dropped' ? 'Dropped' : 'Done'} by ${ownerText(step.finished_by, me)}${step.finished_at ? ` · ${moment(new Date(step.finished_at), now, tz)}` : ''}`
-    : status(step, me, now, tz).text +
-      (step.due ? ` · ${dueText(new Date(step.due), overdue, now, tz)}` : '');
+  const hint = step.held
+    ? 'Came back no · waiting for a plan'
+    : step.finished_by
+      ? `${step.state === 'dropped' ? 'Dropped' : 'Done'} by ${ownerText(step.finished_by, me)}${step.finished_at ? ` · ${moment(new Date(step.finished_at), now, tz)}` : ''}`
+      : status(step, me, now, tz).text +
+        (step.due ? ` · ${dueText(new Date(step.due), overdue, now, tz)}` : '');
   const row = useRef<HTMLLIElement>(null);
   const wasOpen = useRef(false);
 
@@ -364,20 +434,80 @@ function StepRow({
         title={hint}
         className={`${lineCls} outline-none focus-visible:ring-2 focus-visible:ring-primary/40 ${done ? 'min-h-8 py-1' : 'min-h-10 py-2'} ${open ? 'min-h-12 py-3' : ''}`}
       >
-        <StateIcon step={step} size={done ? 16 : 18} />
-        <span
-          className={`min-w-0 flex-1 ${
-            done
-              ? `text-sm ${open ? 'text-ink-2' : 'truncate text-ink-3'} ${step.state === 'dropped' ? 'line-through decoration-ink-3/50' : ''}`
-              : 'line-clamp-2 text-[15px] leading-snug font-[450] text-ink'
-          }`}
-        >
-          {step.title}
+        <StateIcon step={step} size={done ? 16 : 18} driver={task.driver} />
+        <span className="min-w-0 flex-1">
+          <span
+            className={`block ${
+              done
+                ? `text-sm ${open ? 'text-ink-2' : 'truncate text-ink-3'} ${step.state === 'dropped' ? 'line-through decoration-ink-3/50' : ''}`
+                : 'line-clamp-2 text-[15px] leading-snug font-[450] text-ink'
+            }`}
+          >
+            {step.title}
+          </span>
+          <RowNote step={step} task={task} no={no} />
         </span>
-        <StepMeta step={step} />
+        {round && (
+          <span className="shrink-0 text-[13px] text-ink-3">round {round}</span>
+        )}
+        {step.held ? (
+          <MetaBox>
+            <span
+              className={`min-w-0 truncate ${task.driver === me ? 'font-medium text-primary' : ''}`}
+            >
+              {task.driver === me ? (
+                'Your turn'
+              ) : (
+                <Who who={task.driver} board={task.board} />
+              )}
+            </span>
+          </MetaBox>
+        ) : (
+          <StepMeta step={step} />
+        )}
       </button>
       {open && <OpenStep path={step.path} sections={sections} />}
     </li>
+  );
+}
+
+// RowNote is the line under a step's title about its rounds: a gate's no
+// when nothing stands between them (on a held gate, that it waits for a
+// plan), what replaced a step dropped for another way, or else the work a
+// gate's no would put in front of it, so the plan shows the loop before
+// anything has come back.
+function RowNote({
+  step,
+  task,
+  no,
+}: {
+  step: StepSummary;
+  task: Task;
+  no?: Turn;
+}) {
+  const steps = task.sections.flatMap((s) => s.steps);
+  const titleOf = (path: string) =>
+    steps.find((s) => s.path === path)?.title ?? splitPath(path).step;
+  const parts: ReactNode[] = [];
+  if (no) parts.push(`No: ${no.note}`);
+  if (step.held) parts.push('waiting for a plan');
+  if (step.state === 'dropped' && step.instead?.length) {
+    parts.push(
+      `${no ? 'replaced' : 'Replaced'} by ${step.instead.map(titleOf).join(', ')}`
+    );
+  }
+  if (parts.length === 0 && !finished(step.state) && step.rework?.length) {
+    parts.push(
+      `On no: ${step.rework.map((r) => (r.owner ? `${r.title} · ${r.owner}` : r.title)).join(' → ')}`
+    );
+  }
+  if (parts.length === 0) return null;
+  return (
+    <span
+      className={`mt-0.5 line-clamp-2 text-[13px] leading-snug ${step.held ? 'text-ink-2' : 'text-ink-3'}`}
+    >
+      {parts.join(' · ')}
+    </span>
   );
 }
 

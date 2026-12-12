@@ -19,6 +19,7 @@ type StepLike = Pick<
   | 'started_at'
   | 'due'
   | 'wait'
+  | 'held'
 >;
 
 // The mark at the start of a step. Its shape says what the step needs: a
@@ -26,27 +27,43 @@ type StepLike = Pick<
 // wait step or a timer, whoever watches it, so watching never reads as
 // work. What is drawn in the shape says where the step stands: an outline
 // is ready, a dashed one not yet, a dot is under way, dots wait on an
-// answer, a check is done, a cross dropped. A diamond fills from the bottom
-// as its due draws near and is full once it is late; a timer's has clock
-// hands. A new state is a new thing drawn in the shape.
+// answer, a check is done, a cross dropped, and a dash is a turn that
+// ended in no. A diamond fills from the bottom as its due draws near and
+// is full once it is late; a timer's has clock hands. A new state is a new thing drawn in the shape.
 //
 // Colour is spent on what matters now: iris when it is the member's turn
 // (their own look at a wait too), the doer's own colour (clay for people,
 // teal for agents) while the work is theirs or it is their look, red once
 // a wait is past its due, a soft green once it is done. The rest, waiting
 // included, stays ink.
+//
+// A held gate (it came back no, and nobody has said what follows) is drawn
+// as a step not yet ready with the dash of its no, in iris for the task's
+// driver, whose turn it is: pass `driver` where it is known.
 export function StateIcon({
   step,
   size = 18,
+  driver,
 }: {
   step: StepLike;
   size?: number;
+  driver?: string;
 }) {
   const me = useHandle();
   const now = useNow();
   const member = useMember(splitPath(step.path).board);
   const who = doer(step);
   const kind = kindOf(who, member(who));
+  if (step.held && step.state === 'open') {
+    return (
+      <StepMark
+        state="held"
+        kind={watches(step) ? 'wait' : kind}
+        tone={driver && driver === me ? 'mine' : 'quiet'}
+        size={size}
+      />
+    );
+  }
   if (watches(step)) {
     const owner = kindOf(step.owner ?? '', member(step.owner));
     const timer = step.kind === 'timer';
@@ -113,7 +130,9 @@ export type MarkState =
   | 'waiting' // a wait filling towards its due
   | 'late' // a wait past its due: full
   | 'done'
-  | 'dropped';
+  | 'dropped'
+  | 'no' // a gate's turn that ended in no: a line in the plan, not a step
+  | 'held'; // a gate that came back no, waiting for a plan
 
 function markState(step: StepLike): MarkState {
   switch (step.state) {
@@ -156,6 +175,8 @@ const label: Record<MarkState, string> = {
   late: 'Late',
   done: 'Done',
   dropped: 'Dropped',
+  no: 'Came back no',
+  held: 'Came back no, waiting for a plan',
 };
 
 const waitLabel: Partial<Record<MarkState, string>> = {
@@ -260,7 +281,11 @@ export function StepMark({
           {solid}
         </g>
       ) : (
-        <g strokeDasharray={state === 'blocked' ? '1.55 1.45' : undefined}>
+        <g
+          strokeDasharray={
+            state === 'blocked' || state === 'held' ? '1.55 1.45' : undefined
+          }
+        >
           {outline}
         </g>
       )}
@@ -291,6 +316,9 @@ export function StepMark({
         <path d="M5 8.3 7.1 10.4 11.1 6" strokeWidth={1.8} />
       )}
       {state === 'dropped' && <path d="M5.9 5.9l4.2 4.2M10.1 5.9l-4.2 4.2" />}
+      {(state === 'no' || state === 'held') && (
+        <path d="M5.4 8h5.2" strokeWidth={1.8} />
+      )}
     </svg>
   );
 }

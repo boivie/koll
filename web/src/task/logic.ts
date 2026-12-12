@@ -132,6 +132,8 @@ type StepLike = {
   started_at?: string;
   wait?: { flavor: 'ask' | 'wait' } | null;
   after?: { kind?: StepKind; state: StepState }[];
+  held?: boolean;
+  round?: { number: number } | null;
 };
 
 // holders are the steps a step comes after that are not done or dropped:
@@ -163,8 +165,28 @@ export type Action =
   | 'wait' // work: add a wait step in front of it
   | 'notyet' // a wait step: it has not happened yet
   | 'resume'
+  | 'pushback' // its turn ended in no
+  | 'front' // a held gate: add a step in front of it
+  | 'instead' // a held gate: drop it, the steps after it going on by others
   | 'drop'
   | 'reopen';
+
+// canPushBack says whether a step's turn has come, so that it can end in
+// no: a wait step whose look has come or that is waiting (not on an ask),
+// or a work step that is ready or running. A timer never says no, and a
+// step in a round cannot be pushed back itself: rounds do not nest.
+export function canPushBack(step: StepLike): boolean {
+  if (step.round || step.held || step.kind === 'timer') return false;
+  if (step.kind === 'wait') {
+    return (
+      (step.state === 'open' && !!step.started_at) ||
+      (step.state === 'waiting' && step.wait?.flavor !== 'ask')
+    );
+  }
+  return (
+    (step.state === 'open' && step.ready === true) || step.state === 'running'
+  );
+}
 
 // actions are what a human can do to a step in its state. A human may
 // answer any ask, release anyone's claim and complete or drop a step
@@ -173,8 +195,25 @@ export type Action =
 // running timers hold can be started now, ending them. Waits and timers
 // are never claimed: a wait step is completed when it happened, even before
 // its turn, and told "not yet" once its turn has come, and a running timer can only be ended
-// early (its due moves in the editor).
+// early (its due moves in the editor). Whatever can end a turn in yes can
+// end it in no as well (see canPushBack).
 export function actions(step: StepLike): Action[] {
+  const can = baseActions(step);
+  if (!canPushBack(step)) return can;
+  // Push back stands beside what ends the turn in yes.
+  const at = can.indexOf(can.includes('notyet') ? 'notyet' : 'complete');
+  return [...can.slice(0, at + 1), 'pushback', ...can.slice(at + 1)];
+}
+
+function baseActions(step: StepLike): Action[] {
+  // A held gate waits for someone to say what follows its no: new work in
+  // front of it, or another way. A wait gate can still turn out to have
+  // happened after all.
+  if (step.held && step.state === 'open') {
+    return step.kind === 'wait'
+      ? ['complete', 'front', 'instead']
+      : ['front', 'instead'];
+  }
   if (step.kind === 'timer' && !finished(step.state)) {
     return step.state === 'waiting' ? ['complete', 'drop'] : ['drop'];
   }
@@ -207,6 +246,21 @@ export function actions(step: StepLike): Action[] {
     case 'dropped':
       return ['reopen'];
   }
+}
+
+// roundOf is the round a step's row names: the one a rework step is in,
+// or a gate's current one while its turn is yet to come again. A held gate
+// has no round under way, and a finished one has ended its loop.
+export function roundOf(step: {
+  state: StepState;
+  held?: boolean;
+  round?: { number: number } | null;
+  pushbacks?: { number: number }[] | null;
+}): number | undefined {
+  if (step.round) return step.round.number;
+  const last = step.pushbacks?.at(-1);
+  if (!last || step.held || finished(step.state)) return undefined;
+  return last.number + 1;
 }
 
 // canPause says whether a comment on a step may also pause it as an ask:

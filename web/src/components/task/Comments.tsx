@@ -1,5 +1,5 @@
-import { Link } from '@tanstack/react-router';
-import { useRef, useState } from 'react';
+import { Link, useLocation } from '@tanstack/react-router';
+import { useEffect, useRef, useState } from 'react';
 import { IconSend } from '@tabler/icons-react';
 import { $api, splitPath, type schemas } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
@@ -41,7 +41,11 @@ export function CommentList({
   shown?: number; // how many of the newest show before "Show earlier"
 }) {
   const [all, setAll] = useState(false);
-  const hidden = all ? 0 : Math.max(0, comments.length - shown);
+  // A link to a comment (#comment-<id>, as a turn line's) shows it even
+  // when it is among the earlier ones.
+  const hash = useLocation({ select: (l) => l.hash });
+  const target = comments.findIndex((c) => hash === `comment-${c.id}`);
+  const hidden = all || target >= 0 ? 0 : Math.max(0, comments.length - shown);
   if (comments.length === 0) return null;
   return (
     <ul className="space-y-5">
@@ -57,19 +61,42 @@ export function CommentList({
         </li>
       )}
       {comments.slice(hidden).map((c) => (
-        <CommentRow key={c.id} c={c} stepTitle={stepTitle?.(c.step ?? '')} />
+        <CommentRow
+          key={c.id}
+          c={c}
+          stepTitle={stepTitle?.(c.step ?? '')}
+          targeted={hash === `comment-${c.id}`}
+        />
       ))}
     </ul>
   );
 }
 
-function CommentRow({ c, stepTitle }: { c: Comment; stepTitle?: string }) {
+function CommentRow({
+  c,
+  stepTitle,
+  targeted,
+}: {
+  c: Comment;
+  stepTitle?: string;
+  targeted?: boolean;
+}) {
   const tz = useTimeZone();
   const now = useNow();
   const member = useMember(splitPath(c.task).board);
   const step = c.step ? splitPath(c.step) : undefined;
+  const row = useRef<HTMLLIElement>(null);
+  // The comments arrive after the page, so the browser's own jump to the
+  // hash finds nothing; the comment brings itself into view when it comes.
+  useEffect(() => {
+    if (targeted) row.current?.scrollIntoView({ block: 'center' });
+  }, [targeted]);
   return (
-    <li className="flex gap-3">
+    <li
+      ref={row}
+      id={`comment-${c.id}`}
+      className={`flex scroll-mt-20 gap-3 ${targeted ? '-mx-2 rounded-xl px-2 py-1.5 ring-2 ring-primary/40' : ''}`}
+    >
       <Avatar
         who={c.author}
         member={member(c.author)}

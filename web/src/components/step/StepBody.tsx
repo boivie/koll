@@ -3,21 +3,22 @@ import { useState, type ReactNode } from 'react';
 import { IconDots, IconMessagePlus } from '@tabler/icons-react';
 import { splitPath } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
-import type { Step, Wait } from '../../api/task';
-import { ownerText, status } from '../../task/logic';
+import { useMember, useTask, type Step, type Wait } from '../../api/task';
+import { kindOf, ownerText, status } from '../../task/logic';
 import { useNow } from '../../now';
-import { moment } from '../../time';
+import { ago, moment } from '../../time';
 import { Card, Heading, Line, lineCls, Menu, type MenuItem } from '../../ui';
 import { Markdown } from '../Markdown';
 import { Adding, ArtifactList, CaseFile } from '../task/Artifacts';
 import { useAddToCaseFile, useComposer } from '../task/hooks';
 import { AnswerCard } from './AnswerCard';
 import { Fields, type Drafts } from './Fields';
-import { StateIcon } from './StepState';
+import { StateIcon, StepMark } from './StepState';
 import { StepActions } from './StepActions';
 import { WaitCard } from './WaitCard';
 import { watches } from '../../task/waits';
 import { LinkedText } from '../LinkedText';
+import { Who } from '../Avatar';
 
 // A step's working surface: the question it waits on (to answer), what to
 // do, its fields and the actions. In full (the step's own page) it also
@@ -58,6 +59,7 @@ export function StepBody({
   // as the task page's are; opened in the plan they stay close.
   return (
     <div className={full ? 'space-y-10' : 'space-y-4'}>
+      {step.round && step.pushed_back && <RoundNote step={step} />}
       {wait?.flavor === 'ask' && (
         <AnswerCard
           path={step.path}
@@ -68,7 +70,9 @@ export function StepBody({
           me={me}
         />
       )}
-      {watches(step) && <WaitCard step={step} />}
+      {/* A held gate's wait is not under way, and will not be until the
+          work put in front of it is done: what to do next is below. */}
+      {watches(step) && !step.held && <WaitCard step={step} />}
 
       {step.description && (
         <Markdown className="text-[15px] text-ink">{step.description}</Markdown>
@@ -78,6 +82,9 @@ export function StepBody({
         <p className="text-sm text-ink-2">
           <span className="font-medium">Dropped:</span> {step.drop_reason}
         </p>
+      )}
+      {step.state === 'dropped' && !!step.instead?.length && (
+        <ReplacedBy step={step} />
       )}
 
       {step.fields.length > 0 && (
@@ -118,6 +125,82 @@ export function StepBody({
         <StepFoot step={step} more={more} note={note} />
       )}
     </div>
+  );
+}
+
+// RoundNote heads a step in a round: the no it is there for, which is what
+// its work answers. It names the round and the gate (linked), who said no
+// and when, then what came back, in full.
+function RoundNote({ step }: { step: Step }) {
+  const tz = useTimeZone();
+  const now = useNow();
+  const { board, task } = splitPath(step.path);
+  const t = useTask(board, task).data;
+  const member = useMember(board);
+  const round = step.round!;
+  const no = step.pushed_back!;
+  const gate = t?.sections
+    .flatMap((s) => s.steps)
+    .find((s) => s.path === round.gate);
+  const g = splitPath(round.gate);
+  const shape =
+    !gate || gate.kind !== 'work'
+      ? 'wait'
+      : kindOf(gate.owner ?? '', member(gate.owner ?? ''));
+  return (
+    <div className="flex gap-2.5">
+      <span className="mt-0.5 flex">
+        <StepMark state="no" kind={shape} size={16} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] leading-5 text-ink-3">
+          Round {round.number}:{' '}
+          <Link
+            to="/$board/$task/$step"
+            params={{ board: g.board, task: g.task, step: g.step! }}
+            hash={`comment-${no.comment_id}`}
+            className="font-medium text-ink-2 hover:text-ink hover:underline"
+          >
+            {gate?.title ?? g.step}
+          </Link>{' '}
+          came back no from <Who who={no.by} board={board} /> ·{' '}
+          {ago(new Date(no.at), now, tz)}
+        </p>
+        <p className="mt-0.5 text-[15px] break-words whitespace-pre-wrap text-ink">
+          <LinkedText text={no.note} />
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ReplacedBy names, with links, the steps a step was dropped for: the way
+// the plan went instead.
+function ReplacedBy({ step }: { step: Step }) {
+  const { board, task } = splitPath(step.path);
+  const t = useTask(board, task).data;
+  const title = (path: string) =>
+    t?.sections.flatMap((s) => s.steps).find((s) => s.path === path)?.title ??
+    splitPath(path).step;
+  return (
+    <p className="text-sm text-ink-2">
+      <span className="font-medium">Replaced by</span>{' '}
+      {(step.instead ?? []).map((p, i) => {
+        const r = splitPath(p);
+        return (
+          <span key={p}>
+            {i > 0 && ', '}
+            <Link
+              to="/$board/$task/$step"
+              params={{ board: r.board, task: r.task, step: r.step! }}
+              className="text-ink hover:underline"
+            >
+              {title(p)}
+            </Link>
+          </span>
+        );
+      })}
+    </p>
   );
 }
 

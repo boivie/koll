@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   actions,
   canPause,
+  canPushBack,
   completeMention,
   fileView,
   laterSteps,
@@ -13,6 +14,7 @@ import {
   mentions,
   progress,
   openSections,
+  roundOf,
   showSectionHeaders,
   taskTurn,
   turnHint,
@@ -137,11 +139,11 @@ test('wait steps are said to have happened or not yet; timers only end', () => {
   ]);
   assert.deepEqual(
     actions({ kind: 'wait', state: 'open', started_at: '2027-03-01' }),
-    ['complete', 'notyet', 'drop']
+    ['complete', 'notyet', 'pushback', 'drop']
   );
   assert.deepEqual(
     actions({ kind: 'wait', state: 'waiting', wait: { flavor: 'wait' } }),
-    ['complete', 'notyet', 'resume', 'drop']
+    ['complete', 'notyet', 'pushback', 'resume', 'drop']
   );
   assert.deepEqual(actions({ kind: 'timer', state: 'waiting' }), [
     'complete',
@@ -174,6 +176,59 @@ test('a step that is not ready is not started, unless only timers hold it', () =
     'drop',
   ]);
   assert.ok(actions({ ...held([done]), ready: true }).includes('claim'));
+});
+
+test('a turn that has come can end in no, except in a round or on a timer', () => {
+  const look = {
+    kind: 'wait' as const,
+    state: 'open' as const,
+    started_at: 'x',
+  };
+  assert.equal(canPushBack(look), true);
+  assert.equal(canPushBack({ ...look, started_at: undefined }), false);
+  assert.equal(
+    canPushBack({ kind: 'wait', state: 'waiting', wait: { flavor: 'ask' } }),
+    false
+  );
+  assert.equal(canPushBack({ kind: 'work', state: 'open', ready: true }), true);
+  assert.equal(
+    canPushBack({ kind: 'work', state: 'open', ready: false }),
+    false
+  );
+  assert.equal(canPushBack({ kind: 'work', state: 'running' }), true);
+  assert.equal(canPushBack({ kind: 'timer', state: 'waiting' }), false);
+  assert.equal(
+    canPushBack({ kind: 'work', state: 'running', round: { number: 2 } }),
+    false
+  );
+  assert.deepEqual(
+    actions({ kind: 'work', state: 'open', ready: true }).slice(0, 2),
+    ['complete', 'pushback']
+  );
+});
+
+test('a held gate offers work in front of it or another way', () => {
+  assert.deepEqual(actions({ kind: 'wait', state: 'open', held: true }), [
+    'complete',
+    'front',
+    'instead',
+  ]);
+  assert.deepEqual(
+    actions({ kind: 'work', state: 'open', ready: false, held: true }),
+    ['front', 'instead']
+  );
+});
+
+test('a row names a rework step’s round, and a gate’s while it goes round', () => {
+  const nos = [{ number: 1 }, { number: 2 }];
+  assert.equal(roundOf({ state: 'open', round: { number: 2 } }), 2);
+  assert.equal(roundOf({ state: 'waiting', pushbacks: nos }), 3);
+  assert.equal(
+    roundOf({ state: 'open', held: true, pushbacks: nos }),
+    undefined
+  );
+  assert.equal(roundOf({ state: 'done', pushbacks: nos }), undefined);
+  assert.equal(roundOf({ state: 'open' }), undefined);
 });
 
 test('a wait step at its look is its owner’s turn', () => {
