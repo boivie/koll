@@ -1549,6 +1549,8 @@ export interface components {
     CreateStep: {
       /** @description Slugs of the steps of this task it comes after. */
       after?: string[] | null;
+      /** @description A step of this task the new one goes in front of: in its after, and just before it in its section. Leave section and position out. */
+      before?: string;
       description?: string;
       /** @description A wait step's due, unless within is given. */
       due?: string;
@@ -1571,6 +1573,8 @@ export interface components {
       position?: number;
       /** @description Required from agents. */
       reason?: string;
+      /** @description Prepared rework: the steps every pushback of this step adds in front of it. Not on a timer. */
+      rework?: components['schemas']['ReworkStep'][] | null;
       /** @description A section's slug; the first section when left out. */
       section?: string;
       /** @description Generated from the title when left out. */
@@ -1617,6 +1621,8 @@ export interface components {
       value: string;
     };
     DropStep: {
+      /** @description Slugs of the steps the plan goes on by instead: the unfinished steps after the dropped one, other than these, come after these. */
+      instead?: string[] | null;
       /** @description Why the step is no longer needed; required. */
       reason: string;
     };
@@ -1901,6 +1907,26 @@ export interface components {
       path: string;
       task: string;
     };
+    ReworkStep: {
+      description?: string;
+      /** @description A wait step's owner looks this often until its due, such as 1d. */
+      every?: string;
+      fields?: components['schemas']['FieldDef'][] | null;
+      /** @description A timer waits this long from its turn, such as 1d. */
+      for?: string;
+      /**
+       * @description work when left out; a wait step needs within, a timer for.
+       * @enum {string}
+       */
+      kind?: 'work' | 'wait' | 'timer';
+      /** @description A board member's handle, human or agent; left out, nobody. */
+      owner?: string;
+      /** @description The name the step gets at each pushback, with -2, -3 when it is taken; made from the title when left out. */
+      slug?: string;
+      title: string;
+      /** @description A wait step's due, counted from its turn, such as 2d. */
+      within?: string;
+    };
     Section: {
       /** @description board/task/section. */
       path: string;
@@ -2026,6 +2052,8 @@ export interface components {
       finished_by?: string;
       /** @description How long a timer waits from its turn, such as 2d. */
       for?: string;
+      /** @description While the step is dropped with instead: the paths of the steps that replaced it. */
+      instead?: string[] | null;
       /**
        * @description work: something a member does. wait: something outside Koll happens; its owner completes it. timer: time passes; the clock completes it.
        * @enum {string}
@@ -2039,6 +2067,8 @@ export interface components {
       /** @description board/task/step. */
       path: string;
       ready: boolean;
+      /** @description Prepared rework: the steps every pushback of this step adds in front of it. */
+      rework?: components['schemas']['ReworkStep'][] | null;
       section: string;
       slug: string;
       /**
@@ -2355,6 +2385,8 @@ export interface components {
       owner?: string;
       /** @description Required from agents. */
       reason?: string;
+      /** @description Replaces the prepared rework; empty removes it. Not on a timer, nor on a step in a round. */
+      rework?: components['schemas']['ReworkStep'][];
       title?: string;
       /** @description A timer's due. */
       until?: string;
@@ -3708,6 +3740,35 @@ export interface operations {
               kind?: 'work' | 'wait' | 'timer';
               /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
               owner?: string;
+              /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
+              rework?: {
+                /** @description Markdown: what to do. */
+                description?: string;
+                /** @description A wait step's owner looks this often until its due, such as 1d. */
+                every?: string;
+                /** @description Structured outputs filled when the step is completed. A timer has none. */
+                fields?: {
+                  /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                  key: string;
+                  label?: string;
+                  /** @description Fields are required unless optional. */
+                  optional?: boolean;
+                }[];
+                /** @description A timer waits this long from its turn, such as 1d. */
+                for?: string;
+                /**
+                 * @description work (the default), wait (needs within) or timer (needs for).
+                 * @enum {string}
+                 */
+                kind?: 'work' | 'wait' | 'timer';
+                /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                owner?: string;
+                /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
+                slug?: string;
+                title: string;
+                /** @description A wait step's due, counted from its turn, such as 2d. */
+                within?: string;
+              }[];
               /** @description Unique among the task's sections and steps; give one to name the step in after. Generated from the title when left out. */
               slug?: string;
               title: string;
@@ -4303,6 +4364,35 @@ export interface operations {
               kind?: 'work' | 'wait' | 'timer';
               /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
               owner?: string;
+              /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
+              rework?: {
+                /** @description Markdown: what to do. */
+                description?: string;
+                /** @description A wait step's owner looks this often until its due, such as 1d. */
+                every?: string;
+                /** @description Structured outputs filled when the step is completed. A timer has none. */
+                fields?: {
+                  /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                  key: string;
+                  label?: string;
+                  /** @description Fields are required unless optional. */
+                  optional?: boolean;
+                }[];
+                /** @description A timer waits this long from its turn, such as 1d. */
+                for?: string;
+                /**
+                 * @description work (the default), wait (needs within) or timer (needs for).
+                 * @enum {string}
+                 */
+                kind?: 'work' | 'wait' | 'timer';
+                /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                owner?: string;
+                /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
+                slug?: string;
+                title: string;
+                /** @description A wait step's due, counted from its turn, such as 2d. */
+                within?: string;
+              }[];
               /** @description Unique among the task's sections and steps; give one to name the step in after. Generated from the title when left out. */
               slug?: string;
               title: string;

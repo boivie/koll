@@ -174,7 +174,9 @@ CREATE TABLE sections (
 -- time_zone, the zone of whoever set them. overdue_at is when a wait step
 -- was reported past its current due, so it is reported once per due; moving
 -- the due or reopening the step clears it. session_id is the task session
--- a running step was claimed under, if any.
+-- a running step was claimed under, if any. rework is the step's prepared
+-- rework, the steps every pushback of it adds in front of it: a JSON list of
+-- step definitions, NULL when it has none.
 CREATE TABLE steps (
     id              INTEGER PRIMARY KEY,
     task_id         INTEGER NOT NULL REFERENCES tasks(id),
@@ -207,6 +209,7 @@ CREATE TABLE steps (
     time_zone       TEXT,
     overdue_at      TEXT,
     session_id      INTEGER REFERENCES task_sessions(id),
+    rework          TEXT,
     UNIQUE (task_id, slug),
     CHECK ((owner_kind = 'member') = (owner_member_id IS NOT NULL))
 ) STRICT;
@@ -333,6 +336,41 @@ CREATE TABLE comments (
     created_at TEXT    NOT NULL
 ) STRICT;
 CREATE INDEX comments_task ON comments(task_id, id);
+
+-- A pushback is a no that ended a gate's turn: the gate's number-th, which
+-- opened its round number+1. turn_started_at is when the turn it ended
+-- began; the note is the comment. A key names what came back, so the same
+-- answer pushes back once.
+CREATE TABLE pushbacks (
+    id              INTEGER PRIMARY KEY,
+    task_id         INTEGER NOT NULL REFERENCES tasks(id),
+    gate_id         INTEGER NOT NULL REFERENCES steps(id),
+    number          INTEGER NOT NULL CHECK (number >= 1),
+    turn_started_at TEXT    NOT NULL,
+    pushed_back_at  TEXT    NOT NULL,
+    pushed_back_by  INTEGER NOT NULL REFERENCES members(id),
+    comment_id      INTEGER NOT NULL REFERENCES comments(id),
+    key             TEXT,
+    UNIQUE (gate_id, number),
+    UNIQUE (gate_id, key)
+) STRICT;
+CREATE INDEX pushbacks_task ON pushbacks(task_id);
+
+-- round_steps puts a step in the round a pushback opened. A step is in at
+-- most one round, and stays in it.
+CREATE TABLE round_steps (
+    step_id     INTEGER PRIMARY KEY REFERENCES steps(id),
+    pushback_id INTEGER NOT NULL REFERENCES pushbacks(id)
+) STRICT;
+CREATE INDEX round_steps_pushback ON round_steps(pushback_id);
+
+-- replacements are the steps a step dropped with --instead named: the steps
+-- after it came after them instead.
+CREATE TABLE replacements (
+    step_id INTEGER NOT NULL REFERENCES steps(id),
+    by_id   INTEGER NOT NULL REFERENCES steps(id),
+    PRIMARY KEY (step_id, by_id)
+) STRICT, WITHOUT ROWID;
 
 -- Queries.
 

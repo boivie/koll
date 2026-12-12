@@ -110,6 +110,10 @@ type StepDetail struct {
 	After     []StepView
 	Waits     []WaitView     // every wait the step has had, oldest first
 	Artifacts []ArtifactView // the artifacts on the step, oldest first
+	Rework    []ReworkStep   // its prepared rework
+	// Instead are the slugs of the steps it was dropped in favour of
+	// (koll drop --instead), while it is dropped.
+	Instead []string
 }
 
 // plan is a task's plan, read for a view.
@@ -342,6 +346,25 @@ func (s *Service) StepDetail(ctx context.Context, actor Actor, ref SectionRef) (
 	for _, a := range all {
 		if a.Step == ref.Name {
 			d.Artifacts = append(d.Artifacts, a)
+		}
+	}
+	if d.Rework, err = reworkOf(d.Step.Step); err != nil {
+		return StepDetail{}, err
+	}
+	if d.Step.Step.State == StepDropped {
+		xs, err := s.store.Replacements(ctx, p.task.ID)
+		if err != nil {
+			return StepDetail{}, err
+		}
+		for _, x := range xs {
+			if x.StepID != d.Step.Step.ID {
+				continue
+			}
+			for _, st := range p.steps {
+				if st.Step.ID == x.ByID {
+					d.Instead = append(d.Instead, st.Step.Slug)
+				}
+			}
 		}
 	}
 	return d, nil

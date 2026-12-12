@@ -74,6 +74,8 @@ type Step struct {
 	// SessionID is the task session a running step was claimed under; 0
 	// for none. UpdateStep clears it with the claim.
 	SessionID int64
+	// Rework is the step's prepared rework as JSON, "" when it has none.
+	Rework    string
 	Version   int
 	CreatedBy int64
 	CreatedAt time.Time
@@ -269,7 +271,8 @@ func (r Reader) NameTaken(ctx context.Context, taskID int64, slug string) (bool,
 const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.description, s.state,
 	COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.due, COALESCE(s.claimed_by, 0), s.claimed_at,
 	COALESCE(s.finished_by, 0), s.finished_at, s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at,
-	s.kind, s.started_at, COALESCE(s.within, ''), COALESCE(s.every, ''), COALESCE(s.time_zone, ''), s.overdue_at, COALESCE(s.session_id, 0)`
+	s.kind, s.started_at, COALESCE(s.within, ''), COALESCE(s.every, ''), COALESCE(s.time_zone, ''), s.overdue_at, COALESCE(s.session_id, 0),
+	COALESCE(s.rework, '')`
 
 func scanStep(sc scanner) (Step, error) {
 	var s Step
@@ -277,7 +280,7 @@ func scanStep(sc scanner) (Step, error) {
 	var created, updated Time
 	err := sc.Scan(&s.ID, &s.TaskID, &s.Slug, &s.SectionID, &s.Position, &s.Title, &s.Description, &s.State,
 		&s.OwnerKind, &s.OwnerMemberID, &due, &s.ClaimedBy, &claimed, &s.FinishedBy, &finished, &s.DropReason, &s.Ready, &s.Version,
-		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone, &overdue, &s.SessionID)
+		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone, &overdue, &s.SessionID, &s.Rework)
 	s.Due, s.ClaimedAt, s.FinishedAt, s.StartedAt, s.OverdueAt = ptr(due), ptr(claimed), ptr(finished), ptr(started), ptr(overdue)
 	s.CreatedAt, s.UpdatedAt = created.Time, updated.Time
 	return s, err
@@ -306,11 +309,11 @@ func (r Reader) StepByID(ctx context.Context, id int64) (Step, error) {
 func (tx *Tx) InsertStep(ctx context.Context, s Step) (int64, error) {
 	res, err := tx.tx.ExecContext(ctx, `
 		INSERT INTO steps (task_id, slug, section_id, position, title, description, state, owner_kind,
-			owner_member_id, due, version, created_by, created_at, updated_at, kind, started_at, within, every, time_zone)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			owner_member_id, due, version, created_by, created_at, updated_at, kind, started_at, within, every, time_zone, rework)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.TaskID, s.Slug, s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
 		nullInt(s.OwnerMemberID), null(s.Due), s.Version, s.CreatedBy, T(s.CreatedAt), T(s.UpdatedAt),
-		kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone))
+		kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullString(s.Rework))
 	if err != nil {
 		return 0, fmt.Errorf("insert step: %w", err)
 	}
@@ -326,11 +329,11 @@ func (tx *Tx) UpdateStep(ctx context.Context, s Step) error {
 	return tx.exec(ctx, "update step", `
 		UPDATE steps SET section_id = ?, position = ?, title = ?, description = ?, state = ?, owner_kind = ?,
 			owner_member_id = ?, due = ?, claimed_by = ?, claimed_at = ?, finished_by = ?, finished_at = ?,
-			drop_reason = ?, version = ?, updated_at = ?, kind = ?, started_at = ?, within = ?, every = ?, time_zone = ?, session_id = ?
+			drop_reason = ?, version = ?, updated_at = ?, kind = ?, started_at = ?, within = ?, every = ?, time_zone = ?, session_id = ?, rework = ?
 		WHERE id = ?`,
 		s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
 		nullInt(s.OwnerMemberID), null(s.Due), nullInt(s.ClaimedBy), null(s.ClaimedAt), nullInt(s.FinishedBy), null(s.FinishedAt), s.DropReason, s.Version,
-		T(s.UpdatedAt), kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullInt(s.SessionID), s.ID)
+		T(s.UpdatedAt), kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullInt(s.SessionID), nullString(s.Rework), s.ID)
 }
 
 // kindOrWork is a step's kind as stored: a step written without one is work.
@@ -488,3 +491,66 @@ func (tx *Tx) FillField(ctx context.Context, stepID int64, key, value string, by
 }
 
 func nullString(s string) sql.Null[string] { return sql.Null[string]{V: s, Valid: s != ""} }
+
+// InRound reports whether a step is in a round: put in front of a gate
+// after one of its pushbacks.
+func (r Reader) InRound(ctx context.Context, stepID int64) (bool, error) {
+	var n int
+	err := r.q.QueryRowContext(ctx, `SELECT COUNT(*) FROM round_steps WHERE step_id = ?`, stepID).Scan(&n)
+	return n > 0, one("round", err)
+}
+
+// Replacement is one row of replacements: Step was dropped, and the steps
+// after it came after By instead.
+type Replacement struct {
+	StepID int64
+	ByID   int64
+}
+
+// Replacements lists what replaced a task's steps dropped with --instead.
+func (r Reader) Replacements(ctx context.Context, taskID int64) ([]Replacement, error) {
+	return list(ctx, r.q, "replacements", func(sc scanner) (Replacement, error) {
+		var x Replacement
+		return x, sc.Scan(&x.StepID, &x.ByID)
+	}, `
+		SELECT x.step_id, x.by_id FROM replacements x JOIN steps s ON s.id = x.step_id
+		WHERE s.task_id = ? ORDER BY x.step_id, x.by_id`, taskID)
+}
+
+// InsertReplacement records that the steps after a dropped step came after
+// by instead.
+func (tx *Tx) InsertReplacement(ctx context.Context, stepID, byID int64) error {
+	return tx.exec(ctx, "insert replacement",
+		`INSERT INTO replacements (step_id, by_id) VALUES (?, ?) ON CONFLICT DO NOTHING`, stepID, byID)
+}
+
+// Pushback is one row of pushbacks: a no that ended a gate's turn, the
+// gate's Number-th, which opened its round Number+1.
+type Pushback struct {
+	ID            int64
+	TaskID        int64
+	GateID        int64
+	Number        int
+	TurnStartedAt time.Time
+	PushedBackAt  time.Time
+	PushedBackBy  int64
+	CommentID     int64  // the note
+	Key           string // "" when the pusher gave none
+}
+
+// InsertPushback records a pushback and answers its id.
+func (tx *Tx) InsertPushback(ctx context.Context, p Pushback) (int64, error) {
+	res, err := tx.tx.ExecContext(ctx, `
+		INSERT INTO pushbacks (task_id, gate_id, number, turn_started_at, pushed_back_at, pushed_back_by, comment_id, key)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		p.TaskID, p.GateID, p.Number, T(p.TurnStartedAt), T(p.PushedBackAt), p.PushedBackBy, p.CommentID, nullString(p.Key))
+	if err != nil {
+		return 0, fmt.Errorf("insert pushback: %w", err)
+	}
+	return res.LastInsertId()
+}
+
+// AddRoundStep puts a step in the round a pushback opened.
+func (tx *Tx) AddRoundStep(ctx context.Context, stepID, pushbackID int64) error {
+	return tx.exec(ctx, "add round step", `INSERT INTO round_steps (step_id, pushback_id) VALUES (?, ?)`, stepID, pushbackID)
+}

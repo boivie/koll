@@ -629,3 +629,63 @@ UPDATE steps SET session_id = 1 WHERE id = 1;`); err != nil {
 		t.Fatal("a token took an unknown kind")
 	}
 }
+
+// Migration 8 adds pushbacks, rounds, replacements and prepared rework: a
+// task from before reads with none of them, and a gate's keys are its own.
+func TestMigration8_PushbacksRoundsAndRework(t *testing.T) {
+	const at = "2027-01-04T09:00:00.000000000Z"
+	db := migrateFrom(t, migrations, 7, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`
+INSERT INTO members (id, handle, display_name, kind, created_at) VALUES (1, 'ada', 'Ada', 'human', '` + at + `');
+INSERT INTO boards (id, slug, name, created_at) VALUES (1, 'home', 'Home', '` + at + `');
+INSERT INTO tasks (id, board_id, slug, title, state, driver_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'paint', 'Paint the house', 'active', 1, 1, '` + at + `', '` + at + `');
+INSERT INTO sections (id, task_id, slug, title, position) VALUES (1, 1, 'main', '', 1);
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, created_by, created_at, updated_at) VALUES
+  (1, 1, 'order', 1, 1, 'Order paint', 'done', 1, '` + at + `', '` + at + `');
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, kind, due, started_at, created_by, created_at, updated_at) VALUES
+  (2, 1, 'delivered', 1, 2, 'Paint delivered', 'waiting', 'wait', '2027-02-01T00:00:00.000000000Z', '` + at + `', 1, '` + at + `', '` + at + `');
+INSERT INTO step_after (step_id, after_step_id) VALUES (2, 1);
+INSERT INTO comments (id, task_id, step_id, author_id, body, created_at) VALUES (1, 1, 2, 1, 'Out of Falu red', '` + at + `');
+`); err != nil {
+			t.Fatal(err)
+		}
+	}, 8)
+	ctx := context.Background()
+	r := Reader{q: db}
+	steps, err := r.Steps(ctx, 1)
+	if err != nil || len(steps) != 2 {
+		t.Fatalf("steps %v, %v", steps, err)
+	}
+	for _, s := range steps {
+		if s.Rework != "" {
+			t.Errorf("step %s has rework %q", s.Slug, s.Rework)
+		}
+		if in, err := r.InRound(ctx, s.ID); err != nil || in {
+			t.Errorf("step %s in a round: %v, %v", s.Slug, in, err)
+		}
+	}
+	if x, err := r.Replacements(ctx, 1); err != nil || len(x) != 0 {
+		t.Errorf("replacements %v, %v", x, err)
+	}
+	if n := count(t, db, "pushbacks"); n != 0 {
+		t.Errorf("%d pushbacks", n)
+	}
+	if _, err := db.Exec(`
+UPDATE steps SET rework = '[{"title":"Find another store"}]' WHERE id = 2;
+INSERT INTO pushbacks (id, task_id, gate_id, number, turn_started_at, pushed_back_at, pushed_back_by, comment_id, key) VALUES
+  (1, 1, 2, 1, '` + at + `', '` + at + `', 1, 1, 'mail-1'),
+  (2, 1, 2, 2, '` + at + `', '` + at + `', 1, 1, NULL),
+  (3, 1, 2, 3, '` + at + `', '` + at + `', 1, 1, NULL);
+INSERT INTO round_steps (step_id, pushback_id) VALUES (1, 1);
+INSERT INTO replacements (step_id, by_id) VALUES (2, 1);`); err != nil {
+		t.Fatalf("a pushback, a round and a replacement: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO pushbacks (task_id, gate_id, number, turn_started_at, pushed_back_at, pushed_back_by, comment_id, key)
+		VALUES (1, 2, 4, '` + at + `', '` + at + `', 1, 1, 'mail-1')`); err == nil {
+		t.Error("a gate took the same key twice")
+	}
+	if _, err := db.Exec(`INSERT INTO round_steps (step_id, pushback_id) VALUES (1, 2)`); err == nil {
+		t.Error("a step went in two rounds")
+	}
+}

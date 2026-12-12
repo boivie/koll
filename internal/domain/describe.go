@@ -60,6 +60,9 @@ func describe(kind string, d map[string]any) string {
 		}
 		return "deleted section " + str("section")
 	case "step.added":
+		if b := str("before"); b != "" {
+			return fmt.Sprintf("added step %s before %s (owner %s)", step, b, owner("owner"))
+		}
 		return fmt.Sprintf("added step %s (owner %s)", step, owner("owner"))
 	case "step.edited":
 		out := fmt.Sprintf("edited step %s: %s", step, list("changed"))
@@ -85,6 +88,9 @@ func describe(kind string, d map[string]any) string {
 	case "step.completion_failed":
 		return fmt.Sprintf("could not complete %s: missing %s", step, list("missing"))
 	case "step.dropped":
+		if in := list("instead"); in != "" {
+			return fmt.Sprintf("dropped %s, instead %s", step, in)
+		}
 		return "dropped " + step
 	case "step.reopened":
 		return "reopened " + step

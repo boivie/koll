@@ -833,14 +833,56 @@ func parseFields(specs []string) ([]types.FieldDef, error) {
 
 const fieldFlagHelp = "a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable)"
 
+// readRework reads a prepared rework file (or stdin for -): a YAML or JSON
+// list of steps, as under rework in a plan document. Keys a rework step
+// does not take are refused here, before anything is sent.
+func (a *app) readRework(file string) ([]types.ReworkStep, error) {
+	var b []byte
+	var err error
+	if file == "-" {
+		b, err = io.ReadAll(a.env.Stdin)
+	} else {
+		b, err = os.ReadFile(file)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read the rework: %w", err)
+	}
+	var v any
+	if err := yaml.Unmarshal(b, &v); err != nil {
+		return nil, usagef("--rework %s is not valid YAML or JSON: %v", file, err)
+	}
+	list, ok := v.([]any)
+	if !ok {
+		return nil, usagef("--rework %s: write a list of steps, each with a title, as under rework in a plan document", file)
+	}
+	out := make([]types.ReworkStep, len(list))
+	for i, item := range list {
+		j, err := json.Marshal(item)
+		if err != nil {
+			return nil, usagef("--rework %s: rework[%d] cannot be read: %v", file, i, err)
+		}
+		dec := json.NewDecoder(bytes.NewReader(j))
+		dec.DisallowUnknownFields()
+		if err := dec.Decode(&out[i]); err != nil {
+			return nil, usagef("--rework %s: rework[%d]: %v; a rework step takes slug, title, description, owner, kind, within, every, for and fields (no after, due or until)",
+				file, i, strings.TrimPrefix(err.Error(), "json: "))
+		}
+	}
+	return out, nil
+}
+
+const reworkFlagHelp = "a file (- for stdin) with the step's prepared rework: a YAML list of steps that every pushback of it adds in front of it, as under rework in a plan document"
+
 func (a *app) stepAddCmd() *cobra.Command {
 	var in types.CreateStep
 	var fields []string
+	var rework string
 	cmd := &cobra.Command{
 		Use:   "add <task> <title>",
 		Short: "Add a step to a task's plan",
 		Long: `Add a step to a task's plan, last in the first section unless --section and
---position say otherwise. Write --description as what to do, ending "Done
+--position say otherwise, or in front of a step with --before: that step
+then comes after it. Write --description as what to do, ending "Done
 when: …". Give it an --owner, --after for the steps it comes after (it is
 ready only once they are done or dropped), and a --field for each output
 later steps or humans need. Agents give --reason. To add several steps at
@@ -855,12 +897,18 @@ once, use koll plan apply.
          its owner look that often until then
   timer  time passes (--for from its turn, or --until a time) and the
          clock completes it: put one in front of a step that must not
-         start before a date`,
+         start before a date
+
+--rework gives the step prepared rework: a file with a YAML list of steps,
+as under rework in a plan document, that every pushback of the step adds
+in front of it.`,
 		Example: `  koll step add house/paint-the-house "Call the painters" --owner agent --field quotes --field "notes?" --description "Ask three painters for quotes. Done when: three quotes are in." --reason "need quotes to choose"
   # A wait step, named by the event
   koll step add house/paint-the-house "Painters send their quotes" --kind wait --owner victor --after call-the-painters --within 5d --every 1d --reason "quotes come by email"
   # A timer: the step after it is not ready before May 1
-  koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"`,
+  koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
+  # In front of a step: it comes after the new one
+  koll step add house/paint-the-house "Find a store with Falu red" --before paint-delivered --reason "Färgbutiken is out"`,
 		Args: exactArgs("<task>", "<title>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in.Title = args[1]
@@ -868,7 +916,13 @@ once, use koll plan apply.
 			if in.Fields, err = parseFields(fields); err != nil {
 				return err
 			}
+			if rework != "" {
+				if in.Rework, err = a.readRework(rework); err != nil {
+					return err
+				}
+			}
 			in.Section = lastPart(in.Section)
+			in.Before = lastPart(in.Before)
 			c, err := a.client()
 			if err != nil {
 				return err
@@ -905,22 +959,25 @@ once, use koll plan apply.
 	f.StringVar(&in.Every, "every", "", everyFlagHelp)
 	f.StringVar(&in.For, "for", "", forFlagHelp)
 	f.StringVar(&in.Until, "until", "", untilFlagHelp)
+	f.StringVar(&in.Before, "before", "", "a step of this task to put it in front of: that step comes after it, and it goes just before it in its section")
+	f.StringVar(&rework, "rework", "", reworkFlagHelp)
 	f.StringVar(&in.Reason, "reason", "", "why (required from agents)")
 	return cmd
 }
 
 func (a *app) stepEditCmd() *cobra.Command {
 	var in types.UpdateStep
-	var title, desc, owner, due, kind, within, every, forD, until string
+	var title, desc, owner, due, kind, within, every, forD, until, rework string
 	var after, fields []string
-	var noFields bool
+	var noFields, noRework bool
 	cmd := &cobra.Command{
 		Use:   "edit <step>",
 		Short: "Change a step; flags left out leave it as it is",
 		Long: `Change a step; flags left out leave it as it is. --description needs
 --version, the step's version you last read (koll show <step> prints it),
 and is refused (conflict) if the step has changed since. --after and --field
-replace the whole list. --kind, --for and --within change only before the
+replace the whole list, and --rework the step's prepared rework (--no-rework
+removes it). --kind, --for and --within change only before the
 step's first turn. Fix a plan whose order is wrong with --after. Agents
 cannot edit a done step, and give --reason.`,
 		Example: `  koll step edit house/paint-the-house/book-painter --after compare-quotes --reason "book only once quotes are compared"
@@ -960,6 +1017,18 @@ cannot edit a done step, and give --reason.`,
 					return err
 				}
 				in.Fields = &defs
+			}
+			switch {
+			case noRework && f.Changed("rework"):
+				return usagef("--rework and --no-rework cannot be used together")
+			case noRework:
+				in.Rework = &[]types.ReworkStep{}
+			case f.Changed("rework"):
+				list, err := a.readRework(rework)
+				if err != nil {
+					return err
+				}
+				in.Rework = &list
 			}
 			for _, p := range []struct {
 				flag string
@@ -1006,6 +1075,8 @@ cannot edit a done step, and give --reason.`,
 	f.StringVar(&every, "every", "", everyFlagHelp+`; "" stops the looks`)
 	f.StringVar(&forD, "for", "", forFlagHelp+"; only before its turn")
 	f.StringVar(&until, "until", "", "a timer's due: when it is completed, such as 2027-05-01")
+	f.StringVar(&rework, "rework", "", reworkFlagHelp+"; replaces what it has")
+	f.BoolVar(&noRework, "no-rework", false, "remove the step's prepared rework")
 	f.StringVar(&in.Reason, "reason", "", "why (required from agents)")
 	return cmd
 }
@@ -1175,22 +1246,41 @@ finish in one go, use koll complete --field.`,
 
 func (a *app) dropCmd() *cobra.Command {
 	var reason string
+	var instead []string
 	cmd := &cobra.Command{
 		Use:   "drop <step>",
 		Short: "Drop a step that is no longer needed, saying why",
 		Long: `Drop a step that is no longer needed: any wait or ask on it ends, and the
 steps after it no longer wait for it. Everyone gives --reason. A done step
 cannot be dropped, and an agent cannot drop a step someone else holds.
-koll reopen brings a dropped step back.`,
-		Example: `  koll drop house/paint-the-house/scaffold --reason "the painter brings their own"`,
-		Args:    exactArgs("<step>"),
+koll reopen brings a dropped step back.
+
+When the plan goes another way rather than on without the step, --instead
+names the steps of the other route (add them first): the unfinished steps
+after the dropped one, other than those, come after them instead, so they
+still wait for what they needed.`,
+		Example: `  koll drop house/paint-the-house/scaffold --reason "the painter brings their own"
+  # Another route: the steps after paint-delivered come after the new step
+  koll drop house/fence/paint-delivered --instead fetch-the-paint-at-bauhaus --reason "Färgbutiken is out of Falu red"`,
+		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return a.onStep(cmd, args[0], http.MethodPost, "/drop", types.DropStep{Reason: reason}, func(w io.Writer, s types.Step) {
+			in := types.DropStep{Reason: reason}
+			for _, s := range instead {
+				if s = strings.TrimSpace(s); s != "" {
+					in.Instead = append(in.Instead, lastPart(s))
+				}
+			}
+			return a.onStep(cmd, args[0], http.MethodPost, "/drop", in, func(w io.Writer, s types.Step) {
+				if len(s.Instead) > 0 {
+					fmt.Fprintf(w, "dropped %s, instead %s\n", s.Path, strings.Join(s.Instead, ", "))
+					return
+				}
 				fmt.Fprintf(w, "dropped %s\n", s.Path)
 			})
 		},
 	}
 	cmd.Flags().StringVar(&reason, "reason", "", "why it is no longer needed (required)")
+	cmd.Flags().StringSliceVar(&instead, "instead", nil, "steps of this task the steps after it come after instead (comma-separated or repeated)")
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd
 }

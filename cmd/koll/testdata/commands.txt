@@ -1,4 +1,4 @@
-min_client_version 0.4.0
+min_client_version 0.5.0
 koll [--json bool]
 koll ack <task>
 koll answer <step> <answer>
@@ -23,7 +23,7 @@ koll decision set <task> <key> <value> [--reason string]
 koll decision unset <task> <key> [--reason string]
 koll driver
 koll driver set <task> <handle> [--reason string]
-koll drop <step> [--reason string]
+koll drop <step> [--instead stringSlice, --reason string]
 koll field
 koll field set <step> <key> <value> [--version int]
 koll log <task> [--before int64, --limit int]
@@ -49,8 +49,8 @@ koll session show
 koll session start <task> [--label string]
 koll show <task-or-step>
 koll step
-koll step add <task> <title> [--after stringSlice, --description string, --due string, --every string, --field stringArray, --for string, --kind string, --owner string, --position int, --reason string, --section string, --slug string, --until string, --within string]
-koll step edit <step> [--after stringSlice, --description string, --due string, --every string, --field stringArray, --for string, --kind string, --no-fields bool, --owner string, --reason string, --title string, --until string, --version int, --within string]
+koll step add <task> <title> [--after stringSlice, --before string, --description string, --due string, --every string, --field stringArray, --for string, --kind string, --owner string, --position int, --reason string, --rework string, --section string, --slug string, --until string, --within string]
+koll step edit <step> [--after stringSlice, --description string, --due string, --every string, --field stringArray, --for string, --kind string, --no-fields bool, --no-rework bool, --owner string, --reason string, --rework string, --title string, --until string, --version int, --within string]
 koll step move <step> [--position int, --reason string, --section string]
 koll summary
 koll summary set <task> <summary> [--version int]

@@ -149,6 +149,30 @@ func toStep(d domain.StepDetail) types.Step {
 	for _, a := range d.After {
 		out.After = append(out.After, toStepSummary(taskPath, a))
 	}
+	for _, r := range d.Rework {
+		fields := make([]types.FieldDef, len(r.Fields))
+		for i, f := range r.Fields {
+			fields[i] = types.FieldDef{Key: f.Key, Label: f.Label, Optional: f.Optional}
+		}
+		out.Rework = append(out.Rework, types.ReworkStep{Slug: r.Slug, Title: r.Title, Description: r.Description, Owner: r.Owner,
+			Fields: fields, Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For})
+	}
+	for _, sl := range d.Instead {
+		out.Instead = append(out.Instead, taskPath+"/"+sl)
+	}
+	return out
+}
+
+func toReworkSteps(in []types.ReworkStep) []domain.ReworkStep {
+	out := make([]domain.ReworkStep, len(in))
+	for i, r := range in {
+		fields := make([]domain.DocField, len(r.Fields))
+		for j, f := range r.Fields {
+			fields[j] = domain.DocField{Key: f.Key, Label: f.Label, Optional: f.Optional}
+		}
+		out[i] = domain.ReworkStep{Slug: r.Slug, Title: r.Title, Description: r.Description, Owner: r.Owner,
+			Fields: fields, Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For}
+	}
 	return out
 }
 
@@ -344,7 +368,8 @@ func (s *server) registerTasks(a huma.API) {
 			sl, err := s.svc.AddStep(ctx, actor(ctx), in.ref(), domain.NewStep{
 				Title: b.Title, Slug: b.Slug, Section: b.Section, Position: b.Position, After: b.After, Owner: b.Owner,
 				Due: b.Due, Description: b.Description, Fields: toFieldDefs(b.Fields),
-				Kind: b.Kind, Within: b.Within, Every: b.Every, For: b.For, Until: b.Until, Reason: b.Reason,
+				Kind: b.Kind, Within: b.Within, Every: b.Every, For: b.For, Until: b.Until, Before: b.Before,
+				Rework: toReworkSteps(b.Rework), Reason: b.Reason,
 			})
 			return s.step(ctx, domain.SectionRef{Board: in.Board, Task: in.Task, Name: sl}, err)
 		})
@@ -362,6 +387,10 @@ func (s *server) registerTasks(a huma.API) {
 			if b.Fields != nil {
 				defs := toFieldDefs(*b.Fields)
 				e.Fields = &defs
+			}
+			if b.Rework != nil {
+				rework := toReworkSteps(*b.Rework)
+				e.Rework = &rework
 			}
 			return s.step(ctx, in.ref(), s.svc.EditStep(ctx, actor(ctx), in.ref(), e))
 		})
@@ -401,7 +430,7 @@ func (s *server) registerTasks(a huma.API) {
 
 	huma.Register(a, taskOp("drop-step", http.MethodPost, "/steps/{step}/drop", "Drop a step that is no longer needed"),
 		func(ctx context.Context, in *stepInput[types.DropStep]) (*body[types.Step], error) {
-			return s.step(ctx, in.ref(), s.svc.DropStep(ctx, actor(ctx), in.ref(), in.Body.Reason))
+			return s.step(ctx, in.ref(), s.svc.DropStepInstead(ctx, actor(ctx), in.ref(), in.Body.Reason, in.Body.Instead))
 		})
 
 	huma.Register(a, taskOp("reopen-step", http.MethodPost, "/steps/{step}/reopen", "Put a done (humans only) or dropped step back to open"),

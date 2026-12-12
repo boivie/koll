@@ -539,12 +539,15 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 		}
 		var op string
 		var err error
-		switch rng.IntN(21) {
+		switch rng.IntN(24) {
 		case 0, 1:
 			op = "add step"
 			ns := NewStep{Title: fmt.Sprintf("Step %d", i), After: after, Reason: "r"}
 			if rng.IntN(2) == 0 {
 				ns.Fields = []FieldDef{{Key: "out"}}
+			}
+			if rng.IntN(4) == 0 {
+				ns.Rework = []ReworkStep{{Title: "Rework", Owner: pick(handles)}}
 			}
 			_, err = w.s.AddStep(w.ctx, as, ref, ns)
 		case 2:
@@ -659,7 +662,27 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 			if rng.IntN(2) == 0 {
 				steps[0].Kind, steps[0].Until = StepKindTimer, fmt.Sprintf("+%dm", 1+rng.IntN(120))
 			}
+			if rng.IntN(3) == 0 {
+				steps[1].Rework = []ReworkStep{{Title: "Rework", Owner: pick(handles)}, {Title: "Check", Kind: StepKindWait, Within: "1h"}}
+			}
 			err = w.s.ApplyPlan(w.ctx, as, ref, Document{Sections: []DocSection{{Slug: "steps", Steps: steps}}}, "r")
+		case 21:
+			op = "add step before"
+			ns := NewStep{Title: fmt.Sprintf("Before %d", i), After: after, Before: step.Name, Owner: pick(handles), Reason: "r"}
+			if rng.IntN(3) == 0 {
+				ns.Kind, ns.Within = StepKindWait, fmt.Sprintf("%dm", 1+rng.IntN(120))
+			}
+			_, err = w.s.AddStep(w.ctx, as, ref, ns)
+		case 22:
+			op = "drop instead"
+			err = w.s.DropStepInstead(w.ctx, as, step, "r", after)
+		case 23:
+			op = "edit rework"
+			rework := []ReworkStep{}
+			if rng.IntN(3) > 0 {
+				rework = append(rework, ReworkStep{Title: "Rework", Owner: pick(handles), Fields: []DocField{{Key: "out"}}})
+			}
+			err = w.s.EditStep(w.ctx, as, step, StepEdit{Rework: &rework, Reason: "r"})
 		}
 		if err != nil {
 			var e *Error

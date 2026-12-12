@@ -297,3 +297,44 @@ func TestTaskTime(t *testing.T) {
 		t.Fatalf("outsider: %d %s", r.status, r.body)
 	}
 }
+
+// A step takes prepared rework, a step goes in front of another with
+// before, and a drop names what the plan goes on by instead.
+func TestSteps_ReworkBeforeAndInstead(t *testing.T) {
+	f, victor, _, _ := taskFixture(t)
+	base := "/api/v1/boards/house/tasks/fence"
+	f.do("POST", "/api/v1/boards/house/tasks", req{token: victor, body: types.CreateTask{Title: "Fence"}})
+	r := f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Paint delivered", Kind: "wait", Within: "2d",
+		Rework: []types.ReworkStep{{Title: "Find another store", Owner: "victor"}}}})
+	if s := decode[types.Step](t, r); r.status != http.StatusCreated || len(s.Rework) != 1 || s.Rework[0].Title != "Find another store" {
+		t.Fatalf("add with rework: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps", req{token: victor, body: map[string]any{"title": "X",
+		"rework": []any{map[string]any{"title": "A", "after": []string{"paint-delivered"}}}}})
+	if r.status != http.StatusUnprocessableEntity {
+		t.Fatalf("rework with after: %d %s", r.status, r.body)
+	}
+	f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Paint the fence", After: []string{"paint-delivered"}}})
+	r = f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Order paint", Before: "paint-delivered"}})
+	if s := decode[types.Step](t, r); r.status != http.StatusCreated || s.Section != "steps" {
+		t.Fatalf("add before: %d %s", r.status, r.body)
+	}
+	r = f.do("GET", base+"/steps/paint-delivered", req{token: victor})
+	if s := decode[types.Step](t, r); len(s.After) != 1 || s.After[0].Path != "house/fence/order-paint" {
+		t.Fatalf("gate: %d %s", r.status, r.body)
+	}
+	none := []types.ReworkStep{}
+	r = f.do("PATCH", base+"/steps/paint-delivered", req{token: victor, body: types.UpdateStep{Rework: &none}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Rework != nil {
+		t.Fatalf("remove rework: %d %s", r.status, r.body)
+	}
+	f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Fetch at Bauhaus"}})
+	r = f.do("POST", base+"/steps/paint-delivered/drop", req{token: victor, body: types.DropStep{Reason: "out of stock", Instead: []string{"fetch-at-bauhaus"}}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || len(s.Instead) != 1 || s.Instead[0] != "house/fence/fetch-at-bauhaus" {
+		t.Fatalf("drop instead: %d %s", r.status, r.body)
+	}
+	r = f.do("GET", base+"/steps/paint-the-fence", req{token: victor})
+	if s := decode[types.Step](t, r); len(s.After) != 1 || s.After[0].Path != "house/fence/fetch-at-bauhaus" {
+		t.Fatalf("moved: %d %s", r.status, r.body)
+	}
+}

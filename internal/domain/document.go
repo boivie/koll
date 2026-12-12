@@ -72,6 +72,9 @@ type DocStep struct {
 	Every       string     `json:"every"`
 	For         string     `json:"for"`
 	Until       string     `json:"until"`
+	// Rework is the step's prepared rework; the schema keeps after, due,
+	// until and rework out of its entries.
+	Rework []ReworkStep `json:"rework"`
 }
 
 // timing is the step's kind and times, as NewStep takes them.
@@ -442,6 +445,14 @@ func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (doc
 			if err := dc.add(s.loc+".kind", checkTimerShape(tm.kind, ownerKind, len(st.Fields))); err != nil {
 				return dp, err
 			}
+			if tm.kind == StepKindTimer && len(st.Rework) > 0 {
+				_ = dc.add(s.loc+".rework", errReworkOnTimer())
+			}
+		}
+		for k, rs := range st.Rework {
+			if _, err := c.checkReworkStep(tc, rs); dc.add(fmt.Sprintf("%s.rework[%d]", s.loc, k), err) != nil {
+				return dp, err
+			}
 		}
 		for k, a := range st.After {
 			aloc := fmt.Sprintf("%s.after[%d]", s.loc, k)
@@ -569,7 +580,7 @@ func (c *cmd) applyPlan(pc *planCtx, dp docPlan, skipFirst bool, reason string) 
 		ns := NewStep{
 			Title: st.Title, Slug: s.slug, Section: dp.sections[s.sec].slug, Position: pos, After: st.After,
 			Owner: st.Owner, Due: st.Due, Description: st.Description, Fields: fieldDefs(st.Fields),
-			Kind: st.Kind, Within: st.Within, Every: st.Every, For: st.For, Until: st.Until, Reason: reason,
+			Kind: st.Kind, Within: st.Within, Every: st.Every, For: st.For, Until: st.Until, Rework: st.Rework, Reason: reason,
 		}
 		if _, err := c.addStep(pc, ns); err != nil {
 			return err

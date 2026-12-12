@@ -125,6 +125,49 @@
                 "until": {
                   "type": "string",
                   "description": "A timer waits until this time, such as 2027-05-01."
+                },
+                "rework": {
+                  "type": "array",
+                  "description": "Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer.",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["title"],
+                    "properties": {
+                      "slug": {
+                        "type": "string",
+                        "description": "The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out."
+                      },
+                      "title": { "type": "string" },
+                      "description": { "type": "string", "description": "Markdown: what to do." },
+                      "owner": {
+                        "type": "string",
+                        "description": "A board member's handle, human (any human) or agent (any agent). Left out, nobody."
+                      },
+                      "fields": {
+                        "type": "array",
+                        "description": "Structured outputs filled when the step is completed. A timer has none.",
+                        "items": {
+                          "type": "object",
+                          "additionalProperties": false,
+                          "required": ["key"],
+                          "properties": {
+                            "key": { "type": "string", "description": "snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url." },
+                            "label": { "type": "string" },
+                            "optional": { "type": "boolean", "description": "Fields are required unless optional." }
+                          }
+                        }
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": ["work", "wait", "timer"],
+                        "description": "work (the default), wait (needs within) or timer (needs for)."
+                      },
+                      "within": { "type": "string", "description": "A wait step's due, counted from its turn, such as 2d." },
+                      "every": { "type": "string", "description": "A wait step's owner looks this often until its due, such as 1d." },
+                      "for": { "type": "string", "description": "A timer waits this long from its turn, such as 1d." }
+                    }
+                  }
                 }
               }
             }

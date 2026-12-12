@@ -361,6 +361,8 @@ type Step struct {
 	Wait        *Wait         `json:"wait,omitempty" doc:"While the step is waiting: what on."`
 	PastWaits   []Wait        `json:"past_waits" doc:"The waits the step had before, oldest first, with any answers."`
 	Artifacts   []Artifact    `json:"artifacts" doc:"The artifacts on the step, oldest first, without a note's text."`
+	Rework      []ReworkStep  `json:"rework,omitempty" doc:"Prepared rework: the steps every pushback of this step adds in front of it."`
+	Instead     []string      `json:"instead,omitempty" doc:"While the step is dropped with instead: the paths of the steps that replaced it."`
 	Version     int           `json:"version" doc:"Send this back to change the description."`
 	CreatedBy   string        `json:"created_by"`
 	CreatedAt   time.Time     `json:"created_at"`
@@ -390,6 +392,20 @@ type FieldDef struct {
 	Key      string `json:"key" doc:"snake_case, such as call_notes."`
 	Label    string `json:"label,omitempty"`
 	Optional bool   `json:"optional,omitempty" doc:"Fields are required unless optional."`
+}
+
+// ReworkStep is one step of a step's prepared rework, as in a plan
+// document: a step without after, due or until.
+type ReworkStep struct {
+	Slug        string     `json:"slug,omitempty" doc:"The name the step gets at each pushback, with -2, -3 when it is taken; made from the title when left out."`
+	Title       string     `json:"title"`
+	Description string     `json:"description,omitempty"`
+	Owner       string     `json:"owner,omitempty" doc:"A board member's handle, human or agent; left out, nobody."`
+	Fields      []FieldDef `json:"fields,omitempty"`
+	Kind        string     `json:"kind,omitempty" enum:"work,wait,timer" doc:"work when left out; a wait step needs within, a timer for."`
+	Within      string     `json:"within,omitempty" doc:"A wait step's due, counted from its turn, such as 2d."`
+	Every       string     `json:"every,omitempty" doc:"A wait step's owner looks this often until its due, such as 1d."`
+	For         string     `json:"for,omitempty" doc:"A timer waits this long from its turn, such as 1d."`
 }
 
 // CreateTask is POST /boards/{board}/tasks without a plan: the task-level
@@ -454,39 +470,42 @@ type MoveSection struct {
 
 // CreateStep is POST /boards/{board}/tasks/{task}/steps.
 type CreateStep struct {
-	Title       string     `json:"title"`
-	Slug        string     `json:"slug,omitempty" doc:"Generated from the title when left out."`
-	Section     string     `json:"section,omitempty" doc:"A section's slug; the first section when left out."`
-	Position    int        `json:"position,omitempty" doc:"1 is first in the section; left out, the step goes last."`
-	After       []string   `json:"after,omitempty" doc:"Slugs of the steps of this task it comes after."`
-	Owner       string     `json:"owner,omitempty" doc:"A board member's handle, human or agent; left out, nobody."`
-	Due         string     `json:"due,omitempty" doc:"A wait step's due, unless within is given."`
-	Description string     `json:"description,omitempty"`
-	Fields      []FieldDef `json:"fields,omitempty"`
-	Kind        string     `json:"kind,omitempty" enum:"work,wait,timer" doc:"work when left out. A wait step needs due or within; a timer for or until, and has no owner or fields."`
-	Within      string     `json:"within,omitempty" doc:"A wait step's due, counted from its turn, such as 5d."`
-	Every       string     `json:"every,omitempty" doc:"A wait step's owner looks this often until its due, such as 2d."`
-	For         string     `json:"for,omitempty" doc:"A timer waits this long from its turn, such as 2d."`
-	Until       string     `json:"until,omitempty" doc:"A timer waits until this time, such as 2027-05-01."`
-	Reason      string     `json:"reason,omitempty" doc:"Required from agents."`
+	Title       string       `json:"title"`
+	Slug        string       `json:"slug,omitempty" doc:"Generated from the title when left out."`
+	Section     string       `json:"section,omitempty" doc:"A section's slug; the first section when left out."`
+	Position    int          `json:"position,omitempty" doc:"1 is first in the section; left out, the step goes last."`
+	After       []string     `json:"after,omitempty" doc:"Slugs of the steps of this task it comes after."`
+	Owner       string       `json:"owner,omitempty" doc:"A board member's handle, human or agent; left out, nobody."`
+	Due         string       `json:"due,omitempty" doc:"A wait step's due, unless within is given."`
+	Description string       `json:"description,omitempty"`
+	Fields      []FieldDef   `json:"fields,omitempty"`
+	Kind        string       `json:"kind,omitempty" enum:"work,wait,timer" doc:"work when left out. A wait step needs due or within; a timer for or until, and has no owner or fields."`
+	Within      string       `json:"within,omitempty" doc:"A wait step's due, counted from its turn, such as 5d."`
+	Every       string       `json:"every,omitempty" doc:"A wait step's owner looks this often until its due, such as 2d."`
+	For         string       `json:"for,omitempty" doc:"A timer waits this long from its turn, such as 2d."`
+	Until       string       `json:"until,omitempty" doc:"A timer waits until this time, such as 2027-05-01."`
+	Before      string       `json:"before,omitempty" doc:"A step of this task the new one goes in front of: in its after, and just before it in its section. Leave section and position out."`
+	Rework      []ReworkStep `json:"rework,omitempty" doc:"Prepared rework: the steps every pushback of this step adds in front of it. Not on a timer."`
+	Reason      string       `json:"reason,omitempty" doc:"Required from agents."`
 }
 
 // UpdateStep is PATCH /boards/{board}/tasks/{task}/steps/{step}. A field
 // left out stays as it is.
 type UpdateStep struct {
-	Version     int         `json:"version,omitempty" doc:"The step's version you last read: required to change the description, checked whenever given."`
-	Title       *string     `json:"title,omitempty"`
-	Description *string     `json:"description,omitempty"`
-	Owner       *string     `json:"owner,omitempty" doc:"Empty unassigns the step."`
-	Due         *string     `json:"due,omitempty" doc:"Empty clears it."`
-	After       *[]string   `json:"after,omitempty" doc:"Replaces the list; empty clears it."`
-	Fields      *[]FieldDef `json:"fields,omitempty" doc:"Replaces the definitions; a field whose key stays keeps its value."`
-	Kind        *string     `json:"kind,omitempty" enum:"work,wait,timer" doc:"Only before the step's first turn."`
-	Within      *string     `json:"within,omitempty" doc:"A wait step's due counted from its turn; only before its turn."`
-	Every       *string     `json:"every,omitempty" doc:"How often a wait step's owner looks; empty stops the looks."`
-	For         *string     `json:"for,omitempty" doc:"How long a timer waits from its turn; only before its turn."`
-	Until       *string     `json:"until,omitempty" doc:"A timer's due."`
-	Reason      string      `json:"reason,omitempty" doc:"Required from agents."`
+	Version     int           `json:"version,omitempty" doc:"The step's version you last read: required to change the description, checked whenever given."`
+	Title       *string       `json:"title,omitempty"`
+	Description *string       `json:"description,omitempty"`
+	Owner       *string       `json:"owner,omitempty" doc:"Empty unassigns the step."`
+	Due         *string       `json:"due,omitempty" doc:"Empty clears it."`
+	After       *[]string     `json:"after,omitempty" doc:"Replaces the list; empty clears it."`
+	Fields      *[]FieldDef   `json:"fields,omitempty" doc:"Replaces the definitions; a field whose key stays keeps its value."`
+	Kind        *string       `json:"kind,omitempty" enum:"work,wait,timer" doc:"Only before the step's first turn."`
+	Within      *string       `json:"within,omitempty" doc:"A wait step's due counted from its turn; only before its turn."`
+	Every       *string       `json:"every,omitempty" doc:"How often a wait step's owner looks; empty stops the looks."`
+	For         *string       `json:"for,omitempty" doc:"How long a timer waits from its turn; only before its turn."`
+	Until       *string       `json:"until,omitempty" doc:"A timer's due."`
+	Rework      *[]ReworkStep `json:"rework,omitempty" doc:"Replaces the prepared rework; empty removes it. Not on a timer, nor on a step in a round."`
+	Reason      string        `json:"reason,omitempty" doc:"Required from agents."`
 }
 
 // MoveStep is POST /boards/{board}/tasks/{task}/steps/{step}/move.
@@ -509,7 +528,8 @@ type SetField struct {
 
 // DropStep is POST /boards/{board}/tasks/{task}/steps/{step}/drop.
 type DropStep struct {
-	Reason string `json:"reason" doc:"Why the step is no longer needed; required."`
+	Reason  string   `json:"reason" doc:"Why the step is no longer needed; required."`
+	Instead []string `json:"instead,omitempty" doc:"Slugs of the steps the plan goes on by instead: the unfinished steps after the dropped one, other than these, come after these."`
 }
 
 // ReopenStep is POST /boards/{board}/tasks/{task}/steps/{step}/reopen.

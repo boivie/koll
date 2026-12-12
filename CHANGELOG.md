@@ -15,6 +15,9 @@ into `backups/` in the data directory.
 - A task marked done or abandoned late can say when it really finished (`at` on
   `POST …/state`, **Finished** in the web app): Where the time went ends there,
   and the activity log says "as of" that time.
+- Prepared rework on a step (`rework` in plan documents, `--rework <file>` on `koll step add|edit`),
+  `koll step add --before <step>`, and `koll drop --instead <steps>`, which moves the steps
+  after the dropped one to come after the other route. The CLI needs 0.5.0 or newer.
 
 ### Changed
 

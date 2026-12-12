@@ -269,6 +269,31 @@ func TestPlan(t *testing.T) {
 	h.golden("plan")
 }
 
+// Prepared rework from a file, a step put in front of another, and a drop
+// that says what the plan goes on by instead.
+func TestReworkBeforeInstead(t *testing.T) {
+	h := newHarness(t)
+	h.koll("victor", "task", "create", "--board", "house", "--title", "Fix the fence")
+	h.koll("victor", "step", "add", "fix-the-fence", "Order paint")
+	h.koll("victor", "step", "add", "fix-the-fence", "Paint delivered", "--kind", "wait", "--within", "2d", "--after", "order-paint")
+	h.koll("victor", "step", "add", "fix-the-fence", "Paint the fence", "--after", "paint-delivered")
+	rework := "- title: Find a store with Falu red\n  owner: victor\n- title: Order the paint there\n  owner: victor\n"
+	h.exec(run{as: "pm", stdin: rework, args: []string{"step", "edit", "fix-the-fence/paint-delivered", "--rework", "-", "--reason", "stores run out"}})
+	h.exec(run{as: "pm", stdin: "- title: X\n  after: [order-paint]\n", args: []string{"step", "edit", "fix-the-fence/paint-delivered", "--rework", "-", "--reason", "r"}})
+	h.exec(run{as: "pm", stdin: "title: X\n", args: []string{"step", "edit", "fix-the-fence/paint-delivered", "--rework", "-", "--reason", "r"}})
+	h.koll("pm", "show", "fix-the-fence/paint-delivered", "--json")
+	h.koll("victor", "step", "edit", "fix-the-fence/paint-delivered", "--no-rework", "--rework", "x.yaml")
+	h.koll("victor", "step", "edit", "fix-the-fence/paint-delivered", "--no-rework")
+	h.koll("victor", "complete", "fix-the-fence/order-paint")
+	h.koll("victor", "step", "add", "fix-the-fence", "Ask Bauhaus", "--before", "paint-delivered", "--position", "1")
+	h.koll("victor", "step", "add", "fix-the-fence", "Ask Bauhaus", "--before", "fix-the-fence/paint-delivered")
+	h.koll("victor", "step", "add", "fix-the-fence", "Fetch the paint at Bauhaus", "--after", "ask-bauhaus")
+	h.koll("victor", "drop", "fix-the-fence/paint-delivered", "--instead", "fetch-the-paint-at-bauhaus", "--reason", "out of Falu red")
+	h.koll("victor", "show", "fix-the-fence")
+	h.koll("victor", "log", "fix-the-fence")
+	h.golden("rework")
+}
+
 func TestWork(t *testing.T) {
 	h := newHarness(t)
 	h.koll("victor", "task", "create", "--board", "house", "--title", "Paint the house", "--driver", "pm")

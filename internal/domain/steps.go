@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
@@ -387,6 +388,17 @@ func (s *Service) CompleteStep(ctx context.Context, actor Actor, ref SectionRef,
 // dropped step is work someone decided not to do. Agents cannot drop a done
 // step or one another member holds. Dropping a dropped step changes nothing.
 func (s *Service) DropStep(ctx context.Context, actor Actor, ref SectionRef, reason string) error {
+	return s.DropStepInstead(ctx, actor, ref, reason, nil)
+}
+
+// DropStepInstead drops a step as DropStep does, and when instead names
+// steps of the task, the unfinished steps that came after it, other than
+// those, come after them instead, in the same change: the plan goes another
+// way rather than on without it. The named steps keep their own links, and
+// finished steps keep theirs. A dropped step does not hold up the steps
+// after it, which is right for work not needed and wrong for a route that
+// failed.
+func (s *Service) DropStepInstead(ctx context.Context, actor Actor, ref SectionRef, reason string, instead []string) error {
 	_, err := s.run(ctx, actor, func(c *cmd) error {
 		pc, st, err := c.openStep(ref)
 		if err != nil {
@@ -401,11 +413,18 @@ func (s *Service) DropStep(ctx context.Context, actor Actor, ref SectionRef, rea
 		}
 		switch st.State {
 		case StepDropped:
+			if len(instead) > 0 {
+				return Errorf(CodeConflict, "step %s was dropped already, and the steps after it were not moved: reopen it (koll reopen) and drop it again with --instead", pc.itemPath(st.Slug))
+			}
 			return nil
 		case StepDone:
 			return stateError(pc, st, "drop")
 		}
 		if err := c.heldByOther(pc, st); err != nil {
+			return err
+		}
+		insteadIDs, err := pc.insteadList(st, instead)
+		if err != nil {
 			return err
 		}
 		data, err := c.stepData(pc.taskCtx, st)
@@ -421,16 +440,148 @@ func (s *Service) DropStep(ctx context.Context, actor Actor, ref SectionRef, rea
 		if err := c.tx.UpdateStep(c.ctx, st); err != nil {
 			return err
 		}
+		pc.put(st)
 		humanOwned, err := c.humanOwned(st.OwnerKind, st.OwnerMemberID)
 		if err != nil {
 			return err
 		}
 		data["state_before"] = stateBefore
 		data["human_owned_by_agent"] = humanOwned && pc.isAgent()
+		var moves []afterMove
+		if len(insteadIDs) > 0 {
+			if moves, err = c.moveAfter(pc, st, insteadIDs); err != nil {
+				return err
+			}
+			names, moved := make([]string, 0, len(insteadIDs)), make([]string, 0, len(moves))
+			for _, id := range insteadIDs {
+				if err := c.tx.InsertReplacement(c.ctx, st.ID, id); err != nil {
+					return err
+				}
+				names = append(names, pc.itemPath(pc.stepByID(id).Slug))
+			}
+			for _, m := range moves {
+				moved = append(moved, pc.itemPath(pc.stepByID(m.stepID).Slug))
+			}
+			data["instead"], data["moved"] = names, moved
+		}
 		c.recordTask(pc.taskCtx, st.ID, "step.dropped", reason, data)
+		for _, m := range moves {
+			if err := c.afterMoved(pc, pc.stepByID(m.stepID), m.after, reason); err != nil {
+				return err
+			}
+		}
 		return c.reconcile(pc.taskCtx)
 	})
 	return err
+}
+
+// insteadList resolves the steps a dropped step is replaced by. A step
+// cannot replace itself, and a dropped one replaces nothing: the steps
+// after it would be ready at once.
+func (pc *planCtx) insteadList(st store.Step, slugs []string) ([]int64, error) {
+	var ids []int64
+	for _, sl := range slugs {
+		name := strings.TrimSpace(sl)
+		if i := strings.LastIndexByte(name, '/'); i >= 0 {
+			name = name[i+1:]
+		}
+		if name == "" {
+			continue
+		}
+		by, err := pc.step(name)
+		if err != nil {
+			return nil, Errorf(CodeInvalid, "instead %q: task %s has no step %q", sl, pc.path(), name)
+		}
+		switch {
+		case by.ID == st.ID:
+			return nil, Errorf(CodeInvalid, "instead %q: a step cannot replace itself", sl)
+		case by.State == StepDropped:
+			return nil, Errorf(CodeInvalid, "instead %q: step %s was dropped, so the steps after %s would not wait for anything; name the steps of the other route", sl, pc.itemPath(by.Slug), pc.itemPath(st.Slug))
+		}
+		if !slices.Contains(ids, by.ID) {
+			ids = append(ids, by.ID)
+		}
+	}
+	return ids, nil
+}
+
+// afterMove is a step whose after a drop with --instead changed.
+type afterMove struct {
+	stepID int64
+	after  []int64
+}
+
+// moveAfter makes the unfinished steps that came after dropped, other than
+// the steps in instead, come after those steps instead, and answers what it
+// moved. A link already implied by another of the step's links is left
+// out, so the plan says each order once.
+func (c *cmd) moveAfter(pc *planCtx, dropped store.Step, instead []int64) ([]afterMove, error) {
+	links, err := c.tx.AfterLinks(c.ctx, pc.task.ID)
+	if err != nil {
+		return nil, err
+	}
+	after := map[int64][]int64{}
+	for _, l := range links {
+		after[l.StepID] = append(after[l.StepID], l.AfterID)
+	}
+	var moves []afterMove
+	for _, s := range pc.steps {
+		if s.State == StepDone || s.State == StepDropped || slices.Contains(instead, s.ID) || !slices.Contains(after[s.ID], dropped.ID) {
+			continue
+		}
+		ids := slices.DeleteFunc(slices.Clone(after[s.ID]), func(id int64) bool { return id == dropped.ID })
+		for _, id := range instead {
+			if !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+		after[s.ID] = ids
+		moves = append(moves, afterMove{stepID: s.ID, after: ids})
+	}
+	// Implied links are dropped once every move is known, since a step's
+	// order can run through another moved step.
+	for i, m := range moves {
+		ids := m.after
+		for _, id := range instead {
+			if slices.ContainsFunc(ids, func(o int64) bool { return o != id && pc.comesAfter(after, o, id) }) {
+				ids = slices.DeleteFunc(ids, func(x int64) bool { return x == id })
+			}
+		}
+		moves[i].after, after[m.stepID] = ids, ids
+	}
+	for _, m := range moves {
+		if err := c.checkCycle(pc, m.stepID, m.after); err != nil {
+			e, _ := AsError(err)
+			return nil, Errorf(CodeInvalid, "--instead cannot put %s after the steps named: %s", pc.itemPath(pc.stepByID(m.stepID).Slug), e.Message)
+		}
+		if err := c.tx.SetAfter(c.ctx, m.stepID, m.after); err != nil {
+			return nil, err
+		}
+	}
+	return moves, nil
+}
+
+// comesAfter reports whether step a comes after step b, through any chain
+// of after links. A chain through a dropped step orders nothing: it holds
+// up no step after it.
+func (pc *planCtx) comesAfter(after map[int64][]int64, a, b int64) bool {
+	seen := map[int64]bool{}
+	var walk func(id int64) bool
+	walk = func(id int64) bool {
+		for _, next := range after[id] {
+			if next == b {
+				return true
+			}
+			if !seen[next] && pc.stepByID(next).State != StepDropped {
+				seen[next] = true
+				if walk(next) {
+					return true
+				}
+			}
+		}
+		return false
+	}
+	return walk(a)
 }
 
 // ReopenStep puts a done or dropped step back to open, keeping its field

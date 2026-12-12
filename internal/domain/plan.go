@@ -325,6 +325,12 @@ type NewStep struct {
 	Every  string
 	For    string
 	Until  string
+	// Before is a step of the task the new step goes in front of: in its
+	// after, and just before it in its section.
+	Before string
+	// Rework is the step's prepared rework: what every pushback of it adds
+	// in front of it.
+	Rework []ReworkStep
 	Reason string
 }
 
@@ -368,6 +374,14 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 			return "", err
 		}
 	}
+	position := ns.Position
+	var before store.Step
+	if strings.TrimSpace(ns.Before) != "" {
+		if before, err = pc.beforeStep(ns); err != nil {
+			return "", err
+		}
+		sec, position = sectionByID(pc.sections, before.SectionID), before.Position
+	}
 	sl, err := pickSlug(ns.Slug, title, "step", "a section or step of "+pc.path(), c.nameTaken(pc.task.ID))
 	if err != nil {
 		return "", err
@@ -391,15 +405,19 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	rework, err := c.checkRework(pc.taskCtx, tm.kind, ns.Rework)
+	if err != nil {
+		return "", err
+	}
 	st := store.Step{TaskID: pc.task.ID, Slug: sl, SectionID: sec.ID, Position: len(pc.inSection(sec.ID)) + 1,
 		Title: title, Description: ns.Description, State: StepOpen, OwnerKind: kind, OwnerMemberID: ownerID,
-		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now}
+		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now, Rework: rework}
 	tm.apply(pc.taskCtx, &st)
 	if st.ID, err = c.tx.InsertStep(c.ctx, st); err != nil {
 		return "", err
 	}
 	pc.steps = append(pc.steps, st)
-	if err := c.orderSteps(pc, sec.ID, st.ID, ns.Position); err != nil {
+	if err := c.orderSteps(pc, sec.ID, st.ID, position); err != nil {
 		return "", err
 	}
 	if err := c.tx.SetAfter(c.ctx, st.ID, afterIDs); err != nil {
@@ -418,8 +436,101 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 		"human_owned_by_agent": humanOwned && pc.isAgent(),
 	}
 	timingData(st, data)
+	if rework != "" {
+		if data["rework"], err = reworkData(rework); err != nil {
+			return "", err
+		}
+	}
+	if before.ID != 0 {
+		data["before"] = pc.itemPath(before.Slug)
+	}
 	c.recordTask(pc.taskCtx, st.ID, "step.added", ns.Reason, data)
+	if before.ID != 0 {
+		if err := c.putInFront(pc, st, before, ns.Reason); err != nil {
+			return "", err
+		}
+	}
 	return sl, c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
+}
+
+// beforeStep is the step a new step goes in front of (--before). It fixes
+// the new step's section and position, so neither may say otherwise; and a
+// finished step's turn is over, so nothing goes in front of it.
+func (pc *planCtx) beforeStep(ns NewStep) (store.Step, error) {
+	name := strings.TrimSpace(ns.Before)
+	if i := strings.LastIndexByte(name, '/'); i >= 0 {
+		name = name[i+1:]
+	}
+	st, err := pc.step(name)
+	if err != nil {
+		return st, Errorf(CodeInvalid, "before %q: task %s has no step %q", ns.Before, pc.path(), name)
+	}
+	path := pc.itemPath(st.Slug)
+	if ns.Section != "" && ns.Section != sectionByID(pc.sections, st.SectionID).Slug {
+		return st, Errorf(CodeInvalid, "--before %s puts the step in that step's section, %s: leave --section out", path, sectionByID(pc.sections, st.SectionID).Slug)
+	}
+	if ns.Position != 0 {
+		return st, Errorf(CodeInvalid, "--before %s puts the step just before it: leave --position out", path)
+	}
+	switch st.State {
+	case StepDone, StepDropped:
+		return st, Errorf(CodeConflict, "step %s is %s, so nothing can go in front of it; add the step --after it, or reopen it first", path, st.State)
+	}
+	return st, nil
+}
+
+// putInFront adds st to the after of the step it was added before, which
+// is changed as an after edit is: a new version, and step.edited.
+func (c *cmd) putInFront(pc *planCtx, st, before store.Step, reason string) error {
+	links, err := c.tx.AfterLinks(c.ctx, pc.task.ID)
+	if err != nil {
+		return err
+	}
+	ids := []int64{}
+	for _, l := range links {
+		if l.StepID == before.ID {
+			ids = append(ids, l.AfterID)
+		}
+	}
+	ids = append(ids, st.ID)
+	if err := c.checkCycle(pc, before.ID, ids); err != nil {
+		return err
+	}
+	if err := c.tx.SetAfter(c.ctx, before.ID, ids); err != nil {
+		return err
+	}
+	return c.afterMoved(pc, pc.stepByID(before.ID), ids, reason)
+}
+
+// afterMoved records that a command other than step edit changed a step's
+// after to ids, as an edit of it: a new version, and step.edited naming
+// whoever owns it when that is a human.
+func (c *cmd) afterMoved(pc *planCtx, st store.Step, ids []int64, reason string) error {
+	data, err := c.stepData(pc.taskCtx, st)
+	if err != nil {
+		return err
+	}
+	names := make([]string, 0, len(ids))
+	for _, id := range ids {
+		names = append(names, pc.itemPath(pc.stepByID(id).Slug))
+	}
+	human, err := c.humanOwned(st.OwnerKind, st.OwnerMemberID)
+	if err != nil {
+		return err
+	}
+	st.Version++
+	st.UpdatedAt = c.now
+	if err := c.tx.UpdateStep(c.ctx, st); err != nil {
+		return err
+	}
+	pc.put(st)
+	data["changed"], data["after"], data["owner_before"] = []string{"after"}, names, data["owner"]
+	data["human_owned_by_agent"] = human && pc.isAgent()
+	if human {
+		data["human_owners"] = []string{data["owner"].(string)}
+	}
+	c.recordTask(pc.taskCtx, st.ID, "step.edited", reason, data)
+	return nil
 }
 
 // orderSteps moves a step to a 1-based position in a section and renumbers
@@ -603,6 +714,8 @@ type StepEdit struct {
 	Every  *string
 	For    *string
 	Until  *string
+	// Rework replaces the step's prepared rework; an empty list removes it.
+	Rework *[]ReworkStep
 	Reason string
 }
 
@@ -673,6 +786,31 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 			return err
 		}
 		changed = append(changed, timed...)
+		rework := st.Rework
+		if e.Rework != nil {
+			if rework, err = c.checkRework(pc.taskCtx, kindOf(st), *e.Rework); err != nil {
+				return err
+			}
+		}
+		if rework != "" && kindOf(st) == StepKindTimer {
+			return errReworkOnTimer()
+		}
+		if rework != st.Rework {
+			if rework != "" {
+				in, err := c.tx.InRound(c.ctx, st.ID)
+				if err != nil {
+					return err
+				}
+				if in {
+					return errReworkInRound(path)
+				}
+			}
+			st.Rework = rework
+			if data["rework"], err = reworkData(rework); err != nil {
+				return err
+			}
+			changed = append(changed, "rework")
+		}
 		fieldCount := -1 // the step's, unless the edit replaces them
 		if e.After != nil {
 			ids, names, err := pc.afterList(st.ID, *e.After)

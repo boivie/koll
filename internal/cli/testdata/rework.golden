@@ -1,0 +1,127 @@
+victor$ koll task create --board house --title "Fix the fence"
+created house/fix-the-fence (active, driver victor, version 1)
+
+victor$ koll step add fix-the-fence "Order paint"
+added step house/fix-the-fence/order-paint (open, ready)
+
+victor$ koll step add fix-the-fence "Paint delivered" --kind wait --within 2d --after order-paint
+added step house/fix-the-fence/paint-delivered (open)
+
+victor$ koll step add fix-the-fence "Paint the fence" --after paint-delivered
+added step house/fix-the-fence/paint-the-fence (open)
+
+pm$ koll step edit fix-the-fence/paint-delivered --rework - --reason "stores run out"
+edited step house/fix-the-fence/paint-delivered (version 2)
+
+pm$ koll step edit fix-the-fence/paint-delivered --rework - --reason r
+stderr| error: --rework -: rework[0]: unknown field "after"; a rework step takes slug, title, description, owner, kind, within, every, for and fields (no after, due or until)
+[exit 2]
+
+pm$ koll step edit fix-the-fence/paint-delivered --rework - --reason r
+stderr| error: --rework -: write a list of steps, each with a title, as under rework in a plan document
+[exit 2]
+
+pm$ koll show fix-the-fence/paint-delivered --json
+{
+  "path": "house/fix-the-fence/paint-delivered",
+  "slug": "paint-delivered",
+  "title": "Paint delivered",
+  "task": "house/fix-the-fence",
+  "task_title": "Fix the fence",
+  "task_state": "active",
+  "section": "steps",
+  "kind": "wait",
+  "state": "open",
+  "ready": false,
+  "within": "2d",
+  "description": "",
+  "after": [
+    {
+      "path": "house/fix-the-fence/order-paint",
+      "slug": "order-paint",
+      "title": "Order paint",
+      "section": "steps",
+      "kind": "work",
+      "state": "open",
+      "ready": true,
+      "after": [],
+      "fields": [],
+      "version": 1
+    }
+  ],
+  "fields": [],
+  "past_waits": [],
+  "artifacts": [],
+  "rework": [
+    {
+      "title": "Find a store with Falu red",
+      "owner": "victor"
+    },
+    {
+      "title": "Order the paint there",
+      "owner": "victor"
+    }
+  ],
+  "version": 2,
+  "created_by": "victor",
+  "created_at": "2027-03-01T09:00:00Z",
+  "updated_at": "2027-03-01T09:00:00Z"
+}
+
+victor$ koll step edit fix-the-fence/paint-delivered --no-rework --rework x.yaml
+stderr| error: --rework and --no-rework cannot be used together
+[exit 2]
+
+victor$ koll step edit fix-the-fence/paint-delivered --no-rework
+edited step house/fix-the-fence/paint-delivered (version 3)
+
+victor$ koll complete fix-the-fence/order-paint
+completed house/fix-the-fence/order-paint
+
+victor$ koll step add fix-the-fence "Ask Bauhaus" --before paint-delivered --position 1
+stderr| error (invalid): --before house/fix-the-fence/paint-delivered puts the step just before it: leave --position out
+[exit 2]
+
+victor$ koll step add fix-the-fence "Ask Bauhaus" --before fix-the-fence/paint-delivered
+added step house/fix-the-fence/ask-bauhaus (open, ready)
+
+victor$ koll step add fix-the-fence "Fetch the paint at Bauhaus" --after ask-bauhaus
+added step house/fix-the-fence/fetch-the-paint-at-bauhaus (open)
+
+victor$ koll drop fix-the-fence/paint-delivered --instead fetch-the-paint-at-bauhaus --reason "out of Falu red"
+dropped house/fix-the-fence/paint-delivered, instead house/fix-the-fence/fetch-the-paint-at-bauhaus
+
+victor$ koll show fix-the-fence
+house/fix-the-fence · Fix the fence
+state active · driver victor · version 1
+summary: none
+steps:
+  house/fix-the-fence/order-paint · Order paint · done
+  house/fix-the-fence/ask-bauhaus · Ask Bauhaus · open, ready
+  house/fix-the-fence/paint-delivered · Paint delivered · wait step · dropped · after house/fix-the-fence/order-paint, house/fix-the-fence/ask-bauhaus · due 2027-03-03T09:00:00Z
+  house/fix-the-fence/paint-the-fence · Paint the fence · open · after house/fix-the-fence/fetch-the-paint-at-bauhaus
+  house/fix-the-fence/fetch-the-paint-at-bauhaus · Fetch the paint at Bauhaus · open · after house/fix-the-fence/ask-bauhaus
+
+victor$ koll log fix-the-fence
+house/fix-the-fence · Fix the fence
+#1 2027-03-01T09:00:00Z victor: created the task (active, driver victor)
+#2 2027-03-01T09:00:00Z victor: the task is unattended (no steps yet): the driver victor's turn
+#3 2027-03-01T09:00:00Z victor: added step house/fix-the-fence/order-paint (owner nobody)
+#4 2027-03-01T09:00:00Z victor: house/fix-the-fence/order-paint became ready (owner nobody)
+#5 2027-03-01T09:00:00Z victor: cleared victor's Attention item (unattended)
+#6 2027-03-01T09:00:00Z victor: added step house/fix-the-fence/paint-delivered (owner nobody)
+#7 2027-03-01T09:00:00Z victor: added step house/fix-the-fence/paint-the-fence (owner nobody)
+#8 2027-03-01T09:00:00Z pm: edited step house/fix-the-fence/paint-delivered: rework
+  reason: stores run out
+#9 2027-03-01T09:00:00Z victor: edited step house/fix-the-fence/paint-delivered: rework
+#10 2027-03-01T09:00:00Z victor: completed house/fix-the-fence/order-paint
+#11 2027-03-01T09:00:00Z clock: house/fix-the-fence/paint-delivered started waiting: next look 2027-03-03T09:00:00Z, due 2027-03-03T09:00:00Z
+#12 2027-03-01T09:00:00Z victor: added step house/fix-the-fence/ask-bauhaus before house/fix-the-fence/paint-delivered (owner nobody)
+#13 2027-03-01T09:00:00Z victor: edited step house/fix-the-fence/paint-delivered: after
+#14 2027-03-01T09:00:00Z victor: house/fix-the-fence/ask-bauhaus became ready (owner nobody)
+#15 2027-03-01T09:00:00Z victor: added step house/fix-the-fence/fetch-the-paint-at-bauhaus (owner nobody)
+#16 2027-03-01T09:00:00Z victor: dropped house/fix-the-fence/paint-delivered, instead house/fix-the-fence/fetch-the-paint-at-bauhaus
+  reason: out of Falu red
+#17 2027-03-01T09:00:00Z victor: edited step house/fix-the-fence/paint-the-fence: after
+  reason: out of Falu red
+

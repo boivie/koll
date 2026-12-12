@@ -133,12 +133,17 @@ koll drop <step>
 
 Drop a step that is no longer needed: any wait or ask on it ends, and the steps after it no longer wait for it. Everyone gives `--reason`. A done step cannot be dropped, and an agent cannot drop a step someone else holds. `koll reopen` brings a dropped step back.
 
+When the plan goes another way rather than on without the step, `--instead` names the steps of the other route (add them first): the unfinished steps after the dropped one, other than those, come after them instead, so they still wait for what they needed.
+
 ```text
 koll drop house/paint-the-house/scaffold --reason "the painter brings their own"
+# Another route: the steps after paint-delivered come after the new step
+koll drop house/fence/paint-delivered --instead fetch-the-paint-at-bauhaus --reason "Färgbutiken is out of Falu red"
 ```
 
 | Flag | Description |
 | ---- | ----------- |
+| `--instead list` | steps of this task the steps after it come after instead (comma-separated or repeated) |
 | `--reason string` | why it is no longer needed (required) |
 
 ### koll help
@@ -770,7 +775,7 @@ Add, change and move the steps of a task's plan
 koll step add <task> <title>
 ```
 
-Add a step to a task's plan, last in the first section unless `--section` and `--position` say otherwise. Write `--description` as what to do, ending "Done when: …". Give it an `--owner`, `--after` for the steps it comes after (it is ready only once they are done or dropped), and a `--field` for each output later steps or humans need. Agents give `--reason`. To add several steps at once, use `koll plan apply`.
+Add a step to a task's plan, last in the first section unless `--section` and `--position` say otherwise, or in front of a step with `--before`: that step then comes after it. Write `--description` as what to do, ending "Done when: …". Give it an `--owner`, `--after` for the steps it comes after (it is ready only once they are done or dropped), and a `--field` for each output later steps or humans need. Agents give `--reason`. To add several steps at once, use `koll plan apply`.
 
 `--kind` says what the step is:
 
@@ -785,17 +790,22 @@ timer  time passes (--for from its turn, or --until a time) and the
        start before a date
 ```
 
+`--rework` gives the step prepared rework: a file with a YAML list of steps, as under rework in a plan document, that every pushback of the step adds in front of it.
+
 ```text
 koll step add house/paint-the-house "Call the painters" --owner agent --field quotes --field "notes?" --description "Ask three painters for quotes. Done when: three quotes are in." --reason "need quotes to choose"
 # A wait step, named by the event
 koll step add house/paint-the-house "Painters send their quotes" --kind wait --owner victor --after call-the-painters --within 5d --every 1d --reason "quotes come by email"
 # A timer: the step after it is not ready before May 1
 koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
+# In front of a step: it comes after the new one
+koll step add house/paint-the-house "Find a store with Falu red" --before paint-delivered --reason "Färgbutiken is out"
 ```
 
 | Flag | Description |
 | ---- | ----------- |
 | `--after list` | steps of this task it comes after (comma-separated or repeated) |
+| `--before string` | a step of this task to put it in front of: that step comes after it, and it goes just before it in its section |
 | `--description string` | what to do, and when it is done |
 | `--due string` | when it is due, such as 2027-06-01, fri 09:00 or +3d |
 | `--every string` | a wait step's owner looks this often until its due, such as 2d |
@@ -805,6 +815,7 @@ koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027
 | `--owner string` | who works it (a wait step: who will say it happened): a member's handle, human or agent; nobody when left out |
 | `--position int` | 1 is first in the section; last when left out |
 | `--reason string` | why (required from agents) |
+| `--rework string` | a file (- for stdin) with the step's prepared rework: a YAML list of steps that every pushback of it adds in front of it, as under rework in a plan document |
 | `--section string` | the section to add it to; the first when left out |
 | `--slug string` | the step's slug; made from the title when left out |
 | `--until string` | a timer waits until this time, such as 2027-05-01 |
@@ -816,7 +827,7 @@ koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027
 koll step edit <step>
 ```
 
-Change a step; flags left out leave it as it is. `--description` needs `--version`, the step's version you last read (`koll show <step>` prints it), and is refused (conflict) if the step has changed since. `--after` and `--field` replace the whole list. `--kind`, `--for` and `--within` change only before the step's first turn. Fix a plan whose order is wrong with `--after`. Agents cannot edit a done step, and give `--reason`.
+Change a step; flags left out leave it as it is. `--description` needs `--version`, the step's version you last read (`koll show <step>` prints it), and is refused (conflict) if the step has changed since. `--after` and `--field` replace the whole list, and `--rework` the step's prepared rework (`--no-rework` removes it). `--kind`, `--for` and `--within` change only before the step's first turn. Fix a plan whose order is wrong with `--after`. Agents cannot edit a done step, and give `--reason`.
 
 ```text
 koll step edit house/paint-the-house/book-painter --after compare-quotes --reason "book only once quotes are compared"
@@ -833,8 +844,10 @@ koll step edit house/paint-the-house/book-painter --version 3 --description "Boo
 | `--for string` | a timer waits this long from its turn, such as 2d; only before its turn |
 | `--kind string` | work, wait or timer; only before the step's first turn |
 | `--no-fields` | remove every field |
+| `--no-rework` | remove the step's prepared rework |
 | `--owner string` | who works it (a wait step: who will say it happened): a member's handle, human or agent; `""` for nobody |
 | `--reason string` | why (required from agents) |
+| `--rework string` | a file (- for stdin) with the step's prepared rework: a YAML list of steps that every pushback of it adds in front of it, as under rework in a plan document; replaces what it has |
 | `--title string` | the new title |
 | `--until string` | a timer's due: when it is completed, such as 2027-05-01 |
 | `--version int` | the step's version you last read (`koll show` prints it); required with `--description` |

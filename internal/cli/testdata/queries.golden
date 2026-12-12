@@ -318,7 +318,7 @@ house/paint-the-house · Paint the house
 #17 2027-03-01T09:00:00Z victor: added step house/paint-the-house/book (owner pm)
   reason: planning
 #18 2027-03-01T09:00:00Z victor: house/paint-the-house/book became ready (owner pm)
-#19 2027-03-01T09:00:00Z victor: added step house/paint-the-house/painters-say-when-they-can-come (owner pm)
+#19 2027-03-01T09:00:00Z victor: added step house/paint-the-house/painters-say-when-they-can-come before house/paint-the-house/book (owner pm)
 older entries: koll log house/paint-the-house --before 17
 
 victor$ koll log house/fix-the-roof

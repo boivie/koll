@@ -133,6 +133,33 @@ CREATE INDEX task_sessions_token ON task_sessions(token_id) WHERE ended_at IS NU
 ALTER TABLE steps ADD COLUMN session_id INTEGER REFERENCES task_sessions(id);
 ALTER TABLE history ADD COLUMN session_id INTEGER REFERENCES task_sessions(id);
 `},
+	{Version: 8, Name: "pushbacks, rounds and prepared rework", SQL: `
+ALTER TABLE steps ADD COLUMN rework TEXT;
+CREATE TABLE pushbacks (
+    id              INTEGER PRIMARY KEY,
+    task_id         INTEGER NOT NULL REFERENCES tasks(id),
+    gate_id         INTEGER NOT NULL REFERENCES steps(id),
+    number          INTEGER NOT NULL CHECK (number >= 1),
+    turn_started_at TEXT    NOT NULL,
+    pushed_back_at  TEXT    NOT NULL,
+    pushed_back_by  INTEGER NOT NULL REFERENCES members(id),
+    comment_id      INTEGER NOT NULL REFERENCES comments(id),
+    key             TEXT,
+    UNIQUE (gate_id, number),
+    UNIQUE (gate_id, key)
+) STRICT;
+CREATE INDEX pushbacks_task ON pushbacks(task_id);
+CREATE TABLE round_steps (
+    step_id     INTEGER PRIMARY KEY REFERENCES steps(id),
+    pushback_id INTEGER NOT NULL REFERENCES pushbacks(id)
+) STRICT;
+CREATE INDEX round_steps_pushback ON round_steps(pushback_id);
+CREATE TABLE replacements (
+    step_id INTEGER NOT NULL REFERENCES steps(id),
+    by_id   INTEGER NOT NULL REFERENCES steps(id),
+    PRIMARY KEY (step_id, by_id)
+) STRICT, WITHOUT ROWID;
+`},
 }
 
 // asksHaveDues is migration 6: asks get a due, reported once when it
