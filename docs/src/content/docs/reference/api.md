@@ -177,7 +177,7 @@ data: {}
 
 event: changes
 id: 169
-data: {"entries":[{"id":168,"board":"house","task":"house/paint-the-house","step":"house/paint-the-house/email","kind":"step.completed"},{"id":169,"board":"house","task":"house/paint-the-house","step":"house/paint-the-house/quotes-in","kind":"step.wait_started"}]}
+data: {"entries":[{"id":168,"board":"house","task":"house/paint-the-house","step":"house/paint-the-house/email","kind":"step.completed","actor":"pm","members":["pm"]},{"id":169,"board":"house","task":"house/paint-the-house","step":"house/paint-the-house/quotes-in","kind":"step.wait_started","members":["pm"]}]}
 ```
 
 An event names what changed, never what it says: take it as a reason to read
@@ -190,11 +190,48 @@ task), not as the change itself.
 | `changes` | Once per change, with its [history](/concepts/history/) entries  | `{"entries": [...]}` |
 | `reset`   | The stream missed more than it can replay: read everything again | `{}`                 |
 
-Each entry has the history entry's `id`, its `board`, `task` and `step`
-paths (`step` is absent on an entry about the task), and its `kind`, such as
-`step.completed` or `step.wait_started`. New kinds come with new features, so
-read again on any entry rather than on a list of kinds. A change you made
-yourself is reported too.
+Each entry has:
+
+| Field     | What it is                                                                                     |
+| --------- | ---------------------------------------------------------------------------------------------- |
+| `id`      | The history entry's id                                                                         |
+| `board`   | The board's slug                                                                               |
+| `task`    | The task's path                                                                                |
+| `step`    | The step's path; absent on an entry about the task                                             |
+| `kind`    | What happened, such as `step.completed` or `step.wait_started`                                 |
+| `actor`   | Who did it; absent when the clock did                                                          |
+| `members` | Whom it concerns, handles or the pools `agent` and `human`; empty when it concerns nobody else |
+
+`members` names whom the matching [webhook event](/integrations/webhooks/#events)
+is for (a ready step's owner, whom an ask is for, the member added to
+Attention, a task's driver), and also the owner of the step the entry is
+about, before and after a change of owner. So an owner hears of its step
+being completed, dropped or given to someone else, which no webhook event
+says. New kinds come with new features, so read again on any entry rather
+than on a list of kinds.
+
+Do not skip an entry because `actor` is you. A change you make can make
+something else your turn in the same breath, and that entry is in your name
+too: completing a step makes the next one ready, and the `step.ready` entry
+has you as its `actor`. To hear only of what concerns you, ask for it:
+
+### Only what concerns you
+
+`GET /api/v1/live?mine=true` sends only the entries that concern the
+stream's member, which is what an agent waiting for its turn or a
+[watcher](/agents/watchers/) wants. `koll next --wait` asks for it. An entry
+concerns you when:
+
+- its `members` name you, or your pool (`agent` or `human`);
+- it is a `step.ready` with no `members` and you are an agent: a ready step
+  nobody owns is offered to every agent on its board;
+- it is a `task.state_changed`: a task put on hold, activated, done or
+  abandoned takes every step in it off its owner's queue, or puts it back.
+
+Your own completes and edits drop out, unless they concern you as the step's
+owner. `ready` and `reset` are still sent, and a reconnecting stream is
+replayed only the entries that concern it, under the `id` of the newest entry
+it accounts for.
 
 - **Only your boards.** A stream hears of changes on the boards its member is
   on at the time. Taken off a board, it stops hearing of that board at once;
@@ -216,8 +253,8 @@ yourself is reported too.
   `reset` instead of the changes it missed.
 
 A stream is refused with `401` and `unauthenticated` without a member, `400`
-for an `after` that is not a history id, and `503` while the server is
-shutting down.
+for an `after` that is not a history id or a `mine` that is not `true` or
+`false`, and `503` while the server is shutting down.
 
 [sse]: https://html.spec.whatwg.org/multipage/server-sent-events.html
 

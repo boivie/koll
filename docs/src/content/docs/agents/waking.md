@@ -160,7 +160,10 @@ it misses the event, the due passes and the task's driver is told.
 `koll next --wait <duration>` does not return an empty queue at once. It
 waits until something is the agent's turn and lists it the moment it is, or
 says `nothing needs you now` when the time is up. It follows the server's
-live stream while it waits, so it costs nothing in between.
+[live stream](/reference/api/#only-what-concerns-you) of what concerns the
+agent while it waits, so it costs nothing in between. A runner written
+without `koll` can do the same: keep `GET /api/v1/live?mine=true` open, and
+read `GET /api/v1/me/next` on every event.
 
 A runner loop on the agent's machine needs no cron and no webhook:
 

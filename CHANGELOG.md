@@ -41,7 +41,9 @@ into `backups/` in the data directory.
   step is named with its round (`round` on the time read's steps). The user docs cover pushback,
   rounds and held gates, the web app's Push back, and the `step.pushed_back` webhook.
 - The live stream (`GET /api/v1/live`) is documented for API clients: it needs only a token and a
-  request out to Koll. The user docs show how to write a watcher on it, with an example in Go.
+  request out to Koll. Its entries say who made them (`actor`) and whom they concern (`members`),
+  and `?mine=true` sends only those that concern you, which `koll next --wait` now asks for. The
+  user docs show how to write a watcher on it, with an example in Go.
 
 ### Changed
 

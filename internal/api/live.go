@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"net/http"
+	"strconv"
 
 	"go.uber.org/zap"
 
@@ -42,7 +43,8 @@ func (s liveSource) LastID(ctx context.Context) (int64, error) { return s.svc.La
 func toLive(es []domain.LiveEntry) []live.Entry {
 	out := make([]live.Entry, 0, len(es))
 	for _, e := range es {
-		out = append(out, live.Entry{ID: e.ID, BoardID: e.BoardID, Board: e.Board, Task: e.Task, Step: e.Step, Kind: e.Kind})
+		out = append(out, live.Entry{ID: e.ID, BoardID: e.BoardID, Board: e.Board, Task: e.Task, Step: e.Step, Kind: e.Kind,
+			Actor: e.Actor, Members: e.Members})
 	}
 	return out
 }
@@ -50,7 +52,8 @@ func toLive(es []domain.LiveEntry) []live.Entry {
 // getLive serves the stream to a signed-in member. It is outside Huma, which
 // has no use for a response that never ends, and so outside the OpenAPI
 // document; the web app opens it with EventSource, other clients with a
-// bearer token.
+// bearer token. ?mine=true sends only the entries that concern the member,
+// so an agent or a watcher is woken for its own turns and waits alone.
 func (s *server) getLive(b *live.Broker) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		c, ok := callerOf(r.Context())
@@ -59,6 +62,18 @@ func (s *server) getLive(b *live.Broker) http.HandlerFunc {
 				"not signed in: send Authorization: Bearer <token>, or sign in with a link from an admin")
 			return
 		}
-		b.Serve(w, r, c.member.ID)
+		var keep func(live.Entry) bool
+		if v := r.URL.Query().Get("mine"); v != "" {
+			mine, err := strconv.ParseBool(v)
+			if err != nil {
+				writeError(w, http.StatusBadRequest, domain.CodeInvalid, "mine must be true or false, not "+strconv.Quote(v))
+				return
+			}
+			if mine {
+				handle, kind := c.member.Handle, c.member.Kind
+				keep = func(e live.Entry) bool { return domain.LiveConcerns(e.Kind, e.Members, handle, kind) }
+			}
+		}
+		b.Serve(w, r, c.member.ID, keep)
 	}
 }

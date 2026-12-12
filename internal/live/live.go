@@ -18,12 +18,14 @@ import (
 
 // Entry is one history entry as a stream reports it.
 type Entry struct {
-	ID      int64  `json:"id"`
-	BoardID int64  `json:"-"`
-	Board   string `json:"board"`
-	Task    string `json:"task"`
-	Step    string `json:"step,omitempty"`
-	Kind    string `json:"kind"`
+	ID      int64    `json:"id"`
+	BoardID int64    `json:"-"`
+	Board   string   `json:"board"`
+	Task    string   `json:"task"`
+	Step    string   `json:"step,omitempty"`
+	Kind    string   `json:"kind"`
+	Actor   string   `json:"actor,omitempty"`
+	Members []string `json:"members"`
 }
 
 // Source is what the broker reads: who may hear about which board, and the
@@ -142,7 +144,10 @@ type message struct {
 }
 
 // Serve streams one member's events until the client goes away, the member
-// can no longer use the stream, or the broker closes. The events are:
+// can no longer use the stream, or the broker closes. keep, when not nil,
+// picks the entries the stream is sent; the others are still accounted for
+// by the ids it sends, so a client resuming from one is not sent them later.
+// The events are:
 //
 //   - "ready", once, when the stream starts fresh: nothing to do.
 //   - "changes", per commit: {"entries": [...]} on the member's boards.
@@ -151,7 +156,7 @@ type message struct {
 // Every event's id is the newest history id it accounts for. A reconnecting
 // browser sends it back as Last-Event-ID (or a client as ?after=), and the
 // entries after it are replayed as one "changes" event.
-func (b *Broker) Serve(w http.ResponseWriter, r *http.Request, member int64) {
+func (b *Broker) Serve(w http.ResponseWriter, r *http.Request, member int64, keep func(Entry) bool) {
 	ctx := r.Context()
 	after, resume, err := lastEventID(r)
 	if err != nil {
@@ -185,6 +190,20 @@ func (b *Broker) Serve(w http.ResponseWriter, r *http.Request, member int64) {
 			return false
 		}
 		return rc.Flush() == nil
+	}
+	// changes sends the kept entries, under the id of the newest entry they
+	// account for, kept or not; nothing when none is kept.
+	changes := func(entries []Entry) bool {
+		var kept []Entry
+		for _, e := range entries {
+			if keep == nil || keep(e) {
+				kept = append(kept, e)
+			}
+		}
+		if len(kept) == 0 {
+			return rc.Flush() == nil
+		}
+		return send("changes", entries[len(entries)-1].ID, message{Entries: kept})
 	}
 	reset := func() bool {
 		last, err := b.src.LastID(ctx)
@@ -220,7 +239,7 @@ func (b *Broker) Serve(w http.ResponseWriter, r *http.Request, member int64) {
 			}
 		case len(entries) > 0:
 			seen = entries[len(entries)-1].ID
-			if !send("changes", seen, message{Entries: entries}) {
+			if !changes(entries) {
 				return
 			}
 		default:
@@ -276,7 +295,7 @@ func (b *Broker) Serve(w http.ResponseWriter, r *http.Request, member int64) {
 			if len(mine) == 0 {
 				continue
 			}
-			if !send("changes", mine[len(mine)-1].ID, message{Entries: mine}) {
+			if !changes(mine) {
 				return
 			}
 		}

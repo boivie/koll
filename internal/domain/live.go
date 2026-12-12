@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 
 	"github.com/boivie/koll/internal/store"
 )
@@ -18,6 +19,13 @@ type LiveEntry struct {
 	Task    string // the task's path
 	Step    string // the step's path; "" for an entry about the task
 	Kind    string
+	Actor   string // who made it; "" when the clock did
+	// Members are whom it concerns: the handles or pools its webhook event
+	// names, and the owner of the step it is about, before and after a
+	// change of owner. The owner is there so that a watcher hears when a
+	// wait step of its own is dropped, completed or given away, which no
+	// webhook event says.
+	Members []string
 }
 
 // LiveEntries is what live streams hear of a commit: its entries, in order.
@@ -34,7 +42,42 @@ func liveEntry(id, boardID int64, kind string, data map[string]any) LiveEntry {
 		s, _ := data[k].(string)
 		return s
 	}
-	return LiveEntry{ID: id, BoardID: boardID, Board: str("board"), Task: str("task"), Step: str("step"), Kind: kind}
+	return LiveEntry{ID: id, BoardID: boardID, Board: str("board"), Task: str("task"), Step: str("step"), Kind: kind,
+		Actor: str("actor"), Members: liveMembers(kind, data)}
+}
+
+func liveMembers(kind string, data map[string]any) []string {
+	out := []string{}
+	add := func(m string) {
+		if m != "" && !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	if ev, ok := eventOf(Entry{Kind: kind, Data: data}); ok {
+		for _, m := range ev.Members {
+			add(m)
+		}
+	}
+	if dataStr(data, "step") != "" {
+		add(dataStr(data, "owner"))
+		add(dataStr(data, "owner_before"))
+	}
+	return out
+}
+
+// LiveConcerns reports whether an entry is for a member's own stream: it
+// names the member or the member's pool, it is a ready step nobody owns and
+// the member is an agent (every agent on the board is offered one), or it is
+// a task put on hold, activated, done or abandoned: that takes every step in
+// it off its owner's queue and waiting list, or puts it back, at once.
+func LiveConcerns(kind string, members []string, handle, memberKind string) bool {
+	if kind == "task.state_changed" {
+		return true
+	}
+	if kind == "step.ready" && len(members) == 0 && memberKind == KindAgent {
+		return true
+	}
+	return slices.Contains(members, handle) || slices.Contains(members, memberKind)
 }
 
 // LiveBoards is the set of boards a member's live stream may hear about

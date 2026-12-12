@@ -106,7 +106,7 @@ func waitFor(t *testing.T, ch <-chan string, prefix string) string {
 }
 
 func serve(b *Broker) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.Serve(w, r, 1) }))
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.Serve(w, r, 1, nil) }))
 }
 
 func TestKeepAliveComment(t *testing.T) {
@@ -179,5 +179,34 @@ func TestCloseEndsStreams(t *testing.T) {
 		case <-deadline:
 			t.Fatal("the stream outlived the broker")
 		}
+	}
+}
+
+// A stream with a filter is sent only the entries it keeps, under the id of
+// the newest entry they account for, so a client resuming from that id is
+// not sent the others later.
+func TestKeepFiltersEntriesButNotIDs(t *testing.T) {
+	src := &fakeSource{boards: map[int64]bool{1: true}}
+	b := New(src)
+	keep := func(e Entry) bool { return e.ID == 3 || e.ID == 7 }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.Serve(w, r, 1, keep) }))
+	defer srv.Close()
+	src.commit(b, 1, 4)
+
+	ch, stop := lines(t, srv, "1")
+	defer stop()
+	waitFor(t, ch, "event: changes")
+	if id := waitFor(t, ch, "id: "); id != "id: 4" {
+		t.Fatalf("replay %s, want the newest entry it accounts for", id)
+	}
+	if data := waitFor(t, ch, "data: "); !strings.Contains(data, `"id":3`) || strings.Contains(data, `"id":2`) || strings.Contains(data, `"id":4`) {
+		t.Fatalf("replay %s, want entry 3 alone", data)
+	}
+
+	src.commit(b, 1, 2) // 5 and 6: nothing kept, nothing sent
+	src.commit(b, 1, 1) // 7
+	waitFor(t, ch, "event: changes")
+	if id := waitFor(t, ch, "id: "); id != "id: 7" {
+		t.Fatalf("after %s, want 7 next", id)
 	}
 }

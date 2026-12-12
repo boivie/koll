@@ -51,16 +51,18 @@ undone, the task's driver is told.
 
 ## The loop
 
-1. **Open `GET /api/v1/live`** with `Authorization: Bearer <token>`, and open
-   it again whenever it ends.
+1. **Open `GET /api/v1/live?mine=true`** with
+   `Authorization: Bearer <token>`, and open it again whenever it ends. It
+   sends only what concerns the watcher (see
+   [Only what concerns you](/reference/api/#only-what-concerns-you)).
 2. **On every event, read `GET /api/v1/me/waiting?mine=true`**: the wait
    steps it owns that are waiting or due a look. A new stream starts with a
    `ready` event, so this also catches up on whatever changed while it was
    closed. Wait a second or so first, so that a burst of changes is one read.
 3. **Watch what is new on the list, and stop watching what is gone.** A step
    leaves the list when it is completed, dropped, given to another owner, or
-   its task is put on hold or ended, and none of that needs an event of its
-   own.
+   its task is put on hold or ended, and each of those is an event on the
+   watcher's stream.
 4. **Read what to watch**: `GET /api/v1/boards/{board}/tasks/{task}/steps/{step}`
    has the steps it comes after, with their fields, in `after`.
 5. **When the event has happened, complete the step**:
@@ -69,9 +71,11 @@ undone, the task's driver is told.
 
 Reading the list again, rather than acting on what each event names, is what
 makes this reliable: the list is always the whole truth, so a missed event,
-a restart or a dropped stream costs nothing. Koll sends an event for every
-change on the watcher's boards, its own completes included; with the pause
-in step 2 that is one small read per burst.
+a restart or a dropped stream costs nothing. The events themselves are few:
+its wait steps starting, coming due a look, or leaving its hands, and tasks
+changing state on its boards. Other work on its boards does not wake it,
+except a step offered to every agent (owned by `agent`, or ready with no
+owner): a watcher is an agent too. Reading the list then finds nothing new.
 
 A step's looks (`every`, and the due) still come to its owner, as
 `look, yours: did it happen?` in `koll next`. A watcher may ignore them: it
@@ -150,11 +154,12 @@ func main() {
 	}
 }
 
-// follow signals changed on every event of Koll's live stream. A new stream
-// starts with one, so whatever changed while it was closed is read again.
+// follow signals changed on every event of Koll's live stream of what
+// concerns the watcher. A new stream starts with one, so whatever changed
+// while it was closed is read again.
 func follow(changed chan<- struct{}) {
 	for {
-		req, _ := http.NewRequest("GET", kollURL+"/live", nil)
+		req, _ := http.NewRequest("GET", kollURL+"/live?mine=true", nil)
 		req.Header.Set("Authorization", "Bearer "+token)
 		resp, err := http.DefaultClient.Do(req) // no timeout: the stream stays open
 		if err != nil {

@@ -219,9 +219,12 @@ func (c *client) request(ctx context.Context, method, path string, query url.Val
 // esc escapes one path segment.
 func esc(s string) string { return url.PathEscape(s) }
 
-// watch follows the server's live stream and signals changed on every event
-// it sends, the first one included, so a change made before the stream was
-// open is not missed. A dropped stream is opened again until ctx ends.
+// watch follows the server's live stream of the changes that concern the
+// member, and signals changed on every event it sends, the first one
+// included, so a change made before the stream was open is not missed. A
+// dropped stream is opened again until ctx ends. A server older than the
+// mine filter sends every change on the member's boards, which only wakes
+// the reader more often.
 func (c *client) watch(ctx context.Context, changed chan<- struct{}) {
 	// The stream never ends by itself, so it must not be cut by the client's
 	// timeout for ordinary requests; ctx bounds it instead.
@@ -229,7 +232,7 @@ func (c *client) watch(ctx context.Context, changed chan<- struct{}) {
 	hc.Timeout = 0
 	sc := &client{base: c.base, token: c.token, http: &hc, version: c.version, session: c.session}
 	for ctx.Err() == nil {
-		resp, err := sc.request(ctx, http.MethodGet, "/live", nil, "", nil)
+		resp, err := sc.request(ctx, http.MethodGet, "/live", url.Values{"mine": {"true"}}, "", nil)
 		if err == nil {
 			lines := bufio.NewScanner(resp.Body)
 			for lines.Scan() {
