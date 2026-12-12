@@ -684,8 +684,9 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 			}
 			err = w.s.EditStep(w.ctx, as, step, StepEdit{Rework: &rework, Reason: "r"})
 		case 24, 25:
-			// Mostly on a waiting wait step, so most go through; the keys
-			// repeat now and then.
+			// Mostly on a waiting wait step, so most go through; the rest
+			// on any step, ready and running work steps among them. The
+			// keys repeat now and then.
 			op = "pushback"
 			if ws := waitingOf(ref); len(ws) > 0 && rng.IntN(4) > 0 {
 				step.Name = pick(ws)

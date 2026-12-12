@@ -281,6 +281,22 @@ func (r Reader) WaitHistory(ctx context.Context, taskID, stepID int64) ([]Histor
 		ORDER BY h.id`, taskID, stepID)
 }
 
+// LastStepEntryAt is when a step's newest history entry of a kind was
+// written; ok is false when it has none.
+func (r Reader) LastStepEntryAt(ctx context.Context, taskID, stepID int64, kind string) (at time.Time, ok bool, err error) {
+	var t NullTime
+	err = r.q.QueryRowContext(ctx, `
+		SELECT h.at FROM history h WHERE h.task_id = ? AND h.step_id = ? AND h.kind = ?
+		ORDER BY h.id DESC LIMIT 1`, taskID, stepID, kind).Scan(&t)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("read last %s of step %d: %w", kind, stepID, err)
+	}
+	return t.Time, t.Valid, nil
+}
+
 // LastHistoryID is the newest history entry's id, or 0 when there is none.
 func (r Reader) LastHistoryID(ctx context.Context) (int64, error) {
 	var id sql.Null[int64]

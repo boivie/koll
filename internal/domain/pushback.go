@@ -3,6 +3,7 @@ package domain
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/boivie/koll/internal/slug"
 	"github.com/boivie/koll/internal/store"
@@ -44,7 +45,9 @@ type PushbackResult struct {
 // after the gate stay where they are: they waited for a yes. A key the gate
 // has used already changes nothing and answers what that pushback did.
 // It needs no reason, as working the gate needs none: the note says why.
-// Anyone may push back a wait gate, as anyone may complete one.
+// Anyone may push back a wait gate, as anyone may complete one; a work gate
+// is pushed back by whoever holds it, or by anyone when nobody does, and by
+// a human as a human may release any claim.
 func (s *Service) Pushback(ctx context.Context, actor Actor, ref SectionRef, spec PushbackSpec) (PushbackResult, error) {
 	var out PushbackResult
 	_, err := s.run(ctx, actor, func(c *cmd) error {
@@ -94,12 +97,16 @@ func (s *Service) Pushback(ctx context.Context, actor Actor, ref SectionRef, spe
 			}
 		}
 
+		turnAt, err := c.turnStartedAt(pc, gate)
+		if err != nil {
+			return err
+		}
 		number := rs.latest[gate.ID].Number + 1
 		commentID, err := c.tx.InsertComment(c.ctx, store.Comment{TaskID: pc.task.ID, StepID: gate.ID, AuthorID: pc.me.ID, Body: note, CreatedAt: c.now})
 		if err != nil {
 			return err
 		}
-		p := store.Pushback{TaskID: pc.task.ID, GateID: gate.ID, Number: number, TurnStartedAt: *gate.StartedAt,
+		p := store.Pushback{TaskID: pc.task.ID, GateID: gate.ID, Number: number, TurnStartedAt: turnAt,
 			PushedBackAt: c.now, PushedBackBy: pc.me.ID, CommentID: commentID, Key: key, Note: note}
 		if p.ID, err = c.tx.InsertPushback(c.ctx, p); err != nil {
 			return err
@@ -182,7 +189,7 @@ func (s *Service) Pushback(ctx context.Context, actor Actor, ref SectionRef, spe
 
 // pushable refuses a pushback on a step whose turn it is not: a timer, a
 // step in a round, one that is finished, held, before its turn, or paused
-// on an ask.
+// on an ask; and an agent's on a work gate another member holds.
 func (c *cmd) pushable(pc *planCtx, gate store.Step, rs *rounds) error {
 	path := pc.itemPath(gate.Slug)
 	if kindOf(gate) == StepKindTimer {
@@ -196,15 +203,21 @@ func (c *cmd) pushable(pc *planCtx, gate store.Step, rs *rounds) error {
 	case StepDone, StepDropped:
 		return stateError(pc, gate, "push back")
 	}
-	if kindOf(gate) != StepKindWait {
-		return Errorf(CodeConflict, "step %s is a work step: only a wait step can be pushed back for now; complete it, or put the steps it needs in front of it (koll step add %s \"<title>\" --before %s)",
-			path, pc.path(), gate.Slug)
-	}
 	if rs.heldGate(gate) {
 		return Errorf(CodeConflict, "step %s came back no already and is held: say what follows (koll step add %s \"<title>\" --before %s, or koll drop %s --reason … --instead <steps>)",
 			path, pc.path(), gate.Slug, path)
 	}
-	if gate.StartedAt == nil {
+	if kindOf(gate) == StepKindWork {
+		// A work gate's turn is while it is ready or worked: the review
+		// is someone's work, and its no ends that work.
+		if gate.State == StepOpen && !gate.Ready {
+			return Errorf(CodeConflict, "step %s is not ready: a no ends a turn, so push it back once its turn has come; until then, put what it needs in front of it (koll step add %s \"<title>\" --before %s)",
+				path, pc.path(), gate.Slug)
+		}
+		if err := c.heldByOther(pc, gate); err != nil {
+			return err
+		}
+	} else if gate.StartedAt == nil {
 		return Errorf(CodeConflict, "step %s has not had its turn yet: a no ends a turn, so push it back once it is waiting; if what it waits for already happened, complete it", path)
 	}
 	if gate.State == StepWaiting {
@@ -215,8 +228,32 @@ func (c *cmd) pushable(pc *planCtx, gate store.Step, rs *rounds) error {
 		if w.Flavor == FlavorAsk {
 			return Errorf(CodeConflict, "step %s is paused on an ask: answer it (koll answer) or end it (koll resume) first", path)
 		}
+		if kindOf(gate) == StepKindWork {
+			return Errorf(CodeConflict, "step %s is paused: end the pause first (koll resume)", path)
+		}
 	}
 	return nil
+}
+
+// turnStartedAt is when a gate's turn began, as Where the time went reads
+// it: a wait gate's when it started waiting, a work gate's when it last
+// became ready, which its claim and its work come after. Should history
+// hold no step.ready for it, its claim, or failing that its creation, is
+// the nearest record of its turn: a pushback is never refused for it.
+func (c *cmd) turnStartedAt(pc *planCtx, gate store.Step) (time.Time, error) {
+	if kindOf(gate) != StepKindWork {
+		return *gate.StartedAt, nil
+	}
+	at, ok, err := c.tx.LastStepEntryAt(c.ctx, pc.task.ID, gate.ID, EventStepReady)
+	switch {
+	case err != nil:
+		return time.Time{}, err
+	case ok:
+		return at, nil
+	case gate.ClaimedAt != nil:
+		return *gate.ClaimedAt, nil
+	}
+	return gate.CreatedAt, nil
 }
 
 // addRework adds the steps a pushback puts in front of its gate: chained,

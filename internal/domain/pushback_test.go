@@ -372,7 +372,7 @@ func TestPushback_Refused(t *testing.T) {
 		want string
 	}{
 		{"before its turn", gate, note, CodeConflict, "has not had its turn"},
-		{"a work step", s["write-the-code"], note, CodeConflict, "work step"},
+		{"a work step before its turn", s["merge-pr"], note, CodeConflict, "not ready"},
 		{"no note", gate, PushbackSpec{Note: "  "}, CodeInvalid, "--note"},
 	} {
 		_, err := w.s.Pushback(w.ctx, w.victor, c.ref, c.spec)
@@ -521,5 +521,172 @@ func TestPushback_HeldOnAFinishedTask(t *testing.T) {
 	w.must(w.s.SetTaskState(w.ctx, w.victor, ref, TaskAbandoned, "", ""))
 	if len(w.openItems(ref, AttentionPushedBack)) != 0 {
 		t.Fatal("abandoned, the item stayed")
+	}
+}
+
+// draftTask is a draft an agent writes and a human reviews: the review is
+// a work gate whose rework goes back to the agent.
+func draftTask(w *world) (TaskRef, map[string]SectionRef) {
+	w.t.Helper()
+	ref := w.task("Newsletter")
+	add := func(ns NewStep) {
+		w.t.Helper()
+		_, err := w.s.AddStep(w.ctx, w.victor, ref, ns)
+		w.must(err)
+	}
+	add(NewStep{Title: "Write the draft", Owner: "pm"})
+	add(NewStep{Title: "Review the draft", Owner: "victor", After: []string{"write-the-draft"},
+		Rework: []ReworkStep{{Title: "Revise the draft", Owner: "pm"}}})
+	add(NewStep{Title: "Send it", Owner: "victor", After: []string{"review-the-draft"}})
+	steps := map[string]SectionRef{}
+	for _, sl := range []string{"write-the-draft", "review-the-draft", "revise-the-draft", "send-it"} {
+		steps[sl] = w.stepIn(ref, sl)
+	}
+	return ref, steps
+}
+
+// A human reviewing an agent's draft pushes back instead of completing:
+// the revision is the agent's, the review comes round to him again when it
+// is done, and each turn began when the review was last ready.
+func TestPushback_DraftReviewed(t *testing.T) {
+	w := newWorld(t)
+	ref, s := draftTask(w)
+	gate := s["review-the-draft"]
+	w.must(w.s.CompleteStep(w.ctx, w.pm, s["write-the-draft"], nil))
+	turn1 := w.clock.Now()
+	if !w.row(gate).Ready {
+		t.Fatal("the review is not ready")
+	}
+	w.clock.Advance(time.Hour)
+	w.must(w.s.ClaimStep(w.ctx, w.victor, gate))
+	w.clock.Advance(time.Hour)
+	r := w.pushback(w.victor, gate, PushbackSpec{Note: "The tone is wrong: warmer, and shorter."})
+	path := func(sl string) string { return "house/" + ref.Task + "/" + sl }
+	if r.Number != 1 || r.Round != 2 || r.Held || !slices.Equal(r.Steps, []string{path("revise-the-draft")}) {
+		t.Fatalf("result %+v", r)
+	}
+	// Released and back to open; the revision is the agent's and ready;
+	// sending waits for a yes.
+	g := w.row(gate)
+	if g.State != StepOpen || g.Ready || g.ClaimedBy != 0 || g.ClaimedAt != nil {
+		t.Fatalf("gate %+v", g)
+	}
+	if rv := w.stepView(s["revise-the-draft"]); !rv.Step.Ready || rv.Owner != "pm" {
+		t.Fatalf("revision %+v", rv)
+	}
+	if w.row(s["send-it"]).Ready {
+		t.Fatal("send is ready on a no")
+	}
+	if got := w.slugsIn(ref, "steps"); !slices.Equal(got, []string{"write-the-draft", "revise-the-draft", "review-the-draft", "send-it"}) {
+		t.Fatalf("plan %v", got)
+	}
+	// The turn began when the review was ready, not when it was claimed.
+	if p := w.rounds(ref).latest[g.ID]; !p.TurnStartedAt.Equal(turn1) {
+		t.Fatalf("turn 1 began %v, want %v", p.TurnStartedAt, turn1)
+	}
+	h := lastOf(w.history(ref), "step.pushed_back").data
+	if h["claimed_by"] != "victor" || h["state_before"] != StepRunning || h["turn_started_at"] != store.FormatTime(turn1) {
+		t.Fatalf("history %+v", h)
+	}
+	// Nobody holds it now, and nothing is claimed for the driver to see.
+	if len(w.openItems(ref, AttentionPushedBack)) != 0 {
+		t.Fatal("held with rework in front of it")
+	}
+
+	// Revised: the review is the human's turn again, and a second no, on a
+	// review nobody claimed, opens round 3.
+	w.clock.Advance(time.Hour)
+	w.must(w.s.CompleteStep(w.ctx, w.pm, s["revise-the-draft"], nil))
+	turn2 := w.clock.Now()
+	if g := w.row(gate); !g.Ready || g.State != StepOpen {
+		t.Fatalf("gate after the revision %+v", g)
+	}
+	w.clock.Advance(30 * time.Minute)
+	r = w.pushback(w.victor, gate, PushbackSpec{Note: "Still too long."})
+	if r.Number != 2 || r.Round != 3 || !slices.Equal(r.Steps, []string{path("revise-the-draft-2")}) {
+		t.Fatalf("result %+v", r)
+	}
+	if p := w.rounds(ref).latest[g.ID]; !p.TurnStartedAt.Equal(turn2) {
+		t.Fatalf("turn 2 began %v, want %v", p.TurnStartedAt, turn2)
+	}
+	w.must(w.s.CompleteStep(w.ctx, w.pm, w.stepIn(ref, "revise-the-draft-2"), nil))
+	w.must(w.s.CompleteStep(w.ctx, w.victor, gate, nil))
+	if !w.row(s["send-it"]).Ready {
+		t.Fatal("send is not ready after a yes")
+	}
+}
+
+// A work gate is pushed back by whoever holds it, or by anyone when nobody
+// does; an agent cannot take another member's claim, as for completing. A
+// held work gate is nobody's turn but the driver's, so it cannot be claimed.
+func TestPushback_WorkGateClaims(t *testing.T) {
+	w := newWorld(t)
+	ref, s := draftTask(w)
+	gate := s["review-the-draft"]
+	note := PushbackSpec{Note: "no", Rework: &[]ReworkStep{}}
+
+	// Before its turn.
+	_, err := w.s.Pushback(w.ctx, w.victor, gate, note)
+	if e := wantCode(t, err, CodeConflict); !strings.Contains(e.Message, "not ready") {
+		t.Error(e.Message)
+	}
+	w.must(w.s.CompleteStep(w.ctx, w.pm, s["write-the-draft"], nil))
+
+	// Victor holds it: the agent may not push it back.
+	w.must(w.s.ClaimStep(w.ctx, w.victor, gate))
+	_, err = w.s.Pushback(w.ctx, w.pm, gate, note)
+	if e := wantCode(t, err, CodeClaimed); e.Details.Claimant != "victor" {
+		t.Errorf("claimant %q", e.Details.Claimant)
+	}
+	if g := w.row(gate); g.State != StepRunning || len(w.rounds(ref).latest) != 0 {
+		t.Fatalf("a refused pushback changed the gate: %+v", g)
+	}
+
+	// Held, with nothing in front of it: the driver's turn, not the
+	// reviewer's. It cannot be claimed, pushed back or completed.
+	r := w.pushback(w.victor, gate, note)
+	if !r.Held || w.row(gate).ClaimedBy != 0 {
+		t.Fatalf("result %+v", r)
+	}
+	if len(w.openItems(ref, AttentionPushedBack)) != 1 {
+		t.Fatal("no pushed_back item for the driver")
+	}
+	if e := wantCode(t, w.s.ClaimStep(w.ctx, w.victor, gate), CodeNotReady); !strings.Contains(e.Message, "held") {
+		t.Error(e.Message)
+	}
+	_, err = w.s.Pushback(w.ctx, w.victor, gate, note)
+	if e := wantCode(t, err, CodeConflict); !strings.Contains(e.Message, "held") {
+		t.Error(e.Message)
+	}
+	wantCode(t, w.s.CompleteStep(w.ctx, w.victor, gate, nil), CodeNotReady)
+
+	// A step put in front of it ends the hold; done, the gate's turn comes.
+	_, err = w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "Shorten it", Owner: "pm", Before: "review-the-draft"})
+	w.must(err)
+	if len(w.openItems(ref, AttentionPushedBack)) != 0 {
+		t.Fatal("the pushed_back item outlived the hold")
+	}
+	w.must(w.s.CompleteStep(w.ctx, w.pm, w.stepIn(ref, "shorten-it"), nil))
+
+	// The agent holds it now: it may push back its own claim, which is
+	// let go.
+	w.must(w.s.ClaimStep(w.ctx, w.pm, gate))
+	w.pushback(w.pm, gate, PushbackSpec{Note: "the sources do not check out"})
+	if g := w.row(gate); g.ClaimedBy != 0 || g.State != StepOpen {
+		t.Fatalf("gate %+v", g)
+	}
+	w.must(w.s.CompleteStep(w.ctx, w.pm, w.stepIn(ref, "revise-the-draft"), nil))
+
+	// A human may push back a gate an agent holds, as a human may release
+	// any claim.
+	w.must(w.s.ClaimStep(w.ctx, w.pm, gate))
+	w.pushback(w.victor, gate, PushbackSpec{Note: "not yet good"})
+	w.must(w.s.CompleteStep(w.ctx, w.pm, w.stepIn(ref, "revise-the-draft-2"), nil))
+
+	// Paused on an ask, it is not its turn to answer no.
+	w.must(w.s.AskStep(w.ctx, w.victor, gate, Ask{To: []string{"pm"}, Prompt: "Which list?"}))
+	_, err = w.s.Pushback(w.ctx, w.victor, gate, note)
+	if e := wantCode(t, err, CodeConflict); !strings.Contains(e.Message, "ask") {
+		t.Error(e.Message)
 	}
 }
