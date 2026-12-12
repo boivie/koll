@@ -78,7 +78,7 @@ func Root(env *Env, extra ...*cobra.Command) *cobra.Command {
 	root.SetFlagErrorFunc(func(_ *cobra.Command, err error) error { return usageError{err} })
 	root.AddCommand(a.loginCmd(), a.whoamiCmd(), a.boardsCmd(), a.showCmd(), a.taskCmd(), a.planCmd(), a.summaryCmd(),
 		a.decisionCmd(), a.sectionCmd(), a.stepCmd(), a.claimCmd(), a.releaseCmd(), a.completeCmd(), a.fieldCmd(),
-		a.dropCmd(), a.reopenCmd(), a.driverCmd(), a.ackCmd(), a.askCmd(), a.answerCmd(), a.waitCmd(),
+		a.dropCmd(), a.pushbackCmd(), a.reopenCmd(), a.driverCmd(), a.ackCmd(), a.askCmd(), a.answerCmd(), a.waitCmd(),
 		a.resumeCmd(), a.commentCmd(), a.attentionCmd(), a.nextCmd(), a.needsCmd(), a.waitingCmd(), a.boardCmd(),
 		a.logCmd(), a.artifactCmd(), a.sessionCmd())
 	root.AddCommand(extra...)

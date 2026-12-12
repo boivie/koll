@@ -263,3 +263,26 @@ func (c *cmd) reconcileHolds(tc *taskCtx, steps []store.Step, rs *rounds, held m
 	}
 	return nil
 }
+
+// roundData puts in a step's history entry the round it is in and the
+// pushback that opened it, so whoever its step.ready or step.waiting wakes
+// knows what came back without reading further. A step in no round gets
+// nothing.
+func (c *cmd) roundData(tc *taskCtx, rs *rounds, steps []store.Step, stepID int64, data map[string]any) error {
+	p, ok := rs.inRound(stepID)
+	if !ok {
+		return nil
+	}
+	by, err := c.handleOf(p.PushedBackBy)
+	if err != nil {
+		return err
+	}
+	for _, s := range steps {
+		if s.ID == p.GateID {
+			data["gate"] = tc.itemPath(s.Slug)
+		}
+	}
+	data["round"] = p.Number + 1
+	data["pushed_back"] = map[string]any{"by": by, "at": store.FormatTime(p.PushedBackAt), "note": p.Note, "comment_id": p.CommentID}
+	return nil
+}

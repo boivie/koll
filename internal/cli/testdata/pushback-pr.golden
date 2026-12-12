@@ -1,0 +1,427 @@
+victor$ koll task create -f -
+created work/fix-login (active, driver victor, version 1)
+steps:
+  work/fix-login/write-the-code · Write the code · open, ready · owner claude
+  work/fix-login/send-pr-for-review · Send PR for review · open · owner victor · after work/fix-login/write-the-code
+  work/fix-login/pr-approved · PR approved · wait step · open · owner github · after work/fix-login/send-pr-for-review · within 2d · on no: Address the review (claude)
+  work/fix-login/merge-pr · Merge PR · open · owner victor · after work/fix-login/pr-approved
+
+webhook| step.ready work/fix-login/write-the-code for claude by victor: ready, for claude
+
+claude$ koll complete work/fix-login/write-the-code
+completed work/fix-login/write-the-code
+
+webhook| step.ready work/fix-login/send-pr-for-review for victor by claude: ready, for victor
+ntfy| push to victor: step.ready work/fix-login/send-pr-for-review
+
+github$ koll pushback work/fix-login/pr-approved --note "too early"
+stderr| error (conflict): step work/fix-login/pr-approved has not had its turn yet: a no ends a turn, so push it back once it is waiting; if what it waits for already happened, complete it
+[exit 3]
+
+victor$ koll complete work/fix-login/send-pr-for-review
+completed work/fix-login/send-pr-for-review
+
+webhook| step.waiting work/fix-login/pr-approved for github by the clock: waiting, next look 2027-03-03T09:00:00Z, due 2027-03-03T09:00:00Z
+
+# A day on, anna requests changes; the github agent watching the PR reports it.
+
+# 1 days later (anna reviews), now 2027-03-02T09:00:00Z: the scheduler ended 0 wait(s)
+
+github$ koll pushback work/fix-login/pr-approved --key pullrequestreview-881 --note "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881"
+pushed back work/fix-login/pr-approved: turn 1 ended in no
+round 2, in front of it:
+  work/fix-login/address-the-review
+its turn comes again when they are done
+
+webhook| step.pushed_back work/fix-login/pr-approved for claude,victor by github: github pushed back turn 1: round 2, with 1 step in front of it [round 2 of work/fix-login/pr-approved, pushed back by github at 2027-03-02T09:00:00Z: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881]
+webhook| step.ready work/fix-login/address-the-review for claude by github: ready, for claude [round 2 of work/fix-login/pr-approved, pushed back by github at 2027-03-02T09:00:00Z: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881]
+
+# The watcher looks at the PR again before anna has reviewed again: the same review, the same key.
+
+github$ koll pushback work/fix-login/pr-approved --key pullrequestreview-881 --note "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881"
+work/fix-login/pr-approved was pushed back with this key already (turn 1): nothing changed
+round 2, in front of it:
+  work/fix-login/address-the-review
+its turn comes again when they are done
+
+claude$ koll next
+work/fix-login/address-the-review · Address the review · ready, yours; round 2 after pr-approved came back no: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+
+claude$ koll show work/fix-login/address-the-review
+work/fix-login/address-the-review · Address the review
+task work/fix-login · Fix the login bug (active)
+state open, ready · section steps · owner claude · version 1
+round 2 of work/fix-login/pr-approved: it came back no from github at 2027-03-02T09:00:00Z:
+  Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+description:
+  The pushback's note links the review. Push the fixes and
+  re-request review.
+
+victor$ koll show work/fix-login
+work/fix-login · Fix the login bug
+state active · driver victor · version 1
+summary: none
+comments:
+  #1 github at 2027-03-02T09:00:00Z on work/fix-login/pr-approved:
+    Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+steps:
+  work/fix-login/write-the-code · Write the code · done · owner claude
+  work/fix-login/send-pr-for-review · Send PR for review · done · owner victor · after work/fix-login/write-the-code
+  turn 1 of work/fix-login/pr-approved (PR approved): no from github at 2027-03-02T09:00:00Z: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+  work/fix-login/address-the-review · Address the review · open, ready · owner claude · round 2
+  work/fix-login/pr-approved · PR approved · wait step · open · owner github · after work/fix-login/send-pr-for-review, work/fix-login/address-the-review · within 2d · round 2 · on no: Address the review (claude)
+  work/fix-login/merge-pr · Merge PR · open · owner victor · after work/fix-login/pr-approved
+
+claude$ koll claim work/fix-login/address-the-review
+work/fix-login/address-the-review is running, claimed by claude since 2027-03-02T09:00:00Z
+
+claude$ koll next
+work/fix-login/address-the-review · Address the review · running, claimed by you since 2027-03-02T09:00:00Z: resume it; round 2 after pr-approved came back no: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+
+claude$ koll pushback work/fix-login/address-the-review --note "CI is red"
+stderr| error (conflict): step work/fix-login/address-the-review is in round 2 of work/fix-login/pr-approved, and rounds do not nest: put the steps it needs in front of it (koll step add work/fix-login "<title>" --before address-the-review); they join the same round
+[exit 3]
+
+claude$ koll complete work/fix-login/address-the-review
+completed work/fix-login/address-the-review
+
+webhook| step.waiting work/fix-login/pr-approved for github by the clock: waiting, next look 2027-03-04T09:00:00Z, due 2027-03-04T09:00:00Z
+
+github$ koll show work/fix-login/pr-approved
+work/fix-login/pr-approved · PR approved · wait step
+task work/fix-login · Fix the login bug (active)
+state waiting · section steps · owner github · due 2027-03-04T09:00:00Z · within 2d · started 2027-03-02T09:00:00Z · version 2
+waiting, next look 2027-03-04T09:00:00Z (since its turn at 2027-03-02T09:00:00Z)
+after:
+  work/fix-login/send-pr-for-review · Send PR for review · done · owner victor · after work/fix-login/write-the-code
+  work/fix-login/address-the-review · Address the review · done · owner claude · round 2
+rework (put in front of it at every pushback, in this order):
+  Address the review · slug address-the-review · owner claude
+    The pushback's note links the review. Push the fixes and
+    re-request review.
+pushbacks:
+  turn 1: no from github at 2027-03-02T09:00:00Z · turn began 2027-03-01T09:00:00Z · key pullrequestreview-881 · comment #1
+    Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+    round 2: work/fix-login/address-the-review
+description:
+  Done when: the PR is approved.
+  Changes requested: push back with the review's link, keyed by its id.
+past waits:
+  waited until 2027-03-03T09:00:00Z from its turn at 2027-03-01T09:00:00Z; ended by github at 2027-03-02T09:00:00Z
+
+# anna requests changes again: round 3.
+
+# 1 days later (anna reviews again), now 2027-03-03T09:00:00Z: the scheduler ended 0 wait(s)
+
+github$ koll pushback work/fix-login/pr-approved --key pullrequestreview-902 --note "Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902"
+pushed back work/fix-login/pr-approved: turn 2 ended in no
+round 3, in front of it:
+  work/fix-login/address-the-review-2
+its turn comes again when they are done
+
+webhook| step.pushed_back work/fix-login/pr-approved for claude,victor by github: github pushed back turn 2: round 3, with 1 step in front of it [round 3 of work/fix-login/pr-approved, pushed back by github at 2027-03-03T09:00:00Z: Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902]
+webhook| step.ready work/fix-login/address-the-review-2 for claude by github: ready, for claude [round 3 of work/fix-login/pr-approved, pushed back by github at 2027-03-03T09:00:00Z: Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902]
+
+claude$ koll complete work/fix-login/address-the-review-2
+completed work/fix-login/address-the-review-2
+
+webhook| step.waiting work/fix-login/pr-approved for github by the clock: waiting, next look 2027-03-05T09:00:00Z, due 2027-03-05T09:00:00Z
+
+# 3h later (anna approves), now 2027-03-03T12:00:00Z: the scheduler ended 0 wait(s)
+
+github$ koll complete work/fix-login/pr-approved
+completed work/fix-login/pr-approved
+
+webhook| step.ready work/fix-login/merge-pr for victor by github: ready, for victor
+ntfy| push to victor: step.ready work/fix-login/merge-pr
+
+# Approved: the rounds that are over fold, and --rounds shows them.
+
+victor$ koll show work/fix-login
+work/fix-login · Fix the login bug
+state active · driver victor · version 1
+summary: none
+comments:
+  #1 github at 2027-03-02T09:00:00Z on work/fix-login/pr-approved:
+    Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+  #2 github at 2027-03-03T09:00:00Z on work/fix-login/pr-approved:
+    Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902
+steps:
+  work/fix-login/write-the-code · Write the code · done · owner claude
+  work/fix-login/send-pr-for-review · Send PR for review · done · owner victor · after work/fix-login/write-the-code
+  turn 1 of work/fix-login/pr-approved (PR approved): no from github at 2027-03-02T09:00:00Z: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+  rounds 2-3 of work/fix-login/pr-approved are over: 2 steps and 1 turn folded (koll show --rounds shows them)
+  work/fix-login/pr-approved · PR approved · wait step · done · owner github · after work/fix-login/send-pr-for-review, work/fix-login/address-the-review, work/fix-login/address-the-review-2 · due 2027-03-05T09:00:00Z · on no: Address the review (claude)
+  work/fix-login/merge-pr · Merge PR · open, ready · owner victor · after work/fix-login/pr-approved
+
+victor$ koll show work/fix-login --rounds
+work/fix-login · Fix the login bug
+state active · driver victor · version 1
+summary: none
+comments:
+  #1 github at 2027-03-02T09:00:00Z on work/fix-login/pr-approved:
+    Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+  #2 github at 2027-03-03T09:00:00Z on work/fix-login/pr-approved:
+    Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902
+steps:
+  work/fix-login/write-the-code · Write the code · done · owner claude
+  work/fix-login/send-pr-for-review · Send PR for review · done · owner victor · after work/fix-login/write-the-code
+  turn 1 of work/fix-login/pr-approved (PR approved): no from github at 2027-03-02T09:00:00Z: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+  work/fix-login/address-the-review · Address the review · done · owner claude · round 2
+  turn 2 of work/fix-login/pr-approved (PR approved): no from github at 2027-03-03T09:00:00Z: Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902
+  work/fix-login/address-the-review-2 · Address the review · done · owner claude · round 3
+  work/fix-login/pr-approved · PR approved · wait step · done · owner github · after work/fix-login/send-pr-for-review, work/fix-login/address-the-review, work/fix-login/address-the-review-2 · due 2027-03-05T09:00:00Z · on no: Address the review (claude)
+  work/fix-login/merge-pr · Merge PR · open, ready · owner victor · after work/fix-login/pr-approved
+
+victor$ koll show work/fix-login/pr-approved
+work/fix-login/pr-approved · PR approved · wait step
+task work/fix-login · Fix the login bug (active)
+state done · section steps · owner github · due 2027-03-05T09:00:00Z · within 2d · started 2027-03-03T09:00:00Z · version 3
+after:
+  work/fix-login/send-pr-for-review · Send PR for review · done · owner victor · after work/fix-login/write-the-code
+  work/fix-login/address-the-review · Address the review · done · owner claude · round 2
+  work/fix-login/address-the-review-2 · Address the review · done · owner claude · round 3
+rework (put in front of it at every pushback, in this order):
+  Address the review · slug address-the-review · owner claude
+    The pushback's note links the review. Push the fixes and
+    re-request review.
+pushbacks:
+  turn 1: no from github at 2027-03-02T09:00:00Z · turn began 2027-03-01T09:00:00Z · key pullrequestreview-881 · comment #1
+    Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+    round 2 (over): work/fix-login/address-the-review
+  turn 2: no from github at 2027-03-03T09:00:00Z · turn began 2027-03-02T09:00:00Z · key pullrequestreview-902 · comment #2
+    Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902
+    round 3 (over): work/fix-login/address-the-review-2
+description:
+  Done when: the PR is approved.
+  Changes requested: push back with the review's link, keyed by its id.
+past waits:
+  waited until 2027-03-03T09:00:00Z from its turn at 2027-03-01T09:00:00Z; ended by github at 2027-03-02T09:00:00Z
+  waited until 2027-03-04T09:00:00Z from its turn at 2027-03-02T09:00:00Z; ended by github at 2027-03-03T09:00:00Z
+  waited until 2027-03-05T09:00:00Z from its turn at 2027-03-03T09:00:00Z; ended by github at 2027-03-03T12:00:00Z
+
+victor$ koll show work/fix-login --json
+{
+  "path": "work/fix-login",
+  "board": "work",
+  "slug": "fix-login",
+  "title": "Fix the login bug",
+  "description": "",
+  "summary": "",
+  "state": "active",
+  "driver": "victor",
+  "version": 1,
+  "created_by": "victor",
+  "created_at": "2027-03-01T09:00:00Z",
+  "updated_at": "2027-03-03T09:00:00Z",
+  "decisions": [],
+  "sections": [
+    {
+      "path": "work/fix-login/steps",
+      "slug": "steps",
+      "title": "Steps",
+      "steps": [
+        {
+          "path": "work/fix-login/write-the-code",
+          "slug": "write-the-code",
+          "title": "Write the code",
+          "section": "steps",
+          "kind": "work",
+          "state": "done",
+          "ready": false,
+          "owner": "claude",
+          "finished_by": "claude",
+          "finished_at": "2027-03-01T09:00:00Z",
+          "after": [],
+          "fields": [],
+          "version": 1
+        },
+        {
+          "path": "work/fix-login/send-pr-for-review",
+          "slug": "send-pr-for-review",
+          "title": "Send PR for review",
+          "section": "steps",
+          "kind": "work",
+          "state": "done",
+          "ready": false,
+          "owner": "victor",
+          "finished_by": "victor",
+          "finished_at": "2027-03-01T09:00:00Z",
+          "after": [
+            "work/fix-login/write-the-code"
+          ],
+          "fields": [],
+          "version": 1
+        },
+        {
+          "path": "work/fix-login/address-the-review",
+          "slug": "address-the-review",
+          "title": "Address the review",
+          "section": "steps",
+          "kind": "work",
+          "state": "done",
+          "ready": false,
+          "owner": "claude",
+          "finished_by": "claude",
+          "finished_at": "2027-03-02T09:00:00Z",
+          "after": [],
+          "fields": [],
+          "version": 1,
+          "round": {
+            "gate": "work/fix-login/pr-approved",
+            "number": 2,
+            "over": true
+          },
+          "pushed_back": {
+            "by": "github",
+            "at": "2027-03-02T09:00:00Z",
+            "note": "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881",
+            "comment_id": 1
+          }
+        },
+        {
+          "path": "work/fix-login/address-the-review-2",
+          "slug": "address-the-review-2",
+          "title": "Address the review",
+          "section": "steps",
+          "kind": "work",
+          "state": "done",
+          "ready": false,
+          "owner": "claude",
+          "finished_by": "claude",
+          "finished_at": "2027-03-03T09:00:00Z",
+          "after": [],
+          "fields": [],
+          "version": 1,
+          "round": {
+            "gate": "work/fix-login/pr-approved",
+            "number": 3,
+            "over": true
+          },
+          "pushed_back": {
+            "by": "github",
+            "at": "2027-03-03T09:00:00Z",
+            "note": "Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902",
+            "comment_id": 2
+          }
+        },
+        {
+          "path": "work/fix-login/pr-approved",
+          "slug": "pr-approved",
+          "title": "PR approved",
+          "section": "steps",
+          "kind": "wait",
+          "state": "done",
+          "ready": false,
+          "owner": "github",
+          "due": "2027-03-05T09:00:00Z",
+          "started_at": "2027-03-03T09:00:00Z",
+          "within": "2d",
+          "finished_by": "github",
+          "finished_at": "2027-03-03T12:00:00Z",
+          "after": [
+            "work/fix-login/send-pr-for-review",
+            "work/fix-login/address-the-review",
+            "work/fix-login/address-the-review-2"
+          ],
+          "fields": [],
+          "version": 3,
+          "rework": [
+            {
+              "slug": "address-the-review",
+              "title": "Address the review",
+              "owner": "claude"
+            }
+          ],
+          "pushbacks": [
+            {
+              "number": 1,
+              "turn_started_at": "2027-03-01T09:00:00Z",
+              "pushed_back_at": "2027-03-02T09:00:00Z",
+              "pushed_back_by": "github",
+              "note": "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881",
+              "key": "pullrequestreview-881",
+              "comment_id": 1,
+              "steps": [
+                "work/fix-login/address-the-review"
+              ],
+              "round_over": true
+            },
+            {
+              "number": 2,
+              "turn_started_at": "2027-03-02T09:00:00Z",
+              "pushed_back_at": "2027-03-03T09:00:00Z",
+              "pushed_back_by": "github",
+              "note": "Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902",
+              "key": "pullrequestreview-902",
+              "comment_id": 2,
+              "steps": [
+                "work/fix-login/address-the-review-2"
+              ],
+              "round_over": true
+            }
+          ]
+        },
+        {
+          "path": "work/fix-login/merge-pr",
+          "slug": "merge-pr",
+          "title": "Merge PR",
+          "section": "steps",
+          "kind": "work",
+          "state": "open",
+          "ready": true,
+          "owner": "victor",
+          "after": [
+            "work/fix-login/pr-approved"
+          ],
+          "fields": [],
+          "version": 1
+        }
+      ]
+    }
+  ],
+  "unattended": false,
+  "attention": [],
+  "comments": [
+    {
+      "id": 1,
+      "task": "work/fix-login",
+      "step": "work/fix-login/pr-approved",
+      "author": "github",
+      "body": "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881",
+      "created_at": "2027-03-02T09:00:00Z"
+    },
+    {
+      "id": 2,
+      "task": "work/fix-login",
+      "step": "work/fix-login/pr-approved",
+      "author": "github",
+      "body": "Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902",
+      "created_at": "2027-03-03T09:00:00Z"
+    }
+  ],
+  "artifacts": [],
+  "turns": [
+    {
+      "gate": "work/fix-login/pr-approved",
+      "gate_title": "PR approved",
+      "number": 1,
+      "by": "github",
+      "at": "2027-03-02T09:00:00Z",
+      "note": "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881",
+      "comment_id": 1,
+      "before": "work/fix-login/address-the-review"
+    },
+    {
+      "gate": "work/fix-login/pr-approved",
+      "gate_title": "PR approved",
+      "number": 2,
+      "by": "github",
+      "at": "2027-03-03T09:00:00Z",
+      "note": "Still failing on Safari: https://github.com/acme/app/pull/212#pullrequestreview-902",
+      "comment_id": 2,
+      "before": "work/fix-login/address-the-review-2"
+    }
+  ]
+}
+

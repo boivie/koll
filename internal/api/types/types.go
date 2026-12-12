@@ -246,6 +246,49 @@ type Task struct {
 	Attention   []Attention `json:"attention" doc:"Open Attention items: who is asked to look at the task, and why."`
 	Comments    []Comment   `json:"comments" doc:"The most recent comments (up to 20), oldest first."`
 	Artifacts   []Artifact  `json:"artifacts" doc:"The case file: artifacts on the task and on its steps, oldest first, without a note's text."`
+	Turns       []TurnLine  `json:"turns" doc:"The gates' ended turns, in plan order: each a line, not a step, where the no happened."`
+}
+
+// TurnLine is a gate's ended turn as the plan shows it: it stands before
+// the first step of the round its pushback opened, in the gate's section.
+type TurnLine struct {
+	Gate      string    `json:"gate" doc:"The gate's path."`
+	GateTitle string    `json:"gate_title"`
+	Number    int       `json:"number" doc:"The turn that ended in no, and the pushback's number. Turn 1 never folds; turn n folds with round n once it is over."`
+	By        string    `json:"by" doc:"Who pushed back."`
+	At        time.Time `json:"at"`
+	Note      string    `json:"note" doc:"What came back."`
+	CommentID int64     `json:"comment_id" doc:"The comment the note is kept as, on the gate."`
+	Before    string    `json:"before" doc:"The path of the step the line stands before; the gate's own while the round has no steps in its section (held, or dropped right after its no), when the gate's row carries the no."`
+}
+
+// Round is the round a step is in: the gate whose pushback opened it, and
+// the round's number.
+type Round struct {
+	Gate   string `json:"gate" doc:"The gate's path."`
+	Number int    `json:"number" doc:"2 for the round the gate's first no opened."`
+	Over   bool   `json:"over,omitempty" doc:"The gate's turn that ends the round has ended: it came back no again, or is done. The plan folds rounds that are over."`
+}
+
+// PushedBack is the pushback that opened a step's round.
+type PushedBack struct {
+	By        string    `json:"by"`
+	At        time.Time `json:"at"`
+	Note      string    `json:"note" doc:"What came back."`
+	CommentID int64     `json:"comment_id" doc:"The comment the note is kept as, on the gate."`
+}
+
+// Pushback is one no of a gate: the turn it ended and the round it opened.
+type Pushback struct {
+	Number        int       `json:"number" doc:"The gate's number-th no; it opened round number+1."`
+	TurnStartedAt time.Time `json:"turn_started_at" doc:"When the turn it ended began."`
+	PushedBackAt  time.Time `json:"pushed_back_at"`
+	PushedBackBy  string    `json:"pushed_back_by"`
+	Note          string    `json:"note" doc:"What came back."`
+	Key           string    `json:"key,omitempty" doc:"What came back, by id, when the pusher gave one."`
+	CommentID     int64     `json:"comment_id" doc:"The comment the note is kept as, on the gate."`
+	Steps         []string  `json:"steps" doc:"Paths of the steps of the round it opened, in plan order; empty while the gate is held."`
+	RoundOver     bool      `json:"round_over,omitempty" doc:"The round it opened is over: the gate came back no again, or is done."`
 }
 
 // Comment is a comment on a task, maybe about one of its steps.
@@ -323,14 +366,20 @@ type StepSummary struct {
 	Due     *time.Time `json:"due,omitempty" doc:"A wait step's or timer's is fixed at its turn when it is counted from it."`
 	Overdue bool       `json:"overdue,omitempty" doc:"A wait step past its due, still to happen."`
 	Timing
-	ClaimedBy  string     `json:"claimed_by,omitempty"`
-	ClaimedAt  *time.Time `json:"claimed_at,omitempty"`
-	FinishedBy string     `json:"finished_by,omitempty" doc:"Who completed or dropped the step, while it is done or dropped."`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	After      []string   `json:"after" doc:"Paths of the steps this one comes after."`
-	Fields     []Field    `json:"fields"`
-	Version    int        `json:"version" doc:"Send this back to change the description."`
-	Wait       *Wait      `json:"wait,omitempty" doc:"While the step is waiting: what on, without the prompt or note."`
+	ClaimedBy  string       `json:"claimed_by,omitempty"`
+	ClaimedAt  *time.Time   `json:"claimed_at,omitempty"`
+	FinishedBy string       `json:"finished_by,omitempty" doc:"Who completed or dropped the step, while it is done or dropped."`
+	FinishedAt *time.Time   `json:"finished_at,omitempty"`
+	After      []string     `json:"after" doc:"Paths of the steps this one comes after."`
+	Fields     []Field      `json:"fields"`
+	Version    int          `json:"version" doc:"Send this back to change the description."`
+	Wait       *Wait        `json:"wait,omitempty" doc:"While the step is waiting: what on, without the prompt or note."`
+	Round      *Round       `json:"round,omitempty" doc:"A step in a round: the gate and the round's number."`
+	PushedBack *PushedBack  `json:"pushed_back,omitempty" doc:"A step in a round: the pushback that opened it."`
+	Rework     []ReworkStep `json:"rework,omitempty" doc:"Prepared rework, without descriptions: the steps every pushback of this step adds in front of it."`
+	Held       bool         `json:"held,omitempty" doc:"A gate that came back no with nothing put in front of it: open, neither ready nor waiting, and its driver's turn to say what follows."`
+	Pushbacks  []Pushback   `json:"pushbacks,omitempty" doc:"A gate's: each time it came back no, oldest first."`
+	Instead    []string     `json:"instead,omitempty" doc:"While the step is dropped with instead: the paths of the steps that replaced it."`
 }
 
 // Step is step-level inspect, GET /boards/{board}/tasks/{task}/steps/{step}:
@@ -363,6 +412,10 @@ type Step struct {
 	Artifacts   []Artifact    `json:"artifacts" doc:"The artifacts on the step, oldest first, without a note's text."`
 	Rework      []ReworkStep  `json:"rework,omitempty" doc:"Prepared rework: the steps every pushback of this step adds in front of it."`
 	Instead     []string      `json:"instead,omitempty" doc:"While the step is dropped with instead: the paths of the steps that replaced it."`
+	Round       *Round        `json:"round,omitempty" doc:"A step in a round: the gate and the round's number."`
+	PushedBack  *PushedBack   `json:"pushed_back,omitempty" doc:"A step in a round: the pushback that opened it."`
+	Held        bool          `json:"held,omitempty" doc:"A gate that came back no with nothing put in front of it: open, neither ready nor waiting, and its driver's turn to say what follows."`
+	Pushbacks   []Pushback    `json:"pushbacks,omitempty" doc:"A gate's: each time it came back no, oldest first."`
 	Version     int           `json:"version" doc:"Send this back to change the description."`
 	CreatedBy   string        `json:"created_by"`
 	CreatedAt   time.Time     `json:"created_at"`
@@ -532,6 +585,27 @@ type DropStep struct {
 	Instead []string `json:"instead,omitempty" doc:"Slugs of the steps the plan goes on by instead: the unfinished steps after the dropped one, other than these, come after these."`
 }
 
+// PushbackStep is POST /boards/{board}/tasks/{task}/steps/{step}/pushback:
+// the gate's turn ended in no.
+type PushbackStep struct {
+	Note   string        `json:"note" doc:"What came back, such as \"Changes requested by anna: <review url>\". Kept as a comment on the gate; @mentions work."`
+	Key    string        `json:"key,omitempty" doc:"An id for what came back, such as the review's id: a second pushback of the gate with the same key changes nothing and answers what the first did."`
+	Rework *[]ReworkStep `json:"rework,omitempty" doc:"The steps to put in front of the gate in place of its prepared rework; an empty list puts none there and holds the gate for its driver. Left out, the prepared rework."`
+}
+
+// PushbackResult answers a pushback: the round it opened and its steps, or
+// that the gate is held for its driver.
+type PushbackResult struct {
+	Gate      string   `json:"gate" doc:"The gate's path."`
+	Number    int      `json:"number" doc:"The gate's number-th no: the turn it ended."`
+	Round     int      `json:"round" doc:"The round it opened: number+1."`
+	Steps     []string `json:"steps" doc:"Paths of the round's steps; empty when the gate is held."`
+	Held      bool     `json:"held" doc:"Nothing is in front of the gate: its driver has a pushed_back Attention item to say what follows."`
+	Driver    string   `json:"driver" doc:"The task's driver."`
+	CommentID int64    `json:"comment_id" doc:"The comment the note is kept as."`
+	Repeated  bool     `json:"repeated,omitempty" doc:"The gate had a pushback with this key already: nothing changed, and the rest is about that pushback as it stands now."`
+}
+
 // ReopenStep is POST /boards/{board}/tasks/{task}/steps/{step}/reopen.
 type ReopenStep struct {
 	Reason string `json:"reason,omitempty" doc:"Required from agents reopening a dropped step."`
@@ -592,25 +666,27 @@ type Resolved struct {
 // QueueItem is one thing that is your turn: a step you hold, a ready step
 // for you, an ask for you, or an Attention item.
 type QueueItem struct {
-	Kind          string     `json:"kind" enum:"running,ready,ask,attention" doc:"running: you hold the step; ready: a ready step for you; ask: a question for you; attention: you are asked to look at the task."`
-	Path          string     `json:"path" doc:"The step's path, or the task's for an Attention item about the task as a whole."`
-	Task          string     `json:"task" doc:"The task's path."`
-	TaskTitle     string     `json:"task_title"`
-	Title         string     `json:"title" doc:"The step's title, or the task's."`
-	StepKind      string     `json:"step_kind,omitempty" enum:"work,wait" doc:"ready: wait when it is a wait step's turn to be looked at: complete it if it happened, else koll wait (not yet)."`
-	Reason        string     `json:"reason" doc:"Why it is yours, in a few words."`
-	Due           *time.Time `json:"due,omitempty" doc:"An ask's due; else the step's, else the task's."`
-	Overdue       bool       `json:"overdue,omitempty"`
-	Since         time.Time  `json:"since" doc:"When it became yours: claimed, created, asked or added."`
-	Owner         string     `json:"owner,omitempty" doc:"ready: the step's owner (you, human, agent), or empty for nobody."`
-	AskedBy       string     `json:"asked_by,omitempty" doc:"ask: who asked."`
-	Prompt        string     `json:"prompt,omitempty" doc:"ask: the question."`
-	WaitID        int64      `json:"wait_id,omitempty"`
-	AttentionID   int64      `json:"attention_id,omitempty"`
-	AttentionKind string     `json:"attention_reason,omitempty" enum:"mention,steering,unattended,driver,manual,overdue,pushed_back"`
-	AttentionText string     `json:"attention_text,omitempty"`
-	Session       string     `json:"session,omitempty" doc:"running: the live task session holding the step, by label; empty when it is to be resumed."`
-	ThisSession   bool       `json:"this_session,omitempty" doc:"running: the step is held in the session the queue was read in."`
+	Kind          string      `json:"kind" enum:"running,ready,ask,attention" doc:"running: you hold the step; ready: a ready step for you; ask: a question for you; attention: you are asked to look at the task."`
+	Path          string      `json:"path" doc:"The step's path, or the task's for an Attention item about the task as a whole."`
+	Task          string      `json:"task" doc:"The task's path."`
+	TaskTitle     string      `json:"task_title"`
+	Title         string      `json:"title" doc:"The step's title, or the task's."`
+	StepKind      string      `json:"step_kind,omitempty" enum:"work,wait" doc:"ready: wait when it is a wait step's turn to be looked at: complete it if it happened, else koll wait (not yet)."`
+	Reason        string      `json:"reason" doc:"Why it is yours, in a few words."`
+	Due           *time.Time  `json:"due,omitempty" doc:"An ask's due; else the step's, else the task's."`
+	Overdue       bool        `json:"overdue,omitempty"`
+	Since         time.Time   `json:"since" doc:"When it became yours: claimed, created, asked or added."`
+	Owner         string      `json:"owner,omitempty" doc:"ready: the step's owner (you, human, agent), or empty for nobody."`
+	AskedBy       string      `json:"asked_by,omitempty" doc:"ask: who asked."`
+	Prompt        string      `json:"prompt,omitempty" doc:"ask: the question."`
+	WaitID        int64       `json:"wait_id,omitempty"`
+	AttentionID   int64       `json:"attention_id,omitempty"`
+	AttentionKind string      `json:"attention_reason,omitempty" enum:"mention,steering,unattended,driver,manual,overdue,pushed_back"`
+	AttentionText string      `json:"attention_text,omitempty"`
+	Session       string      `json:"session,omitempty" doc:"running: the live task session holding the step, by label; empty when it is to be resumed."`
+	ThisSession   bool        `json:"this_session,omitempty" doc:"running: the step is held in the session the queue was read in."`
+	Round         *Round      `json:"round,omitempty" doc:"running and ready: the round the step is in, if any."`
+	PushedBack    *PushedBack `json:"pushed_back,omitempty" doc:"running and ready: the pushback that opened the step's round: what came back."`
 }
 
 // Queue is GET /me/next (and /me/needs): what is your turn now, across your
@@ -881,7 +957,7 @@ type Webhooks struct {
 type CreateWebhook struct {
 	URL        string   `json:"url" doc:"Where deliveries are POSTed: an absolute http or https URL."`
 	Boards     []string `json:"boards,omitempty" doc:"Board slugs to limit it to; leave out for every board."`
-	EventTypes []string `json:"event_types,omitempty" doc:"Event types to limit it to (step.ready, step.asked, step.answered, attention.added, task.state_changed, step.human_owned_changed); leave out for every type."`
+	EventTypes []string `json:"event_types,omitempty" doc:"Event types to limit it to (step.ready, step.asked, step.answered, attention.added, task.state_changed, step.human_owned_changed, step.waiting, step.overdue, step.pushed_back); leave out for every type."`
 }
 
 // CreatedWebhook is a new subscription with its secret, which is shown only

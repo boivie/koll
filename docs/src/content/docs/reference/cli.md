@@ -216,6 +216,31 @@ koll next --wait 30m
 | ---- | ----------- |
 | `--wait duration` | when nothing is your turn, wait up to this long (such as 30m) for something to be your turn (default `0s`) |
 
+### koll pushback
+
+```text
+koll pushback <gate>
+```
+
+Push back a step whose turn ended in no: the review requested changes, the store is out of stock, the draft is not good enough. Use it instead of completing, dropping or only commenting. `--note` says what came back; it is kept as a comment on the step, and @mentions work. The step goes back to open, and the steps after it keep waiting: they needed a yes.
+
+The step's prepared rework (`koll show <step>` lists it) goes in front of it as a new round, and its turn comes again when that work is done. With none, or with `--hold`, nothing goes in front: the step is held, and the task's driver has a pushed_back item to say what follows. After `--hold`, put your own steps in front of it with `koll step add --before <step>`.
+
+A wait step can be pushed back by anyone once it is waiting or its look has come; a work step while it is ready or running, by whoever holds it. `--key` names what came back (a review's id, a message-id): pushing back the same step with a key it used already changes nothing, so a watcher that sees the same review twice pushes back once. It needs no `--reason`: the note says why.
+
+```text
+# A watcher: the review requested changes
+koll pushback acme/fix-login/pr-approved --key pullrequestreview-881 --note "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881"
+# Say what follows yourself, then add it with koll step add … --before paint-delivered
+koll pushback house/fence/paint-delivered --note "Färgbutiken is out of Falu red" --hold
+```
+
+| Flag | Description |
+| ---- | ----------- |
+| `--hold` | put none of the prepared rework in front: you add the steps yourself (`koll step add --before`) |
+| `--key string` | an id for what came back, such as the review's id: the same key again changes nothing |
+| `--note string` | what came back, such as "Changes requested by anna: `<review url>`" (required) |
+
 ### koll release
 
 ```text
@@ -264,10 +289,16 @@ koll show <task-or-step>
 
 Show a task: its brief (summary, Decisions, description) and a compact plan without step descriptions. Or show a step in full: its description, fields and the outcomes of the steps it comes after, past asks with their answers, and for a wait step its looks. Both print the version an edit takes (`--version`). References are board/task and board/task/step; the board can be left out when the rest is unambiguous. Read a task and its step before you work on it: the description holds the task's working rules.
 
+A step that came back no (`koll pushback`) shows each turn that ended in no as a line where it happened, before the work it led to. Rounds that are over fold into one line; `--rounds` shows them. A step in a round shows the round and what came back; a gate its prepared rework and its pushbacks.
+
 ```text
 koll show house/paint-the-house
 koll show house/paint-the-house/call-painters
 ```
+
+| Flag | Description |
+| ---- | ----------- |
+| `--rounds` | a task: show the rounds that are over, which fold by default |
 
 ### koll version
 

@@ -89,6 +89,11 @@ func toTask(v domain.TaskView) types.Task {
 	for _, d := range v.Decisions {
 		out.Decisions = append(out.Decisions, types.Decision{Key: d.Key, Value: d.Value, UpdatedBy: d.UpdatedBy, UpdatedAt: d.UpdatedAt})
 	}
+	out.Turns = []types.TurnLine{}
+	for _, tl := range v.Turns {
+		out.Turns = append(out.Turns, types.TurnLine{Gate: path + "/" + tl.Gate, GateTitle: tl.GateTitle, Number: tl.Number,
+			By: tl.By, At: tl.At, Note: tl.Note, CommentID: tl.CommentID, Before: path + "/" + tl.Before})
+	}
 	for _, x := range v.Sections {
 		sec := types.Section{Path: path + "/" + x.Slug, Slug: x.Slug, Title: x.Title, Steps: []types.StepSummary{}}
 		for _, st := range x.Steps {
@@ -114,6 +119,42 @@ func toStepSummary(taskPath string, v domain.StepView) types.StepSummary {
 	}
 	for _, a := range v.After {
 		out.After = append(out.After, taskPath+"/"+a)
+	}
+	g := toGate(taskPath, v)
+	out.Round, out.PushedBack, out.Held, out.Pushbacks, out.Instead = g.round, g.pushedBack, v.Held, g.pushbacks, g.instead
+	for _, r := range toReworkTypes(v.Rework) {
+		// The compact list stays compact: a rework step's description
+		// is read on the gate.
+		r.Description = ""
+		out.Rework = append(out.Rework, r)
+	}
+	return out
+}
+
+// gate is what pushback left on a step, as the API names it.
+type gate struct {
+	round      *types.Round
+	pushedBack *types.PushedBack
+	pushbacks  []types.Pushback
+	instead    []string
+}
+
+func toGate(taskPath string, v domain.StepView) gate {
+	var out gate
+	if r := v.Round; r != nil {
+		out.round = &types.Round{Gate: taskPath + "/" + r.Gate, Number: r.Number, Over: r.Over}
+		out.pushedBack = &types.PushedBack{By: r.By, At: r.At, Note: r.Note, CommentID: r.CommentID}
+	}
+	for _, p := range v.Pushbacks {
+		tp := types.Pushback{Number: p.Number, TurnStartedAt: p.TurnStartedAt, PushedBackAt: p.PushedBackAt,
+			PushedBackBy: p.PushedBackBy, Note: p.Note, Key: p.Key, CommentID: p.CommentID, Steps: []string{}, RoundOver: p.RoundOver}
+		for _, sl := range p.Steps {
+			tp.Steps = append(tp.Steps, taskPath+"/"+sl)
+		}
+		out.pushbacks = append(out.pushbacks, tp)
+	}
+	for _, sl := range v.Instead {
+		out.instead = append(out.instead, taskPath+"/"+sl)
 	}
 	return out
 }
@@ -149,16 +190,21 @@ func toStep(d domain.StepDetail) types.Step {
 	for _, a := range d.After {
 		out.After = append(out.After, toStepSummary(taskPath, a))
 	}
-	for _, r := range d.Rework {
+	out.Rework = toReworkTypes(v.Rework)
+	g := toGate(taskPath, v)
+	out.Round, out.PushedBack, out.Held, out.Pushbacks, out.Instead = g.round, g.pushedBack, v.Held, g.pushbacks, g.instead
+	return out
+}
+
+func toReworkTypes(in []domain.ReworkStep) []types.ReworkStep {
+	var out []types.ReworkStep
+	for _, r := range in {
 		fields := make([]types.FieldDef, len(r.Fields))
 		for i, f := range r.Fields {
 			fields[i] = types.FieldDef{Key: f.Key, Label: f.Label, Optional: f.Optional}
 		}
-		out.Rework = append(out.Rework, types.ReworkStep{Slug: r.Slug, Title: r.Title, Description: r.Description, Owner: r.Owner,
+		out = append(out, types.ReworkStep{Slug: r.Slug, Title: r.Title, Description: r.Description, Owner: r.Owner,
 			Fields: fields, Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For})
-	}
-	for _, sl := range d.Instead {
-		out.Instead = append(out.Instead, taskPath+"/"+sl)
 	}
 	return out
 }
@@ -431,6 +477,27 @@ func (s *server) registerTasks(a huma.API) {
 	huma.Register(a, taskOp("drop-step", http.MethodPost, "/steps/{step}/drop", "Drop a step that is no longer needed"),
 		func(ctx context.Context, in *stepInput[types.DropStep]) (*body[types.Step], error) {
 			return s.step(ctx, in.ref(), s.svc.DropStepInstead(ctx, actor(ctx), in.ref(), in.Body.Reason, in.Body.Instead))
+		})
+
+	huma.Register(a, taskOp("pushback-step", http.MethodPost, "/steps/{step}/pushback",
+		"A gate's turn ended in no: record it, then put its prepared rework (or the steps given) in front of it, or hold it for the driver. A key already used changes nothing"),
+		func(ctx context.Context, in *stepInput[types.PushbackStep]) (*body[types.PushbackResult], error) {
+			b := in.Body
+			spec := domain.PushbackSpec{Note: b.Note, Key: b.Key}
+			if b.Rework != nil {
+				rework := toReworkSteps(*b.Rework)
+				spec.Rework = &rework
+			}
+			r, err := s.svc.Pushback(ctx, actor(ctx), in.ref(), spec)
+			if err != nil {
+				return nil, s.fail(err)
+			}
+			steps := r.Steps
+			if steps == nil {
+				steps = []string{}
+			}
+			return out(types.PushbackResult{Gate: r.Gate, Number: r.Number, Round: r.Round, Steps: steps, Held: r.Held,
+				Driver: r.Driver, CommentID: r.CommentID, Repeated: r.Repeated}), nil
 		})
 
 	huma.Register(a, taskOp("reopen-step", http.MethodPost, "/steps/{step}/reopen", "Put a done (humans only) or dropped step back to open"),

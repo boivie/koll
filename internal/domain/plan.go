@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strings"
@@ -78,6 +79,9 @@ func (pc *planCtx) inSection(id int64) []store.Step {
 			out = append(out, s)
 		}
 	}
+	// By position: a step added earlier in the same command sits at the
+	// end of pc.steps, wherever it was placed.
+	slices.SortStableFunc(out, func(a, b store.Step) int { return cmp.Compare(a.Position, b.Position) })
 	return out
 }
 

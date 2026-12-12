@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -40,6 +41,9 @@ type QueueItem struct {
 	// resumed.
 	Session     string
 	ThisSession bool
+
+	// running and ready: the round the step is in, if any.
+	Round *RoundView
 }
 
 // Queue kinds.
@@ -152,6 +156,16 @@ func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 				// A ready wait step is its owner's turn to look.
 				it.Reason = "look, " + strings.TrimPrefix(it.Reason, "ready, ") + ": did it happen?"
 			}
+		}
+		if x := r.Round; x.Number > 0 && (r.Kind == QueueRunning || r.Kind == QueueReady) {
+			it.Round = &RoundView{Gate: x.Gate, Number: x.Number, By: q.handles[x.By], Note: x.Note, CommentID: x.CommentID}
+			if x.At != nil {
+				it.Round.At = *x.At
+			}
+			// Rework is read with the no that brought it: what came back.
+			it.Reason += fmt.Sprintf("; round %d after %s came back no: %s", x.Number, x.Gate, noteLine(x.Note))
+		}
+		switch r.Kind {
 		case QueueAsk:
 			it.AskedBy, it.Prompt, it.WaitID = q.handles[r.Wait.CreatedBy], r.Wait.Prompt, r.Wait.ID
 			it.Reason = "asked by " + it.AskedBy

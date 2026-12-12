@@ -34,6 +34,34 @@ type QueueRow struct {
 	SessionLabel string
 	Wait         Wait // ask and wait
 	Attention    Attention
+	// running and ready: the pushback whose round the step is in, if any.
+	Round QueueRound
+}
+
+// QueueRound is the round a step in a queue is in: the gate's slug, the
+// round's number, and the pushback that opened it. Number is 0 when the
+// step is in no round.
+type QueueRound struct {
+	Number    int
+	Gate      string
+	By        int64
+	At        *time.Time
+	Note      string
+	CommentID int64
+}
+
+// roundJoin finds the round a step (s) is in, for roundCols.
+const roundJoin = `
+		LEFT JOIN round_steps rs ON rs.step_id = s.id
+		LEFT JOIN pushbacks p ON p.id = rs.pushback_id
+		LEFT JOIN steps g ON g.id = p.gate_id
+		LEFT JOIN comments c ON c.id = p.comment_id`
+
+const roundCols = `COALESCE(p.number + 1, 0), COALESCE(g.slug, ''), COALESCE(p.pushed_back_by, 0), p.pushed_back_at,
+			COALESCE(c.body, ''), COALESCE(p.comment_id, 0)`
+
+func (q *QueueRound) dest(at *NullTime) []any {
+	return []any{&q.Number, &q.Gate, &q.By, at, &q.Note, &q.CommentID}
 }
 
 // queueFrom joins a step (s) to its task (t) and board (b), and keeps only
@@ -68,14 +96,19 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 		var sess int64
 		var live bool
 		var label string
-		row, err := scanQueue("running", sc, &at, &sess, &live, &label)
+		var round QueueRound
+		var pushedAt NullTime
+		row, err := scanQueue("running", sc, append([]any{&at, &sess, &live, &label}, round.dest(&pushedAt)...)...)
 		row.Since, row.ClaimedBy = at.Time, memberID
 		row.SessionID, row.SessionLive, row.SessionLabel = sess, live, label
+		round.At = ptr(pushedAt)
+		row.Round = round
 		return row, err
 	}, `
-		SELECT `+queueCols+`, s.claimed_at, COALESCE(s.session_id, 0), COALESCE(x.ended_at IS NULL, 0), COALESCE(x.label, '')
+		SELECT `+queueCols+`, s.claimed_at, COALESCE(s.session_id, 0), COALESCE(x.ended_at IS NULL, 0), COALESCE(x.label, ''),
+			`+roundCols+`
 		FROM steps s`+queueFrom+`
-		LEFT JOIN task_sessions x ON x.id = s.session_id
+		LEFT JOIN task_sessions x ON x.id = s.session_id`+roundJoin+`
 		WHERE s.claimed_by = ?1 AND s.state = 'running' AND t.state = 'active' AND (?2 = 0 OR t.id = ?2)`, memberID, taskID)
 	if err != nil {
 		return nil, err
@@ -87,12 +120,17 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 		var at Time
 		var kind, stepKind string
 		var owner int64
-		row, err := scanQueue("ready", sc, &kind, &owner, &at, &stepKind)
+		var round QueueRound
+		var pushedAt NullTime
+		row, err := scanQueue("ready", sc, append([]any{&kind, &owner, &at, &stepKind}, round.dest(&pushedAt)...)...)
 		row.OwnerKind, row.OwnerMemberID, row.Since, row.StepKind = kind, owner, at.Time, stepKind
+		round.At = ptr(pushedAt)
+		row.Round = round
 		return row, err
 	}, `
-		SELECT `+queueCols+`, COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.created_at, s.kind
-		FROM steps s`+queueFrom+`
+		SELECT `+queueCols+`, COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.created_at, s.kind,
+			`+roundCols+`
+		FROM steps s`+queueFrom+roundJoin+`
 		WHERE s.ready = 1
 		  AND (s.owner_member_id = ?1 OR s.owner_kind = ?2 OR (?3 AND s.owner_kind IS NULL)) AND (?4 = 0 OR t.id = ?4)`,
 		memberID, pool, unassigned, taskID)

@@ -1,8 +1,10 @@
 package domain
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
+	"slices"
 	"time"
 
 	"github.com/boivie/koll/internal/store"
@@ -20,6 +22,7 @@ type TaskView struct {
 	Attention []AttentionView // open items, oldest first
 	Comments  []CommentView   // the most recent, oldest first
 	Artifacts []ArtifactView  // the case file: on the task and on its steps, oldest first
+	Turns     []TurnView      // the gates' ended turns, in plan order
 }
 
 // recentComments is how many comments task-level inspect shows: enough to
@@ -89,6 +92,58 @@ type StepView struct {
 	Fields     []FieldView
 	Wait       *WaitView // the current wait, while the step is waiting
 	Overdue    bool      // a wait step past its due, still to happen
+
+	Round     *RoundView     // the round the step is in, if any
+	Rework    []ReworkStep   // its prepared rework
+	Pushbacks []PushbackView // a gate's: each no, oldest first
+	Held      bool           // a gate that came back no and nobody has said what follows
+	// Instead are the slugs of the steps it was dropped in favour of
+	// (koll drop --instead), while it is dropped.
+	Instead []string
+}
+
+// RoundView is the round a step is in, and the pushback that opened it.
+type RoundView struct {
+	Gate   string // the gate's slug
+	Number int
+	// Over: the gate's turn that ends the round has ended (it came back no
+	// again, or it is done).
+	Over      bool
+	By        string
+	At        time.Time
+	Note      string
+	CommentID int64
+}
+
+// PushbackView is one no of a gate: the turn it ended and the round it
+// opened.
+type PushbackView struct {
+	Number        int // the gate's number-th no; it opened round Number+1
+	TurnStartedAt time.Time
+	PushedBackAt  time.Time
+	PushedBackBy  string
+	Note          string
+	Key           string
+	CommentID     int64
+	Steps         []string // slugs of the round it opened, in plan order
+	RoundOver     bool
+}
+
+// TurnView is a gate's ended turn as the plan shows it: a line, not a step,
+// where the no happened.
+type TurnView struct {
+	Gate      string // the gate's slug
+	GateTitle string
+	Number    int // the turn, and the pushback's number
+	By        string
+	At        time.Time
+	Note      string
+	CommentID int64
+	// Before is the slug of the step the line stands before: the first
+	// step, in the gate's section, of the round its pushback opened, or the
+	// gate's own while that round has none there, so the gate's row
+	// carries the no.
+	Before string
 }
 
 // FieldView is one of a step's fields.
@@ -110,10 +165,6 @@ type StepDetail struct {
 	After     []StepView
 	Waits     []WaitView     // every wait the step has had, oldest first
 	Artifacts []ArtifactView // the artifacts on the step, oldest first
-	Rework    []ReworkStep   // its prepared rework
-	// Instead are the slugs of the steps it was dropped in favour of
-	// (koll drop --instead), while it is dropped.
-	Instead []string
 }
 
 // plan is a task's plan, read for a view.
@@ -123,6 +174,7 @@ type plan struct {
 	handles  map[int64]string
 	sections []store.Section
 	steps    []StepView
+	turns    []TurnView
 }
 
 func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan, error) {
@@ -215,7 +267,99 @@ func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan,
 			Overdue: overdue(st, now),
 		})
 	}
+	if err := p.readRounds(ctx, r); err != nil {
+		return plan{}, err
+	}
 	return p, nil
+}
+
+// readRounds adds what pushback left in the plan: each step's prepared
+// rework, round and replacements, each gate's pushbacks and hold, and the
+// turn lines.
+func (p *plan) readRounds(ctx context.Context, r store.Reader) error {
+	rs, err := loadRounds(ctx, r, p.task.ID)
+	if err != nil {
+		return err
+	}
+	at := map[int64]int{} // by step id: its index in p.steps, which is plan order
+	dropped := false
+	for i := range p.steps {
+		st := &p.steps[i]
+		at[st.Step.ID] = i
+		if st.Rework, err = reworkOf(st.Step); err != nil {
+			return err
+		}
+		dropped = dropped || st.Step.State == StepDropped
+	}
+	if dropped {
+		xs, err := r.Replacements(ctx, p.task.ID)
+		if err != nil {
+			return err
+		}
+		for _, x := range xs {
+			i, ok := at[x.StepID]
+			j, by := at[x.ByID]
+			if ok && by && p.steps[i].Step.State == StepDropped {
+				p.steps[i].Instead = append(p.steps[i].Instead, p.steps[j].Step.Slug)
+			}
+		}
+	}
+	if len(rs.byID) == 0 {
+		return nil
+	}
+	over := func(p store.Pushback, gate store.Step) bool {
+		return rs.latest[gate.ID].Number > p.Number || gate.State == StepDone
+	}
+	for i := range p.steps {
+		st := &p.steps[i]
+		if pb, ok := rs.inRound(st.Step.ID); ok {
+			gate := p.steps[at[pb.GateID]].Step
+			st.Round = &RoundView{Gate: gate.Slug, Number: pb.Number + 1, Over: over(pb, gate),
+				By: p.handles[pb.PushedBackBy], At: pb.PushedBackAt, Note: pb.Note, CommentID: pb.CommentID}
+		}
+		st.Held = rs.heldGate(st.Step)
+	}
+	pbs := make([]store.Pushback, 0, len(rs.byID))
+	for _, pb := range rs.byID {
+		pbs = append(pbs, pb)
+	}
+	slices.SortFunc(pbs, func(a, b store.Pushback) int {
+		return cmp.Or(cmp.Compare(at[a.GateID], at[b.GateID]), cmp.Compare(a.Number, b.Number))
+	})
+	for _, pb := range pbs {
+		gi := at[pb.GateID]
+		gate := p.steps[gi].Step
+		ids := slices.Clone(rs.steps[pb.ID])
+		slices.SortFunc(ids, func(a, b int64) int { return cmp.Compare(at[a], at[b]) })
+		v := PushbackView{Number: pb.Number, TurnStartedAt: pb.TurnStartedAt, PushedBackAt: pb.PushedBackAt,
+			PushedBackBy: p.handles[pb.PushedBackBy], Note: pb.Note, Key: pb.Key, CommentID: pb.CommentID,
+			Steps: []string{}, RoundOver: over(pb, gate)}
+		before := gate.Slug
+		for _, id := range ids {
+			st := p.steps[at[id]].Step
+			v.Steps = append(v.Steps, st.Slug)
+			if before == gate.Slug && st.SectionID == gate.SectionID {
+				before = st.Slug
+			}
+		}
+		p.steps[gi].Pushbacks = append(p.steps[gi].Pushbacks, v)
+		p.turns = append(p.turns, TurnView{Gate: gate.Slug, GateTitle: gate.Title, Number: pb.Number,
+			By: v.PushedBackBy, At: pb.PushedBackAt, Note: pb.Note, CommentID: pb.CommentID, Before: before})
+	}
+	// In plan order: by the step each line stands before, then by turn.
+	slices.SortStableFunc(p.turns, func(a, b TurnView) int {
+		return cmp.Compare(at[p.stepID(a.Before)], at[p.stepID(b.Before)])
+	})
+	return nil
+}
+
+func (p *plan) stepID(slug string) int64 {
+	for _, st := range p.steps {
+		if st.Step.Slug == slug {
+			return st.Step.ID
+		}
+	}
+	return 0
 }
 
 func (p plan) waitView(ctx context.Context, r store.Reader, w store.Wait) (WaitView, error) {
@@ -285,6 +429,7 @@ func (s *Service) TaskView(ctx context.Context, actor Actor, ref TaskRef) (TaskV
 	if v.Artifacts, err = p.artifacts(ctx, s.store.Reader); err != nil {
 		return TaskView{}, err
 	}
+	v.Turns = p.turns
 	for _, x := range p.sections {
 		sv := SectionView{Slug: x.Slug, Title: x.Title}
 		for _, st := range p.steps {
@@ -346,25 +491,6 @@ func (s *Service) StepDetail(ctx context.Context, actor Actor, ref SectionRef) (
 	for _, a := range all {
 		if a.Step == ref.Name {
 			d.Artifacts = append(d.Artifacts, a)
-		}
-	}
-	if d.Rework, err = reworkOf(d.Step.Step); err != nil {
-		return StepDetail{}, err
-	}
-	if d.Step.Step.State == StepDropped {
-		xs, err := s.store.Replacements(ctx, p.task.ID)
-		if err != nil {
-			return StepDetail{}, err
-		}
-		for _, x := range xs {
-			if x.StepID != d.Step.Step.ID {
-				continue
-			}
-			for _, st := range p.steps {
-				if st.Step.ID == x.ByID {
-					d.Instead = append(d.Instead, st.Step.Slug)
-				}
-			}
 		}
 	}
 	return d, nil

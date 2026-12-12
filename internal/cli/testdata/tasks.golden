@@ -73,7 +73,8 @@ pm$ koll show paint-the-house --json
     }
   ],
   "comments": [],
-  "artifacts": []
+  "artifacts": [],
+  "turns": []
 }
 
 pm$ koll task edit paint-the-house --version 1 --title "Paint the house red"

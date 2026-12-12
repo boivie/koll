@@ -98,7 +98,7 @@ summary: none
 steps:
   house/fix-the-fence/order-paint · Order paint · done
   house/fix-the-fence/ask-bauhaus · Ask Bauhaus · open, ready
-  house/fix-the-fence/paint-delivered · Paint delivered · wait step · dropped · after house/fix-the-fence/order-paint, house/fix-the-fence/ask-bauhaus · due 2027-03-03T09:00:00Z
+  house/fix-the-fence/paint-delivered · Paint delivered · wait step · dropped · after house/fix-the-fence/order-paint, house/fix-the-fence/ask-bauhaus · due 2027-03-03T09:00:00Z · replaced by house/fix-the-fence/fetch-the-paint-at-bauhaus
   house/fix-the-fence/paint-the-fence · Paint the fence · open · after house/fix-the-fence/fetch-the-paint-at-bauhaus
   house/fix-the-fence/fetch-the-paint-at-bauhaus · Fetch the paint at Bauhaus · open · after house/fix-the-fence/ask-bauhaus
 

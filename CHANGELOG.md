@@ -22,7 +22,10 @@ into `backups/` in the data directory.
   its prepared rework goes in front of it as a round (steps put in front of it join), or it is held
   with a `pushed_back` Attention item for the driver; a gate whose last answer was no is not dropped
   while steps after it wait, unless `--instead`. A work gate's claim is let go, and an agent cannot
-  push back one another member holds.
+  push back one another member holds. `koll pushback <gate> --note … [--key …] [--hold]` and
+  `POST …/steps/{step}/pushback`; `koll show` puts each no where it happened, folds rounds that are
+  over (`--rounds` shows them) and shows a gate's rework and pushbacks; `koll next` names a rework
+  step's round and note; webhooks get `step.pushed_back`, and `step.ready`/`step.waiting` the round.
 
 ### Changed
 

@@ -886,6 +886,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/boards/{board}/tasks/{task}/steps/{step}/pushback': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** A gate's turn ended in no: record it, then put its prepared rework (or the steps given) in front of it, or hold it for the driver. A key already used changes nothing */
+    post: operations['pushback-step'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/boards/{board}/tasks/{task}/steps/{step}/release': {
     parameters: {
       query?: never;
@@ -1420,7 +1437,13 @@ export interface components {
       member: string;
       /** @enum {string} */
       reason:
-        'mention' | 'steering' | 'unattended' | 'driver' | 'manual' | 'overdue' | 'pushed_back';
+        | 'mention'
+        | 'steering'
+        | 'unattended'
+        | 'driver'
+        | 'manual'
+        | 'overdue'
+        | 'pushed_back';
       reason_text?: string;
       /** @description The path of the step it is about, if any. */
       step?: string;
@@ -1588,7 +1611,7 @@ export interface components {
     CreateWebhook: {
       /** @description Board slugs to limit it to; leave out for every board. */
       boards?: string[] | null;
-      /** @description Event types to limit it to (step.ready, step.asked, step.answered, attention.added, task.state_changed, step.human_owned_changed); leave out for every type. */
+      /** @description Event types to limit it to (step.ready, step.asked, step.answered, attention.added, task.state_changed, step.human_owned_changed, step.waiting, step.overdue, step.pushed_back); leave out for every type. */
       event_types?: string[] | null;
       /** @description Where deliveries are POSTed: an absolute http or https URL. */
       url: string;
@@ -1834,6 +1857,81 @@ export interface components {
     PushFailures: {
       failures: components['schemas']['PushFailure'][] | null;
     };
+    Pushback: {
+      /**
+       * Format: int64
+       * @description The comment the note is kept as, on the gate.
+       */
+      comment_id: number;
+      /** @description What came back, by id, when the pusher gave one. */
+      key?: string;
+      /** @description What came back. */
+      note: string;
+      /**
+       * Format: int64
+       * @description The gate's number-th no; it opened round number+1.
+       */
+      number: number;
+      /** Format: date-time */
+      pushed_back_at: string;
+      pushed_back_by: string;
+      /** @description The round it opened is over: the gate came back no again, or is done. */
+      round_over?: boolean;
+      /** @description Paths of the steps of the round it opened, in plan order; empty while the gate is held. */
+      steps: string[] | null;
+      /**
+       * Format: date-time
+       * @description When the turn it ended began.
+       */
+      turn_started_at: string;
+    };
+    PushbackResult: {
+      /**
+       * Format: int64
+       * @description The comment the note is kept as.
+       */
+      comment_id: number;
+      /** @description The task's driver. */
+      driver: string;
+      /** @description The gate's path. */
+      gate: string;
+      /** @description Nothing is in front of the gate: its driver has a pushed_back Attention item to say what follows. */
+      held: boolean;
+      /**
+       * Format: int64
+       * @description The gate's number-th no: the turn it ended.
+       */
+      number: number;
+      /** @description The gate had a pushback with this key already: nothing changed, and the rest is about that pushback as it stands now. */
+      repeated?: boolean;
+      /**
+       * Format: int64
+       * @description The round it opened: number+1.
+       */
+      round: number;
+      /** @description Paths of the round's steps; empty when the gate is held. */
+      steps: string[] | null;
+    };
+    PushbackStep: {
+      /** @description An id for what came back, such as the review's id: a second pushback of the gate with the same key changes nothing and answers what the first did. */
+      key?: string;
+      /** @description What came back, such as "Changes requested by anna: <review url>". Kept as a comment on the gate; @mentions work. */
+      note: string;
+      /** @description The steps to put in front of the gate in place of its prepared rework; an empty list puts none there and holds the gate for its driver. Left out, the prepared rework. */
+      rework?: components['schemas']['ReworkStep'][];
+    };
+    PushedBack: {
+      /** Format: date-time */
+      at: string;
+      by: string;
+      /**
+       * Format: int64
+       * @description The comment the note is kept as, on the gate.
+       */
+      comment_id: number;
+      /** @description What came back. */
+      note: string;
+    };
     Queue: {
       items: components['schemas']['QueueItem'][] | null;
       /** @description The task session the queue was read in. */
@@ -1846,7 +1944,13 @@ export interface components {
       attention_id?: number;
       /** @enum {string} */
       attention_reason?:
-        'mention' | 'steering' | 'unattended' | 'driver' | 'manual' | 'overdue' | 'pushed_back';
+        | 'mention'
+        | 'steering'
+        | 'unattended'
+        | 'driver'
+        | 'manual'
+        | 'overdue'
+        | 'pushed_back';
       attention_text?: string;
       /**
        * Format: date-time
@@ -1865,8 +1969,12 @@ export interface components {
       path: string;
       /** @description ask: the question. */
       prompt?: string;
+      /** @description running and ready: the pushback that opened the step's round: what came back. */
+      pushed_back?: components['schemas']['PushedBack'];
       /** @description Why it is yours, in a few words. */
       reason: string;
+      /** @description running and ready: the round the step is in, if any. */
+      round?: components['schemas']['Round'];
       /** @description running: the live task session holding the step, by label; empty when it is to be resumed. */
       session?: string;
       /**
@@ -1926,6 +2034,17 @@ export interface components {
       title: string;
       /** @description A wait step's due, counted from its turn, such as 2d. */
       within?: string;
+    };
+    Round: {
+      /** @description The gate's path. */
+      gate: string;
+      /**
+       * Format: int64
+       * @description 2 for the round the gate's first no opened.
+       */
+      number: number;
+      /** @description The gate's turn that ends the round has ended: it came back no again, or is done. The plan folds rounds that are over. */
+      over?: boolean;
     };
     Section: {
       /** @description board/task/section. */
@@ -2052,6 +2171,8 @@ export interface components {
       finished_by?: string;
       /** @description How long a timer waits from its turn, such as 2d. */
       for?: string;
+      /** @description A gate that came back no with nothing put in front of it: open, neither ready nor waiting, and its driver's turn to say what follows. */
+      held?: boolean;
       /** @description While the step is dropped with instead: the paths of the steps that replaced it. */
       instead?: string[] | null;
       /**
@@ -2066,9 +2187,15 @@ export interface components {
       past_waits: components['schemas']['Wait'][] | null;
       /** @description board/task/step. */
       path: string;
+      /** @description A gate's: each time it came back no, oldest first. */
+      pushbacks?: components['schemas']['Pushback'][] | null;
+      /** @description A step in a round: the pushback that opened it. */
+      pushed_back?: components['schemas']['PushedBack'];
       ready: boolean;
       /** @description Prepared rework: the steps every pushback of this step adds in front of it. */
       rework?: components['schemas']['ReworkStep'][] | null;
+      /** @description A step in a round: the gate and the round's number. */
+      round?: components['schemas']['Round'];
       section: string;
       slug: string;
       /**
@@ -2116,6 +2243,10 @@ export interface components {
       finished_by?: string;
       /** @description How long a timer waits from its turn, such as 2d. */
       for?: string;
+      /** @description A gate that came back no with nothing put in front of it: open, neither ready nor waiting, and its driver's turn to say what follows. */
+      held?: boolean;
+      /** @description While the step is dropped with instead: the paths of the steps that replaced it. */
+      instead?: string[] | null;
       /**
        * @description work: something a member does. wait: something outside Koll happens; its owner completes it. timer: time passes; the clock completes it.
        * @enum {string}
@@ -2127,8 +2258,16 @@ export interface components {
       owner?: string;
       /** @description board/task/step: how to refer to the step. */
       path: string;
+      /** @description A gate's: each time it came back no, oldest first. */
+      pushbacks?: components['schemas']['Pushback'][] | null;
+      /** @description A step in a round: the pushback that opened it. */
+      pushed_back?: components['schemas']['PushedBack'];
       /** @description Open, on an active task, and every step it comes after is done or dropped. */
       ready: boolean;
+      /** @description Prepared rework, without descriptions: the steps every pushback of this step adds in front of it. */
+      rework?: components['schemas']['ReworkStep'][] | null;
+      /** @description A step in a round: the gate and the round's number. */
+      round?: components['schemas']['Round'];
       /** @description The slug of the step's section. */
       section: string;
       slug: string;
@@ -2180,6 +2319,8 @@ export interface components {
       /** @description Where things stand right now, in 1-3 sentences. */
       summary: string;
       title: string;
+      /** @description The gates' ended turns, in plan order: each a line, not a step, where the no happened. */
+      turns: components['schemas']['TurnLine'][] | null;
       /** @description Active, and no step is running, waiting or ready: it is the driver's turn. */
       unattended: boolean;
       /** Format: date-time */
@@ -2303,6 +2444,29 @@ export interface components {
       waiting: components['schemas']['TurnWaiting'][] | null;
       /** @description Why the task is unattended. */
       why?: string;
+    };
+    TurnLine: {
+      /** Format: date-time */
+      at: string;
+      /** @description The path of the step the line stands before; the gate's own while the round has no steps in its section (held, or dropped right after its no), when the gate's row carries the no. */
+      before: string;
+      /** @description Who pushed back. */
+      by: string;
+      /**
+       * Format: int64
+       * @description The comment the note is kept as, on the gate.
+       */
+      comment_id: number;
+      /** @description The gate's path. */
+      gate: string;
+      gate_title: string;
+      /** @description What came back. */
+      note: string;
+      /**
+       * Format: int64
+       * @description The turn that ended in no, and the pushback's number. Turn 1 never folds; turn n folds with round n once it is over.
+       */
+      number: number;
     };
     TurnNeed: {
       /** Format: int64 */
@@ -5078,6 +5242,46 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Step'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'pushback-step': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+        /** @description The task's slug. */
+        task: string;
+        /** @description The step's slug. */
+        step: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['PushbackStep'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PushbackResult'];
         };
       };
       /** @description Error */

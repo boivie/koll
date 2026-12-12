@@ -29,6 +29,7 @@ Commands:
   login <url>             Save the server URL and your API token for later commands
   needs                   Needs me: the same list as next
   next                    What is your turn now: steps you hold, ready steps, asks for you, Attention
+  pushback <gate>         What a step waited for, or checked, came back no: record it and say what follows
   release <step>          Give up a claim: the step is open again for anyone
   reopen <step>           Put a done step (humans only) or a dropped step back to open
   resume <step>           End a step's wait early (an ask too, unanswered); on a wait step, look now
@@ -261,6 +262,7 @@ Commands:
   login <url>             Save the server URL and your API token for later commands
   needs                   Needs me: the same list as next
   next                    What is your turn now: steps you hold, ready steps, asks for you, Attention
+  pushback <gate>         What a step waited for, or checked, came back no: record it and say what follows
   release <step>          Give up a claim: the step is open again for anyone
   reopen <step>           Put a done step (humans only) or a dropped step back to open
   resume <step>           End a step's wait early (an ask too, unanswered); on a wait step, look now

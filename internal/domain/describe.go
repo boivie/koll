@@ -207,6 +207,19 @@ func stateWord(s string) string { return strings.ReplaceAll(s, "_", " ") }
 
 // oneLine cuts text to its first line, at most 80 characters, marking a
 // cut with "…", so a list stays one line per item.
+// noteLine is a pushback's note cut to its first line, long enough to keep
+// the link a note usually ends with.
+func noteLine(s string) string {
+	line, _, more := strings.Cut(strings.TrimSpace(s), "\n")
+	if r := []rune(line); len(r) > 200 {
+		line, more = string(r[:199]), true
+	}
+	if more {
+		line += "…"
+	}
+	return line
+}
+
 func oneLine(s string) string {
 	line, _, more := strings.Cut(strings.TrimSpace(s), "\n")
 	if r := []rune(line); len(r) > 80 {

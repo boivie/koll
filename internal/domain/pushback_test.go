@@ -333,8 +333,8 @@ func TestPushback_PaintInstead(t *testing.T) {
 	if len(w.openItems(ref, AttentionPushedBack)) != 0 {
 		t.Fatal("the item outlived the drop")
 	}
-	if d := w.detail(gate); !slices.Equal(d.Instead, []string{fetch}) {
-		t.Fatalf("instead %v", d.Instead)
+	if d := w.detail(gate); !slices.Equal(d.Step.Instead, []string{fetch}) {
+		t.Fatalf("instead %v", d.Step.Instead)
 	}
 }
 

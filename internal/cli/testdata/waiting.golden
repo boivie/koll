@@ -422,6 +422,7 @@ pm$ koll show paint-the-house --json
   "unattended": false,
   "attention": [],
   "comments": [],
-  "artifacts": []
+  "artifacts": [],
+  "turns": []
 }
 

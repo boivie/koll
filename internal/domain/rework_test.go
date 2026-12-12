@@ -47,9 +47,9 @@ func TestRework_AddStep(t *testing.T) {
 	sl, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "PR approved", Kind: StepKindWait, Within: "2d", Rework: review()})
 	w.must(err)
 	d := w.detail(w.stepIn(ref, sl))
-	if len(d.Rework) != 2 || d.Rework[0].Title != "Address the review" || d.Rework[0].Fields[0].Key != "commit" ||
-		d.Rework[1].Kind != StepKindWait || d.Rework[1].Within != "1d" {
-		t.Fatalf("rework %+v", d.Rework)
+	if len(d.Step.Rework) != 2 || d.Step.Rework[0].Title != "Address the review" || d.Step.Rework[0].Fields[0].Key != "commit" ||
+		d.Step.Rework[1].Kind != StepKindWait || d.Step.Rework[1].Within != "1d" {
+		t.Fatalf("rework %+v", d.Step.Rework)
 	}
 	h := lastOf(w.history(ref), "step.added")
 	if rw, _ := h.data["rework"].([]any); len(rw) != 2 {
@@ -57,8 +57,8 @@ func TestRework_AddStep(t *testing.T) {
 	}
 	// A step without rework says nothing about it.
 	plain := w.step(ref, "Merge")
-	if d := w.detail(plain); d.Rework != nil {
-		t.Fatalf("rework %+v", d.Rework)
+	if d := w.detail(plain); d.Step.Rework != nil {
+		t.Fatalf("rework %+v", d.Step.Rework)
 	}
 	if _, ok := lastOf(w.history(ref), "step.added").data["rework"]; ok {
 		t.Fatal("history has rework")
@@ -94,8 +94,8 @@ func TestRework_EditStep(t *testing.T) {
 	if !slices.Equal(dataStrs(h.data, "changed"), []string{"rework"}) || h.reason != "a review may come back" {
 		t.Fatalf("history %+v", h)
 	}
-	if d := w.detail(gate); len(d.Rework) != 2 || d.Step.Step.Version != 2 {
-		t.Fatalf("rework %+v, version %d", d.Rework, d.Step.Step.Version)
+	if d := w.detail(gate); len(d.Step.Rework) != 2 || d.Step.Step.Version != 2 {
+		t.Fatalf("rework %+v, version %d", d.Step.Rework, d.Step.Step.Version)
 	}
 	// The same rework again changes nothing.
 	n := len(w.history(ref))
@@ -112,8 +112,8 @@ func TestRework_EditStep(t *testing.T) {
 	// An empty list removes it.
 	none := []ReworkStep{}
 	w.must(w.s.EditStep(w.ctx, w.victor, gate, StepEdit{Rework: &none}))
-	if d := w.detail(gate); d.Rework != nil || d.Step.Step.Rework != "" {
-		t.Fatalf("rework %+v", d.Rework)
+	if d := w.detail(gate); d.Step.Rework != nil || d.Step.Step.Rework != "" {
+		t.Fatalf("rework %+v", d.Step.Rework)
 	}
 	if h := lastOf(w.history(ref), "step.edited"); !slices.Equal(dataStrs(h.data, "changed"), []string{"rework"}) {
 		t.Fatalf("history %+v", h)
@@ -177,7 +177,7 @@ sections:
 	w.must(err)
 	ref, err := w.s.CreateTaskFromDocument(w.ctx, w.victor, "house", d)
 	w.must(err)
-	if rw := w.detail(w.stepIn(ref, "pr-approved")).Rework; len(rw) != 1 || rw[0].Slug != "address-the-review" || rw[0].Owner != "pm" {
+	if rw := w.detail(w.stepIn(ref, "pr-approved")).Step.Rework; len(rw) != 1 || rw[0].Slug != "address-the-review" || rw[0].Owner != "pm" {
 		t.Fatalf("rework %+v", rw)
 	}
 
@@ -310,7 +310,7 @@ func TestDrop_Instead(t *testing.T) {
 	if !w.stepView(fetch).Step.Ready || w.stepView(tidy).Step.Ready {
 		t.Fatal("fetch should be ready and tidy not")
 	}
-	if d := w.detail(gate); !slices.Equal(d.Instead, []string{fetch.Name}) || d.Step.Step.State != StepDropped {
+	if d := w.detail(gate); !slices.Equal(d.Step.Instead, []string{fetch.Name}) || d.Step.Step.State != StepDropped {
 		t.Fatalf("gate %+v", d)
 	}
 	hs := withoutAttention(w.history(ref))
@@ -333,8 +333,8 @@ func TestDrop_Instead(t *testing.T) {
 	if _, ok := lastOf(w.history(ref), "step.dropped").data["instead"]; ok {
 		t.Fatal("a plain drop has instead")
 	}
-	if d := w.detail(brushes); d.Instead != nil {
-		t.Fatalf("instead %v", d.Instead)
+	if d := w.detail(brushes); d.Step.Instead != nil {
+		t.Fatalf("instead %v", d.Step.Instead)
 	}
 }
 

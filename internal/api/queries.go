@@ -38,6 +38,11 @@ func toQueue(items []domain.QueueItem) types.Queue {
 			AttentionID: it.AttentionID, AttentionKind: it.AttentionKind, AttentionText: it.AttentionText,
 			Session: it.Session, ThisSession: it.ThisSession,
 		})
+		if r := it.Round; r != nil {
+			last := &out.Items[len(out.Items)-1]
+			last.Round = &types.Round{Gate: itemPath(it.Board, it.Task, r.Gate), Number: r.Number}
+			last.PushedBack = &types.PushedBack{By: r.By, At: r.At, Note: r.Note, CommentID: r.CommentID}
+		}
 	}
 	return out
 }

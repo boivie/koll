@@ -219,7 +219,8 @@ func (a *app) boardsCmd() *cobra.Command {
 // show
 
 func (a *app) showCmd() *cobra.Command {
-	return &cobra.Command{
+	var rounds bool
+	cmd := &cobra.Command{
 		Use:   "show <task-or-step>",
 		Short: "Show a task (its brief and plan) or a step (in full)",
 		Long: `Show a task: its brief (summary, Decisions, description) and a compact plan
@@ -228,7 +229,12 @@ and the outcomes of the steps it comes after, past asks with their answers,
 and for a wait step its looks. Both print the version an edit takes
 (--version). References are board/task and board/task/step; the board can be
 left out when the rest is unambiguous. Read a task and its step before you
-work on it: the description holds the task's working rules.`,
+work on it: the description holds the task's working rules.
+
+A step that came back no (koll pushback) shows each turn that ended in no
+as a line where it happened, before the work it led to. Rounds that are
+over fold into one line; --rounds shows them. A step in a round shows the
+round and what came back; a gate its prepared rework and its pushbacks.`,
 		Example: `  koll show house/paint-the-house
   koll show house/paint-the-house/call-painters`,
 		Args: exactArgs("<task-or-step>"),
@@ -252,7 +258,7 @@ work on it: the description holds the task's working rules.`,
 				if err != nil {
 					return err
 				}
-				return a.emit(raw, func(w io.Writer) { printTask(w, t) })
+				return a.emit(raw, func(w io.Writer) { printTask(w, t, rounds) })
 			case "step":
 				var s types.Step
 				raw, err := c.do(cmd.Context(), http.MethodGet, stepURL(r), nil, nil, &s)
@@ -264,6 +270,8 @@ work on it: the description holds the task's working rules.`,
 			return usagef("%s is a section; show its task, %s/%s", r.Path, r.Board, r.Task)
 		},
 	}
+	cmd.Flags().BoolVar(&rounds, "rounds", false, "a task: show the rounds that are over, which fold by default")
+	return cmd
 }
 
 // task
@@ -381,7 +389,7 @@ koll help plan-document says how to write one. You drive the task unless
 			return a.emit(raw, func(w io.Writer) {
 				fmt.Fprintf(w, "created %s (%s, driver %s, version %d)\n", t.Path, stateWords(t.State), t.Driver, t.Version)
 				if hasSteps(t) {
-					printPlan(w, t)
+					printPlan(w, t, false)
 				}
 			})
 		},
@@ -649,7 +657,7 @@ at /api/v1/schema/plan.json on the server. Agents give --reason.`,
 			}
 			return a.emit(raw, func(w io.Writer) {
 				fmt.Fprintf(w, "applied the plan to %s\n", t.Path)
-				printPlan(w, t)
+				printPlan(w, t, false)
 			})
 		},
 	}
@@ -1283,6 +1291,83 @@ still wait for what they needed.`,
 	cmd.Flags().StringSliceVar(&instead, "instead", nil, "steps of this task the steps after it come after instead (comma-separated or repeated)")
 	_ = cmd.MarkFlagRequired("reason")
 	return cmd
+}
+
+func (a *app) pushbackCmd() *cobra.Command {
+	var in types.PushbackStep
+	var hold bool
+	cmd := &cobra.Command{
+		Use:   "pushback <gate>",
+		Short: "What a step waited for, or checked, came back no: record it and say what follows",
+		Long: `Push back a step whose turn ended in no: the review requested changes, the
+store is out of stock, the draft is not good enough. Use it instead of
+completing, dropping or only commenting. --note says what came back; it is
+kept as a comment on the step, and @mentions work. The step goes back to
+open, and the steps after it keep waiting: they needed a yes.
+
+The step's prepared rework (koll show <step> lists it) goes in front of it
+as a new round, and its turn comes again when that work is done. With none,
+or with --hold, nothing goes in front: the step is held, and the task's
+driver has a pushed_back item to say what follows. After --hold, put your
+own steps in front of it with koll step add --before <step>.
+
+A wait step can be pushed back by anyone once it is waiting or its look has
+come; a work step while it is ready or running, by whoever holds it. --key
+names what came back (a review's id, a message-id): pushing back the same
+step with a key it used already changes nothing, so a watcher that sees the
+same review twice pushes back once. It needs no --reason: the note says
+why.`,
+		Example: `  # A watcher: the review requested changes
+  koll pushback acme/fix-login/pr-approved --key pullrequestreview-881 --note "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881"
+  # Say what follows yourself, then add it with koll step add … --before paint-delivered
+  koll pushback house/fence/paint-delivered --note "Färgbutiken is out of Falu red" --hold`,
+		Args: exactArgs("<gate>"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if hold {
+				in.Rework = &[]types.ReworkStep{}
+			}
+			c, err := a.client()
+			if err != nil {
+				return err
+			}
+			r, err := a.resolve(cmd, c, args[0], "step")
+			if err != nil {
+				return err
+			}
+			var res types.PushbackResult
+			raw, err := c.do(cmd.Context(), http.MethodPost, stepURL(r)+"/pushback", nil, in, &res)
+			if err != nil {
+				return err
+			}
+			return a.emit(raw, func(w io.Writer) { printPushback(w, r, res) })
+		},
+	}
+	f := cmd.Flags()
+	f.StringVar(&in.Note, "note", "", `what came back, such as "Changes requested by anna: <review url>" (required)`)
+	f.StringVar(&in.Key, "key", "", "an id for what came back, such as the review's id: the same key again changes nothing")
+	f.BoolVar(&hold, "hold", false, "put none of the prepared rework in front: you add the steps yourself (koll step add --before)")
+	_ = cmd.MarkFlagRequired("note")
+	return cmd
+}
+
+func printPushback(w io.Writer, r types.Resolved, res types.PushbackResult) {
+	if res.Repeated {
+		fmt.Fprintf(w, "%s was pushed back with this key already (turn %d): nothing changed\n", res.Gate, res.Number)
+	} else {
+		fmt.Fprintf(w, "pushed back %s: turn %d ended in no\n", res.Gate, res.Number)
+	}
+	if len(res.Steps) == 0 {
+		if res.Held {
+			fmt.Fprintf(w, "held: nothing is in front of it, and the driver %s has a pushed_back item to say what follows\n", res.Driver)
+			fmt.Fprintf(w, "to say it yourself: koll step add %s/%s \"<title>\" --before %s\n", r.Board, r.Task, lastPart(res.Gate))
+		}
+		return
+	}
+	fmt.Fprintf(w, "round %d, in front of it:\n", res.Round)
+	for _, p := range res.Steps {
+		fmt.Fprintf(w, "  %s\n", p)
+	}
+	fmt.Fprintln(w, "its turn comes again when they are done")
 }
 
 func (a *app) reopenCmd() *cobra.Command {

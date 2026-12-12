@@ -86,8 +86,16 @@ func (h *harness) deliveries() []string {
 				if ev.Actor != "" {
 					by = ev.Actor
 				}
-				lines = append(lines, fmt.Sprintf("webhook| %s %s for %s by %s: %s",
-					ev.Type, what, strings.Join(ev.Members, ","), by, ev.Reason))
+				line := fmt.Sprintf("webhook| %s %s for %s by %s: %s",
+					ev.Type, what, strings.Join(ev.Members, ","), by, ev.Reason)
+				if r, p := ev.Round, ev.PushedBack; r != nil && p != nil {
+					line += fmt.Sprintf(" [round %d of %s, pushed back by %s at %s: %s]",
+						r.Number, r.Gate, p.By, p.At.UTC().Format(time.RFC3339), p.Note)
+				}
+				if len(ev.Instead) > 0 {
+					line += " [instead " + strings.Join(ev.Instead, ", ") + "]"
+				}
+				lines = append(lines, line)
 			}
 		case "ntfy":
 			var evs []domain.Event

@@ -201,7 +201,7 @@ func takesTurn(st store.Step) bool {
 // due has passed is left open, ready for its owner to look. The wait is
 // the step's own, so it is created by whoever added the step, which also
 // holds when the clock brings the turn. History has the clock start it.
-func (c *cmd) startTurn(tc *taskCtx, st store.Step) error {
+func (c *cmd) startTurn(tc *taskCtx, rs *rounds, steps []store.Step, st store.Step) error {
 	onTurn := st.StartedAt == nil
 	if onTurn {
 		st.StartedAt = &c.now
@@ -261,6 +261,9 @@ func (c *cmd) startTurn(tc *taskCtx, st store.Step) error {
 		return err
 	}
 	data["until"], data["due"], data["wait_id"], data["on_turn"] = store.FormatTime(until), store.FormatTime(due), id, onTurn
+	if err := c.roundData(tc, rs, steps, st.ID, data); err != nil {
+		return err
+	}
 	// The turn came; nobody started the wait, least of all whoever finished
 	// the step before it.
 	c.recordClock(tc, st.ID, "step.wait_started", data)

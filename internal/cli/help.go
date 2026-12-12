@@ -67,6 +67,7 @@ var commandTopics = map[string][]string{
 	"koll field":       {"concepts"},
 	"koll login":       {"install"},
 	"koll plan":        {"plan-document", "gardening"},
+	"koll pushback":    {"concepts"},
 	"koll reopen":      {"concepts"},
 	"koll resume":      {"concepts"},
 	"koll section":     {"gardening", "concepts"},

@@ -16,17 +16,21 @@ const (
 	EventStepHumanOwnedChanged = "step.human_owned_changed"
 	EventStepWaiting           = "step.waiting"
 	EventStepOverdue           = "step.overdue"
+	EventStepPushedBack        = "step.pushed_back"
 )
 
 // EventTypes lists every event type, in the order the docs give them.
 var EventTypes = []string{
 	EventStepReady, EventStepAsked, EventStepAnswered, EventAttentionAdded,
-	EventTaskStateChanged, EventStepHumanOwnedChanged, EventStepWaiting, EventStepOverdue,
+	EventTaskStateChanged, EventStepHumanOwnedChanged, EventStepWaiting, EventStepOverdue, EventStepPushedBack,
 }
 
 // Event is one thing a receiver hears about. It names who and what is
-// concerned, with titles, but never task content: no descriptions, prompts,
-// answers or comments, since a receiver may pass it to a third party.
+// concerned, with titles, but no task content: no descriptions, prompts,
+// answers or comments, since a receiver may pass it to a third party. The
+// one exception is a pushback's note, in pushed_back: it is what the
+// rework's owner is woken to act on, and the step means nothing without it.
+// Pushes are made from the reason, never from it.
 type Event struct {
 	// ID is the history entry's id, so a receiver can drop an event it has
 	// seen in an earlier delivery.
@@ -44,6 +48,12 @@ type Event struct {
 	Actor     string `json:"actor,omitempty"`
 	ActorKind string `json:"actor_kind,omitempty"`
 	Reason    string `json:"reason"`
+	// Round and PushedBack: a step in a round (step.ready, step.waiting),
+	// or the gate a pushback sent round again (step.pushed_back).
+	Round      *EventRound      `json:"round,omitempty"`
+	PushedBack *EventPushedBack `json:"pushed_back,omitempty"`
+	// Instead: an agent dropped a human's step for these (paths).
+	Instead []string `json:"instead,omitempty"`
 
 	boardID int64
 }
@@ -68,6 +78,45 @@ type EventStep struct {
 	Title string `json:"title"`
 	Owner string `json:"owner"`
 	URL   string `json:"url"`
+}
+
+// EventRound is the round a step is in: the gate's path and the round's
+// number.
+type EventRound struct {
+	Gate   string `json:"gate"`
+	Number int    `json:"number"`
+}
+
+// EventPushedBack is the pushback that opened a round: who, when, and the
+// note, the comment it is kept as.
+type EventPushedBack struct {
+	By        string    `json:"by"`
+	At        time.Time `json:"at"`
+	Note      string    `json:"note"`
+	CommentID int64     `json:"comment_id"`
+}
+
+// eventRound reads the round an entry recorded, if any.
+func eventRound(ev *Event, d map[string]any) {
+	n, _ := d["round"].(float64)
+	if i, ok := d["round"].(int); ok {
+		n = float64(i)
+	}
+	pb, _ := d["pushed_back"].(map[string]any)
+	if n == 0 || pb == nil {
+		return
+	}
+	ev.Round = &EventRound{Gate: dataStr(d, "gate"), Number: int(n)}
+	ev.PushedBack = &EventPushedBack{By: dataStr(pb, "by"), Note: dataStr(pb, "note")}
+	if at := parseDataTime(dataStr(pb, "at")); at != nil {
+		ev.PushedBack.At = *at
+	}
+	switch id := pb["comment_id"].(type) {
+	case float64:
+		ev.PushedBack.CommentID = int64(id)
+	case int64:
+		ev.PushedBack.CommentID = id
+	}
 }
 
 // events maps a commit's history entries to its events, in order. It is the
@@ -114,7 +163,9 @@ func eventOf(e Entry) (Event, bool) {
 		default:
 			reason = "ready, for " + owner
 		}
-		return Event{Type: EventStepReady, Members: nonEmpty(owner), Reason: reason}, true
+		ev := Event{Type: EventStepReady, Members: nonEmpty(owner), Reason: reason}
+		eventRound(&ev, d)
+		return ev, true
 	case "step.asked":
 		to := dataStrs(d, "to")
 		return Event{Type: EventStepAsked, Members: to,
@@ -139,7 +190,28 @@ func eventOf(e Entry) (Event, bool) {
 		if kind == StepKindWait {
 			reason = fmt.Sprintf("waiting, next look %s, due %s", shortTime(dataStr(d, "until")), shortTime(dataStr(d, "due")))
 		}
-		return Event{Type: EventStepWaiting, Members: nonEmpty(owner), Reason: reason}, true
+		ev := Event{Type: EventStepWaiting, Members: nonEmpty(owner), Reason: reason}
+		eventRound(&ev, d)
+		return ev, true
+	case "step.pushed_back":
+		// To the round's ready owners, and the driver, who hears of every
+		// no and so can tell when rounds do not end.
+		number, round := dataInt(d, "number"), dataInt(d, "round")
+		reason := fmt.Sprintf("%s pushed back turn %d: held, for the driver %s to say what follows", orClock(actor), number, dataStr(d, "driver"))
+		if added := dataStrs(d, "rework"); len(added) > 0 {
+			steps := "1 step"
+			if len(added) > 1 {
+				steps = fmt.Sprintf("%d steps", len(added))
+			}
+			reason = fmt.Sprintf("%s pushed back turn %d: round %d, with %s in front of it", orClock(actor), number, round, steps)
+		}
+		ev := Event{Type: EventStepPushedBack, Members: dataStrs(d, "members"), Reason: reason}
+		ev.Round = &EventRound{Gate: dataStr(d, "step"), Number: round}
+		ev.PushedBack = &EventPushedBack{By: actor, Note: dataStr(d, "note"), CommentID: int64(dataInt(d, "comment_id"))}
+		if at := parseDataTime(dataStr(d, "pushed_back_at")); at != nil {
+			ev.PushedBack.At = *at
+		}
+		return ev, true
 	case "step.overdue":
 		reason := "past its due, " + shortTime(dataStr(d, "due"))
 		if dataStr(d, "wait_flavor") == FlavorAsk {
@@ -162,8 +234,14 @@ func eventOf(e Entry) (Event, bool) {
 		if verb == "" {
 			verb = "changed"
 		}
-		return Event{Type: EventStepHumanOwnedChanged, Members: owners,
-			Reason: fmt.Sprintf("%s %s a step owned by %s", orClock(actor), verb, strings.Join(owners, ", "))}, true
+		ev := Event{Type: EventStepHumanOwnedChanged, Members: owners,
+			Reason: fmt.Sprintf("%s %s a step owned by %s", orClock(actor), verb, strings.Join(owners, ", "))}
+		if e.Kind == "step.dropped" {
+			if in := dataStrs(d, "instead"); len(in) > 0 {
+				ev.Instead = in
+			}
+		}
+		return ev, true
 	}
 	return Event{}, false
 }
@@ -196,6 +274,19 @@ func dataStrs(d map[string]any, k string) []string {
 		return out
 	}
 	return []string{}
+}
+
+// dataInt reads a number, as a command wrote it or as JSON read it back.
+func dataInt(d map[string]any, k string) int {
+	switch v := d[k].(type) {
+	case int:
+		return v
+	case int64:
+		return int(v)
+	case float64:
+		return int(v)
+	}
+	return 0
 }
 
 func nonEmpty(s string) []string {

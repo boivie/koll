@@ -2,6 +2,7 @@ package domain
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,6 +32,7 @@ type PushbackResult struct {
 	Steps     []string
 	Held      bool
 	CommentID int64
+	Driver    string // who says what follows a held gate
 	// Repeated is set when the gate had a pushback with the key already:
 	// nothing changed, and the rest is about that pushback.
 	Repeated bool
@@ -75,7 +77,8 @@ func (s *Service) Pushback(ctx context.Context, actor Actor, ref SectionRef, spe
 			if p, ok := rs.byKey(gate.ID, key); ok {
 				out = rs.result(pc, gate, p)
 				out.Repeated = true
-				return nil
+				out.Driver, err = c.handleOf(pc.task.DriverID)
+				return err
 			}
 		}
 		if err := c.pushable(pc, gate, rs); err != nil {
@@ -143,6 +146,7 @@ func (s *Service) Pushback(ctx context.Context, actor Actor, ref SectionRef, spe
 		pc.put(gate)
 		data["number"], data["round"], data["note"], data["comment_id"] = number, number+1, note, commentID
 		data["key"], data["turn_started_at"] = orNil(key), store.FormatTime(p.TurnStartedAt)
+		data["pushed_back_at"] = store.FormatTime(c.now)
 		c.recordTask(pc.taskCtx, gate.ID, "step.pushed_back", "", data)
 
 		mentioned, _, err := c.mentioned(pc.taskCtx, note)
@@ -178,11 +182,50 @@ func (s *Service) Pushback(ctx context.Context, actor Actor, ref SectionRef, spe
 		if err := c.reconcile(pc.taskCtx); err != nil {
 			return err
 		}
-		out = PushbackResult{Gate: path, Number: number, Round: number + 1, Steps: added, Held: len(added) == 0, CommentID: commentID}
+		driver, err := c.handleOf(pc.task.DriverID)
+		if err != nil {
+			return err
+		}
+		if data["members"], err = c.pushbackMembers(pc, added, driver); err != nil {
+			return err
+		}
+		data["driver"] = driver
+		out = PushbackResult{Gate: path, Number: number, Round: number + 1, Steps: added, Held: len(added) == 0,
+			CommentID: commentID, Driver: driver}
 		return nil
 	})
 	if err != nil {
 		return PushbackResult{}, err
+	}
+	return out, nil
+}
+
+// pushbackMembers is whom step.pushed_back is for: the owners of the
+// round's steps that are ready now, and the driver.
+func (c *cmd) pushbackMembers(pc *planCtx, added []string, driver string) ([]string, error) {
+	in := map[string]bool{}
+	for _, p := range added {
+		in[p] = true
+	}
+	steps, err := c.tx.Steps(c.ctx, pc.task.ID)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, s := range steps {
+		if !s.Ready || !in[pc.itemPath(s.Slug)] {
+			continue
+		}
+		owner, err := c.ownerName(s)
+		if err != nil {
+			return nil, err
+		}
+		if owner != "" && !slices.Contains(out, owner) {
+			out = append(out, owner)
+		}
+	}
+	if !slices.Contains(out, driver) {
+		out = append(out, driver)
 	}
 	return out, nil
 }

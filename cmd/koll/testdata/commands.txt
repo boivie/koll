@@ -32,6 +32,7 @@ koll needs
 koll next [--wait duration]
 koll plan
 koll plan apply <task> [--file string, --reason string]
+koll pushback <gate> [--hold bool, --key string, --note string]
 koll release <step>
 koll reopen <step> [--reason string]
 koll resume <step>
@@ -47,7 +48,7 @@ koll session
 koll session end
 koll session show
 koll session start <task> [--label string]
-koll show <task-or-step>
+koll show <task-or-step> [--rounds bool]
 koll step
 koll step add <task> <title> [--after stringSlice, --before string, --description string, --due string, --every string, --field stringArray, --for string, --kind string, --owner string, --position int, --reason string, --rework string, --section string, --slug string, --until string, --within string]
 koll step edit <step> [--after stringSlice, --description string, --due string, --every string, --field stringArray, --for string, --kind string, --no-fields bool, --no-rework bool, --owner string, --reason string, --rework string, --title string, --until string, --version int, --within string]

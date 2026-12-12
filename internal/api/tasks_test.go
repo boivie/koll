@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/boivie/koll/internal/api/types"
@@ -336,5 +337,59 @@ func TestSteps_ReworkBeforeAndInstead(t *testing.T) {
 	r = f.do("GET", base+"/steps/paint-the-fence", req{token: victor})
 	if s := decode[types.Step](t, r); len(s.After) != 1 || s.After[0].Path != "house/fence/fetch-at-bauhaus" {
 		t.Fatalf("moved: %d %s", r.status, r.body)
+	}
+}
+
+func TestPushback(t *testing.T) {
+	f, victor, pm, _ := taskFixture(t)
+	base := "/api/v1/boards/house/tasks/review"
+	f.do("POST", "/api/v1/boards/house/tasks", req{token: victor, body: types.CreateTask{Title: "Review"}})
+	f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Review the draft", Owner: "victor",
+		Rework: []types.ReworkStep{{Title: "Revise the draft", Owner: "pm"}}}})
+	f.do("POST", base+"/steps/review-the-draft/claim", req{token: victor})
+
+	r := f.do("POST", base+"/steps/review-the-draft/pushback", req{token: pm, body: types.PushbackStep{Note: "too long"}})
+	if r.status != http.StatusConflict || r.errCode() != "claimed" || !strings.Contains(string(r.body), `"claimant":"victor"`) {
+		t.Fatalf("an agent on a gate victor holds: %d %s", r.status, r.body)
+	}
+	bad := []types.ReworkStep{{Title: "Revise", Owner: "nobody-here"}}
+	r = f.do("POST", base+"/steps/review-the-draft/pushback", req{token: victor, body: types.PushbackStep{Note: "too long", Rework: &bad}})
+	if r.status/100 != 4 || !strings.Contains(string(r.body), "rework[0]:") {
+		t.Fatalf("a bad override: %d %s", r.status, r.body)
+	}
+	mine := []types.ReworkStep{{Title: "Cut it to a page", Owner: "pm"}, {Title: "Check the facts", Owner: "victor"}}
+	r = f.do("POST", base+"/steps/review-the-draft/pushback", req{token: victor, body: types.PushbackStep{Note: "too long", Key: "k1", Rework: &mine}})
+	res := decode[types.PushbackResult](t, r)
+	if r.status != http.StatusOK || res.Number != 1 || res.Round != 2 || res.Held || res.Driver != "victor" ||
+		len(res.Steps) != 2 || res.Steps[0] != "house/review/cut-it-to-a-page" {
+		t.Fatalf("pushback: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/steps/review-the-draft/pushback", req{token: victor, body: types.PushbackStep{Note: "again", Key: "k1"}})
+	if again := decode[types.PushbackResult](t, r); r.status != http.StatusOK || !again.Repeated || again.Number != 1 || len(again.Steps) != 2 {
+		t.Fatalf("same key: %d %s", r.status, r.body)
+	}
+
+	task := decode[types.Task](t, f.do("GET", base, req{token: victor}))
+	if len(task.Turns) != 1 || task.Turns[0].Before != "house/review/cut-it-to-a-page" || task.Turns[0].Note != "too long" {
+		t.Fatalf("turns %+v", task.Turns)
+	}
+	steps := task.Sections[0].Steps
+	if s := steps[0]; s.Round == nil || s.Round.Gate != "house/review/review-the-draft" || s.Round.Number != 2 || s.PushedBack == nil || s.PushedBack.By != "victor" {
+		t.Fatalf("round step %+v", s)
+	}
+	if g := steps[2]; len(g.Pushbacks) != 1 || g.Pushbacks[0].Key != "k1" || len(g.Rework) != 1 || g.Held {
+		t.Fatalf("gate %+v", g)
+	}
+
+	// An empty list holds the gate.
+	f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Approved", Kind: "wait", Within: "1d"}})
+	none := []types.ReworkStep{}
+	r = f.do("POST", base+"/steps/approved/pushback", req{token: victor, body: types.PushbackStep{Note: "no", Rework: &none}})
+	if res := decode[types.PushbackResult](t, r); r.status != http.StatusOK || !res.Held || len(res.Steps) != 0 {
+		t.Fatalf("hold: %d %s", r.status, r.body)
+	}
+	r = f.do("GET", base+"/steps/approved", req{token: victor})
+	if s := decode[types.Step](t, r); !s.Held || s.Ready || len(s.Pushbacks) != 1 {
+		t.Fatalf("held gate: %d %s", r.status, r.body)
 	}
 }

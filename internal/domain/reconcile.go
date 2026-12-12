@@ -82,7 +82,7 @@ func (c *cmd) takeTurns(tc *taskCtx, rs *rounds) ([]store.Step, map[int64]bool, 
 			if !want[s.ID] || !takesTurn(s) {
 				continue
 			}
-			if err := c.startTurn(tc, s); err != nil {
+			if err := c.startTurn(tc, rs, steps, s); err != nil {
 				return nil, nil, err
 			}
 			started = true
@@ -127,9 +127,11 @@ func (c *cmd) reconcile(tc *taskCtx) error {
 		if err != nil {
 			return err
 		}
-		c.recordTask(tc, s.ID, "step.ready", "", map[string]any{
-			"step": tc.itemPath(s.Slug), "step_title": s.Title, "owner": owner,
-		})
+		data := map[string]any{"step": tc.itemPath(s.Slug), "step_title": s.Title, "owner": owner}
+		if err := c.roundData(tc, rs, steps, s.ID, data); err != nil {
+			return err
+		}
+		c.recordTask(tc, s.ID, "step.ready", "", data)
 	}
 
 	items, err := c.tx.OpenAttention(c.ctx, tc.task.ID)

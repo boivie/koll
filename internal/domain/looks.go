@@ -274,6 +274,7 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 	data = map[string]any{"step": pc.itemPath(sl), "step_title": title, "owner": owner, "kind": StepKindWait,
 		"until": store.FormatTime(look), "due": store.FormatTime(due), "wait_id": id, "on_turn": true, "note": note}
 	c.recordTask(pc.taskCtx, st.ID, "step.wait_started", "", data)
+	waiting := data
 
 	// The work step comes after the wait step, and is let go.
 	links, err := c.tx.AfterLinks(c.ctx, pc.task.ID)
@@ -329,6 +330,9 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 		return "", err
 	}
 	joinedData(pc, added, st.ID, joined)
+	if err := c.roundData(pc.taskCtx, rs, pc.steps, st.ID, waiting); err != nil {
+		return "", err
+	}
 	return sl, c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
 }
 

@@ -61,6 +61,10 @@ func printQueue(w io.Writer, q types.Queue) {
 		case it.Kind == "ask":
 			reason += ": " + firstLine(it.Prompt)
 		}
+		if r := it.Round; r != nil && it.Kind == "running" {
+			// A ready step's reason names its round already.
+			reason += fmt.Sprintf("; round %d after %s came back no: %s", r.Number, lastPart(r.Gate), noteLine(it.PushedBack.Note))
+		}
 		fmt.Fprintln(w, joinParts(it.Path, it.Title, reason, dueWords(it.Due, it.Overdue)))
 	}
 }

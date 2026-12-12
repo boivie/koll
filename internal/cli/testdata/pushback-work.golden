@@ -1,0 +1,66 @@
+victor$ koll task create --board house --title "Write the newsletter"
+created house/write-the-newsletter (active, driver victor, version 1)
+
+webhook| attention.added house/write-the-newsletter for victor by victor: attention (unattended): no steps yet
+
+victor$ koll step add write-the-newsletter "Write the draft" --owner claude
+added step house/write-the-newsletter/write-the-draft (open, ready)
+
+webhook| step.ready house/write-the-newsletter/write-the-draft for claude by victor: ready, for claude
+
+victor$ koll step add write-the-newsletter "Review the draft" --owner victor --after write-the-draft --rework -
+added step house/write-the-newsletter/review-the-draft (open)
+
+victor$ koll step add write-the-newsletter "Send it" --owner victor --after review-the-draft
+added step house/write-the-newsletter/send-it (open)
+
+claude$ koll complete write-the-newsletter/write-the-draft
+completed house/write-the-newsletter/write-the-draft
+
+webhook| step.ready house/write-the-newsletter/review-the-draft for victor by claude: ready, for victor
+ntfy| push to victor: step.ready house/write-the-newsletter/review-the-draft
+
+victor$ koll claim write-the-newsletter/review-the-draft
+house/write-the-newsletter/review-the-draft is running, claimed by victor since 2027-03-01T09:00:00Z
+
+claude$ koll pushback write-the-newsletter/review-the-draft --note x
+stderr| error (claimed): step house/write-the-newsletter/review-the-draft is claimed by victor; pick another step, or ask victor or a human to release it
+stderr| claimed by: victor
+[exit 3]
+
+victor$ koll pushback write-the-newsletter/review-the-draft --note "The tone is wrong: warmer, and shorter."
+pushed back house/write-the-newsletter/review-the-draft: turn 1 ended in no
+round 2, in front of it:
+  house/write-the-newsletter/revise-the-draft
+its turn comes again when they are done
+
+webhook| step.pushed_back house/write-the-newsletter/review-the-draft for claude,victor by victor: victor pushed back turn 1: round 2, with 1 step in front of it [round 2 of house/write-the-newsletter/review-the-draft, pushed back by victor at 2027-03-01T09:00:00Z: The tone is wrong: warmer, and shorter.]
+webhook| step.ready house/write-the-newsletter/revise-the-draft for claude by victor: ready, for claude [round 2 of house/write-the-newsletter/review-the-draft, pushed back by victor at 2027-03-01T09:00:00Z: The tone is wrong: warmer, and shorter.]
+
+claude$ koll next --json
+{
+  "items": [
+    {
+      "kind": "ready",
+      "path": "house/write-the-newsletter/revise-the-draft",
+      "task": "house/write-the-newsletter",
+      "task_title": "Write the newsletter",
+      "title": "Revise the draft",
+      "step_kind": "work",
+      "reason": "ready, yours; round 2 after review-the-draft came back no: The tone is wrong: warmer, and shorter.",
+      "since": "2027-03-01T09:00:00Z",
+      "owner": "claude",
+      "round": {
+        "gate": "house/write-the-newsletter/review-the-draft",
+        "number": 2
+      },
+      "pushed_back": {
+        "by": "victor",
+        "at": "2027-03-01T09:00:00Z",
+        "note": "The tone is wrong: warmer, and shorter.",
+        "comment_id": 1
+      }
+    }
+  ]
+}
+

@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -27,6 +28,19 @@ func indent(w io.Writer, text, prefix string) {
 	for _, line := range strings.Split(strings.TrimRight(text, "\n"), "\n") {
 		fmt.Fprintf(w, "%s%s\n", prefix, line)
 	}
+}
+
+// noteLine is a pushback's note cut to its first line, long enough to keep
+// the link a note usually ends with.
+func noteLine(s string) string {
+	line, _, more := strings.Cut(strings.TrimSpace(s), "\n")
+	if r := []rune(line); len(r) > 200 {
+		line, more = string(r[:199]), true
+	}
+	if more {
+		line += "…"
+	}
+	return line
 }
 
 // firstLine is a value cut to one short line, for a list.
@@ -114,7 +128,7 @@ func pastWaitWords(kind string, wt types.Wait) string {
 	return out + " at " + fmtTime(*wt.ResolvedAt)
 }
 
-func printTask(w io.Writer, t types.Task) {
+func printTask(w io.Writer, t types.Task, unfold bool) {
 	fmt.Fprintf(w, "%s · %s\n", t.Path, t.Title)
 	state := "state " + stateWords(t.State)
 	if t.Unattended {
@@ -165,11 +179,15 @@ func printTask(w io.Writer, t types.Task) {
 		}
 	}
 	printArtifacts(w, t.Artifacts)
-	printPlan(w, t)
+	printPlan(w, t, unfold)
 }
 
-// printPlan is a task's compact plan: its sections and steps.
-func printPlan(w io.Writer, t types.Task) {
+// printPlan is a task's compact plan: its sections and steps, with the
+// gates' ended turns where they happened. Rounds that are over fold into a
+// line where they stood, with the turns between them, unless unfold: the
+// turn that ended round 1 never folds, nor does a round with work left.
+func printPlan(w io.Writer, t types.Task, unfold bool) {
+	pl := newPlanLines(t, unfold)
 	// A plan with only the default section shows no section header, as in
 	// the web UI.
 	if len(t.Sections) == 1 && t.Sections[0].Slug == "steps" && t.Sections[0].Title == "Steps" {
@@ -180,7 +198,7 @@ func printPlan(w io.Writer, t types.Task) {
 		}
 		fmt.Fprintln(w, "steps:")
 		for _, s := range steps {
-			printStepLine(w, s, "  ")
+			pl.print(w, s)
 		}
 		return
 	}
@@ -190,19 +208,129 @@ func printPlan(w io.Writer, t types.Task) {
 			fmt.Fprintln(w, "  no steps")
 		}
 		for _, s := range sec.Steps {
-			printStepLine(w, s, "  ")
+			pl.print(w, s)
 		}
 	}
 }
 
+// planLines places the turn lines and folds among a plan's steps.
+type planLines struct {
+	before map[string][]types.TurnLine // by the path of the step a line stands before
+	onRow  map[string][]types.TurnLine // by gate: the turns its own row carries
+	// folded: by gate, the rounds that fold, and whether the fold's line
+	// has been printed.
+	folded  map[string]map[int]bool
+	printed map[string]bool
+	counts  map[string][2]int // by gate: steps and turns folded
+}
+
+func newPlanLines(t types.Task, unfold bool) *planLines {
+	pl := &planLines{before: map[string][]types.TurnLine{}, onRow: map[string][]types.TurnLine{},
+		folded: map[string]map[int]bool{}, printed: map[string]bool{}, counts: map[string][2]int{}}
+	for _, tl := range t.Turns {
+		if tl.Before == tl.Gate {
+			pl.onRow[tl.Gate] = append(pl.onRow[tl.Gate], tl)
+		} else {
+			pl.before[tl.Before] = append(pl.before[tl.Before], tl)
+		}
+	}
+	if unfold {
+		return pl
+	}
+	// A round folds when it is over and none of its steps is still to do.
+	open := map[string]map[int]bool{}
+	for _, sec := range t.Sections {
+		for _, s := range sec.Steps {
+			r := s.Round
+			if r == nil {
+				continue
+			}
+			if open[r.Gate] == nil {
+				open[r.Gate], pl.folded[r.Gate] = map[int]bool{}, map[int]bool{}
+			}
+			if !r.Over || (s.State != "done" && s.State != "dropped") {
+				open[r.Gate][r.Number] = true
+			}
+		}
+	}
+	for _, sec := range t.Sections {
+		for _, s := range sec.Steps {
+			if r := s.Round; r != nil && !open[r.Gate][r.Number] {
+				pl.folded[r.Gate][r.Number] = true
+				c := pl.counts[r.Gate]
+				c[0]++
+				pl.counts[r.Gate] = c
+			}
+		}
+	}
+	for _, tl := range t.Turns {
+		// Turn n ends round n: it folds with it, and turn 1 never does.
+		if tl.Number >= 2 && pl.folded[tl.Gate][tl.Number] {
+			c := pl.counts[tl.Gate]
+			c[1]++
+			pl.counts[tl.Gate] = c
+		}
+	}
+	return pl
+}
+
+func (pl *planLines) folds(gate string, round int) bool { return pl.folded[gate][round] }
+
+// fold prints a gate's fold line, the first time one of its folded parts
+// comes.
+func (pl *planLines) fold(w io.Writer, gate string) {
+	if pl.printed[gate] {
+		return
+	}
+	pl.printed[gate] = true
+	var rounds []int
+	for n := range pl.folded[gate] {
+		rounds = append(rounds, n)
+	}
+	slices.Sort(rounds)
+	what := fmt.Sprintf("round %d of %s is over", rounds[0], gate)
+	if len(rounds) > 1 {
+		what = fmt.Sprintf("rounds %d-%d of %s are over", rounds[0], rounds[len(rounds)-1], gate)
+	}
+	c := pl.counts[gate]
+	fmt.Fprintf(w, "  %s: %s and %s folded (koll show --rounds shows them)\n", what, plural(c[0], "step"), plural(c[1], "turn"))
+}
+
+func plural(n int, word string) string {
+	if n == 1 {
+		return "1 " + word
+	}
+	return fmt.Sprintf("%d %ss", n, word)
+}
+
+func (pl *planLines) print(w io.Writer, s types.StepSummary) {
+	for _, tl := range pl.before[s.Path] {
+		if tl.Number >= 2 && pl.folds(tl.Gate, tl.Number) {
+			pl.fold(w, tl.Gate)
+			continue
+		}
+		fmt.Fprintf(w, "  turn %d of %s (%s): no from %s at %s: %s\n", tl.Number, tl.Gate, tl.GateTitle, tl.By, fmtTime(tl.At), noteLine(tl.Note))
+	}
+	if r := s.Round; r != nil && pl.folds(r.Gate, r.Number) {
+		pl.fold(w, r.Gate)
+		return
+	}
+	printStepLine(w, s, "  ", pl.onRow[s.Path]...)
+}
+
 // printStepLine is a step in a task's compact plan: one line, then its
-// filled fields and the required ones still empty.
-func printStepLine(w io.Writer, s types.StepSummary, prefix string) {
+// filled fields and the required ones still empty. A gate's row carries
+// the turns that ended with nothing put in front of it.
+func printStepLine(w io.Writer, s types.StepSummary, prefix string, turns ...types.TurnLine) {
 	parts := []string{s.Path, s.Title}
 	if k := kindWords(s.Kind); k != "" {
 		parts = append(parts, k)
 	}
-	parts = append(parts, kindState(s.Kind, s.State, s.Ready, s.StartedAt))
+	state := kindState(s.Kind, s.State, s.Ready, s.StartedAt)
+	if s.Held {
+		state += ", held"
+	}
+	parts = append(parts, state)
 	if s.Owner != "" {
 		parts = append(parts, "owner "+s.Owner)
 	}
@@ -228,6 +356,7 @@ func printStepLine(w io.Writer, s types.StepSummary, prefix string) {
 	case s.Wait != nil:
 		parts = append(parts, waitWords(s.Kind, *s.Wait))
 	}
+	parts = append(parts, gateWords(s.Path, s.State, s.Round, s.Pushbacks, s.Held, s.Rework, s.Instead, turns)...)
 	fmt.Fprintf(w, "%s%s\n", prefix, strings.Join(parts, " · "))
 	var empty []string
 	for _, f := range s.Fields {
@@ -241,6 +370,35 @@ func printStepLine(w io.Writer, s types.StepSummary, prefix string) {
 	if len(empty) > 0 {
 		fmt.Fprintf(w, "%s  to fill: %s\n", prefix, strings.Join(empty, ", "))
 	}
+}
+
+// gateWords is what pushback left on a step's row: its round, the turns
+// its row carries, its prepared rework, and what replaced it.
+func gateWords(path, state string, round *types.Round, pbs []types.Pushback, held bool, rework []types.ReworkStep, instead []string, turns []types.TurnLine) []string {
+	var out []string
+	switch {
+	case round != nil:
+		out = append(out, fmt.Sprintf("round %d", round.Number))
+	case len(pbs) > 0 && !held && state != "done" && state != "dropped":
+		out = append(out, fmt.Sprintf("round %d", pbs[len(pbs)-1].Number+1))
+	}
+	for _, tl := range turns {
+		out = append(out, fmt.Sprintf("turn %d: no from %s: %s", tl.Number, tl.By, noteLine(tl.Note)))
+	}
+	if len(rework) > 0 {
+		names := make([]string, len(rework))
+		for i, r := range rework {
+			names[i] = r.Title
+			if r.Owner != "" {
+				names[i] += " (" + r.Owner + ")"
+			}
+		}
+		out = append(out, "on no: "+strings.Join(names, ", then "))
+	}
+	if len(instead) > 0 {
+		out = append(out, "replaced by "+strings.Join(instead, ", "))
+	}
+	return out
 }
 
 // kindWords names a step's kind where it is not work, the usual one.
@@ -275,7 +433,11 @@ func printStep(w io.Writer, s types.Step) {
 	}
 	fmt.Fprintln(w, title)
 	fmt.Fprintf(w, "task %s · %s (%s)\n", s.Task, s.TaskTitle, stateWords(s.TaskState))
-	parts := []string{"state " + kindState(s.Kind, s.State, s.Ready, s.StartedAt), "section " + s.Section, "owner " + orNone(s.Owner)}
+	state := kindState(s.Kind, s.State, s.Ready, s.StartedAt)
+	if s.Held {
+		state += ", held"
+	}
+	parts := []string{"state " + state, "section " + s.Section, "owner " + orNone(s.Owner)}
 	if s.ClaimedBy != "" {
 		parts = append(parts, "claimed by "+s.ClaimedBy+" at "+fmtTime(*s.ClaimedAt))
 	}
@@ -288,6 +450,7 @@ func printStep(w io.Writer, s types.Step) {
 	if s.DropReason != "" {
 		fmt.Fprintf(w, "dropped: %s\n", s.DropReason)
 	}
+	printRound(w, s)
 	if wt := s.Wait; wt != nil {
 		since := fmt.Sprintf("since %s, by %s", fmtTime(wt.CreatedAt), wt.CreatedBy)
 		switch {
@@ -322,6 +485,7 @@ func printStep(w io.Writer, s types.Step) {
 			printStepLine(w, a, "  ")
 		}
 	}
+	printGate(w, s)
 	if len(s.Fields) > 0 {
 		fmt.Fprintln(w, "fields:")
 		for _, f := range s.Fields {
@@ -374,6 +538,75 @@ func printStep(w io.Writer, s types.Step) {
 				fmt.Fprintln(w, "    answer:")
 				indent(w, *wt.Answer, "      ")
 			}
+		}
+	}
+}
+
+// printRound says what pushback left on a step: the round it is in and
+// what came back, that it is held, or what replaced it.
+func printRound(w io.Writer, s types.Step) {
+	if len(s.Instead) > 0 {
+		fmt.Fprintf(w, "replaced by: %s\n", strings.Join(s.Instead, ", "))
+	}
+	if r := s.Round; r != nil {
+		over := ""
+		if r.Over {
+			over = " (over)"
+		}
+		fmt.Fprintf(w, "round %d of %s%s: it came back no from %s at %s:\n", r.Number, r.Gate, over, s.PushedBack.By, fmtTime(s.PushedBack.At))
+		indent(w, s.PushedBack.Note, "  ")
+	}
+	if s.Held {
+		task := strings.TrimSuffix(s.Path, "/"+s.Slug)
+		fmt.Fprintf(w, "held: it came back no and nothing is in front of it; its driver says what follows: steps in front of it (koll step add %s \"<title>\" --before %s), another way (koll drop %s --reason … --instead <steps>), or giving up on it\n",
+			task, s.Slug, s.Path)
+	}
+}
+
+// printGate lists a gate's prepared rework and each time it came back no.
+func printGate(w io.Writer, s types.Step) {
+	if len(s.Rework) > 0 {
+		fmt.Fprintln(w, "rework (put in front of it at every pushback, in this order):")
+		for _, r := range s.Rework {
+			parts := []string{r.Title}
+			if r.Slug != "" {
+				parts = append(parts, "slug "+r.Slug)
+			}
+			if k := kindWords(r.Kind); k != "" {
+				parts = append(parts, k)
+			}
+			parts = append(parts, "owner "+orNone(r.Owner))
+			parts = append(parts, timingWords(types.Timing{Within: r.Within, Every: r.Every, For: r.For})...)
+			fmt.Fprintf(w, "  %s\n", strings.Join(parts, " · "))
+			if r.Description != "" {
+				indent(w, r.Description, "    ")
+			}
+		}
+	}
+	if len(s.Pushbacks) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "pushbacks:")
+	for i, p := range s.Pushbacks {
+		parts := []string{fmt.Sprintf("turn %d: no from %s at %s", p.Number, p.PushedBackBy, fmtTime(p.PushedBackAt)),
+			"turn began " + fmtTime(p.TurnStartedAt)}
+		if p.Key != "" {
+			parts = append(parts, "key "+p.Key)
+		}
+		parts = append(parts, fmt.Sprintf("comment #%d", p.CommentID))
+		fmt.Fprintf(w, "  %s\n", strings.Join(parts, " · "))
+		indent(w, p.Note, "    ")
+		round := fmt.Sprintf("round %d", p.Number+1)
+		if p.RoundOver {
+			round += " (over)"
+		}
+		switch {
+		case len(p.Steps) > 0:
+			fmt.Fprintf(w, "    %s: %s\n", round, strings.Join(p.Steps, ", "))
+		case s.Held && i == len(s.Pushbacks)-1:
+			fmt.Fprintf(w, "    %s: held, nothing in front of it yet\n", round)
+		default:
+			fmt.Fprintf(w, "    %s: no steps\n", round)
 		}
 	}
 }
