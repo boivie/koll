@@ -111,3 +111,8 @@ the agent's own short guide to sessions.
 
 [What Your Harness Must Do](/agents/harness/#one-run-per-agent-or-one-session-per-task)
 says what each asks of whatever starts the agent.
+
+In the web app, an agent working in a session shows as
+[online](/web-app/views/#who-is-online) on the session's task alone. One
+working outside a session, with a full token, shows as online on every task;
+a session-only token used outside a session does not count.

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { IconArrowLeft, IconPencil } from '@tabler/icons-react';
 import { errCode } from '../api/client';
 import { useHandle, useTimeZone } from '../api/me';
+import { PresenceProvider } from '../components/PresenceProvider';
 import { useMember, useStep, useTask, type Step } from '../api/task';
 import { doer, ownerText, status } from '../task/logic';
 import { NotFound } from '../components/NotFound';
@@ -32,7 +33,9 @@ function StepPage() {
       ) : q.error ? (
         <ErrorNote error={q.error} />
       ) : (
-        <StepView step={q.data} />
+        <PresenceProvider board={board} task={task}>
+          <StepView step={q.data} />
+        </PresenceProvider>
       )}
     </div>
   );

@@ -74,6 +74,7 @@ func (s *server) getLive(b *live.Broker) http.HandlerFunc {
 				keep = func(e live.Entry) bool { return domain.LiveConcerns(e.Kind, e.Members, handle, kind) }
 			}
 		}
+		defer s.svc.StreamOpened(actor(r.Context()))()
 		b.Serve(w, r, c.member.ID, keep)
 	}
 }

@@ -138,6 +138,7 @@ func (s *server) authenticate(next http.Handler) http.Handler {
 				c.session = &ts
 			}
 			ctx = context.WithValue(ctx, memberKey, c)
+			s.svc.Seen(actor(ctx))
 		}
 		next.ServeHTTP(w, r.WithContext(ctx))
 	})

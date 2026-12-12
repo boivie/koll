@@ -83,6 +83,31 @@ type Board struct {
 	Members    []MemberRef `json:"members,omitempty"`
 }
 
+// BoardPresence is GET /boards/{board}/presence: who on the board is online,
+// and where.
+type BoardPresence struct {
+	Members []MemberPresence `json:"members"`
+}
+
+// MemberPresence is one member's presence. A member is online on a task
+// when it is online itself or in a session on that task, and online on the
+// board when it is online itself or in any of its sessions.
+type MemberPresence struct {
+	Handle     string            `json:"handle"`
+	Online     bool              `json:"online" doc:"Online outside any task session, and so on every task: a live stream open, or a request in the last 5 minutes."`
+	LastSeenAt *time.Time        `json:"last_seen_at,omitempty" doc:"Its last request outside a session, or its last stream closing; absent when not heard from since the server started."`
+	Sessions   []SessionPresence `json:"sessions" doc:"Its live task sessions on the board's tasks, each online on its own task alone."`
+}
+
+// SessionPresence is a live task session's presence.
+type SessionPresence struct {
+	ID         int64     `json:"id"`
+	Task       string    `json:"task" doc:"The task's path."`
+	Label      string    `json:"label,omitempty"`
+	Online     bool      `json:"online" doc:"A live stream open in the session, or a request in it in the last 5 minutes."`
+	LastSeenAt time.Time `json:"last_seen_at"`
+}
+
 // Boards is a list of boards.
 type Boards struct {
 	Boards []Board `json:"boards"`

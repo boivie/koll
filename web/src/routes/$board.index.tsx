@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { IconChevronRight, IconClipboardList } from '@tabler/icons-react';
 import { $api, errCode, type schemas } from '../api/client';
 import { useHandle, useTimeZone } from '../api/me';
+import { PresenceProvider } from '../components/PresenceProvider';
 import type { MemberRef } from '../api/task';
 import { useNow } from '../now';
 import { dueText, shortDate } from '../time';
@@ -47,56 +48,60 @@ function Board() {
   );
 
   return (
-    <Page
-      title={q.data?.name ?? board}
-      mark={<BoardMark slug={board} name={q.data?.name} size={28} />}
-      above={<BoardWash hue={boardHue(board)} />}
-      count={active.length}
-      right={
-        members.length > 0 && (
-          <span
-            title={members.map((m) => m.display_name || m.handle).join(', ')}
-          >
-            <Avatars
-              who={members.map((m) => m.handle)}
-              member={member}
-              size={22}
-              max={5}
-              on="canvas"
-            />
-          </span>
-        )
-      }
-    >
-      {q.isPending ? (
-        <Loading />
-      ) : q.error ? (
-        <ErrorNote error={q.error} />
-      ) : tasks.length === 0 ? (
-        <Empty
-          icon={<IconClipboardList size={32} stroke={1.5} />}
-          title="No tasks on this board yet"
-        />
-      ) : (
-        <>
-          {active.length > 0 && (
-            <Group title="Active" count={active.length}>
-              {active.map((t) => (
-                <TaskRow key={t.path} task={t} member={member} />
-              ))}
-            </Group>
-          )}
-          {onHold.length > 0 && (
-            <Group title="On hold" count={onHold.length}>
-              {onHold.map((t) => (
-                <TaskRow key={t.path} task={t} member={member} />
-              ))}
-            </Group>
-          )}
-          {finished.length > 0 && <Finished tasks={finished} member={member} />}
-        </>
-      )}
-    </Page>
+    <PresenceProvider board={board}>
+      <Page
+        title={q.data?.name ?? board}
+        mark={<BoardMark slug={board} name={q.data?.name} size={28} />}
+        above={<BoardWash hue={boardHue(board)} />}
+        count={active.length}
+        right={
+          members.length > 0 && (
+            <span
+              title={members.map((m) => m.display_name || m.handle).join(', ')}
+            >
+              <Avatars
+                who={members.map((m) => m.handle)}
+                member={member}
+                size={22}
+                max={5}
+                on="canvas"
+              />
+            </span>
+          )
+        }
+      >
+        {q.isPending ? (
+          <Loading />
+        ) : q.error ? (
+          <ErrorNote error={q.error} />
+        ) : tasks.length === 0 ? (
+          <Empty
+            icon={<IconClipboardList size={32} stroke={1.5} />}
+            title="No tasks on this board yet"
+          />
+        ) : (
+          <>
+            {active.length > 0 && (
+              <Group title="Active" count={active.length}>
+                {active.map((t) => (
+                  <TaskRow key={t.path} task={t} member={member} />
+                ))}
+              </Group>
+            )}
+            {onHold.length > 0 && (
+              <Group title="On hold" count={onHold.length}>
+                {onHold.map((t) => (
+                  <TaskRow key={t.path} task={t} member={member} />
+                ))}
+              </Group>
+            )}
+            {finished.length > 0 && (
+              <Finished tasks={finished} member={member} />
+            )}
+          </>
+        )}
+      </Page>
+    </PresenceProvider>
   );
 }
 
@@ -164,7 +169,16 @@ function TaskRow({ task, member }: { task: Task; member: Lookup }) {
             </span>
           }
           quiet={finished}
-          meta={<TaskMeta task={task} member={member} />}
+          meta={
+            // Each line's avatars say who is online on that task, not on
+            // the board: an agent in a session on another task is not.
+            <PresenceProvider
+              board={task.path.split('/')[0]}
+              task={task.path.split('/')[1]}
+            >
+              <TaskMeta task={task} member={member} />
+            </PresenceProvider>
+          }
         >
           {task.summary && !finished && (
             <span className="mt-0.5 block truncate text-[13px] leading-5 text-ink-3">

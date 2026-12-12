@@ -266,6 +266,8 @@ concept pages say what it means:
 - [Tasks](/concepts/tasks/) and [Plans and steps](/concepts/plans-and-steps/)
 - [Waiting](/concepts/waiting/): ask, answer, wait and resume
 - [Whose turn](/concepts/whose-turn/): `/api/v1/me/next` and `/api/v1/me/waiting`
+- [Who is online](/web-app/views/#who-is-online):
+  `/api/v1/boards/{board}/presence`
 - [Attention](/concepts/attention/), [Comments](/concepts/comments/) and the
   [case file](/concepts/case-file/) (artifacts)
 - [History](/concepts/history/), [Versions](/concepts/versions/),

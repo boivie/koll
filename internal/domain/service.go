@@ -35,6 +35,8 @@ type Service struct {
 	maxUpload int64
 	// backupDir is where a backup stages its database snapshot.
 	backupDir string
+	// presence is who has been heard from lately (Seen, StreamOpened).
+	presence presence
 }
 
 // New makes a Service. Every time the domain reads goes through clock, so

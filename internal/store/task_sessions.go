@@ -57,6 +57,14 @@ func (r Reader) LiveTaskSessions(ctx context.Context, taskID int64) ([]TaskSessi
 		WHERE x.task_id = ? AND x.ended_at IS NULL ORDER BY x.id`, taskID)
 }
 
+// LiveBoardTaskSessions lists the live sessions on a board's tasks, oldest
+// first.
+func (r Reader) LiveBoardTaskSessions(ctx context.Context, boardID int64) ([]TaskSession, error) {
+	return list(ctx, r.q, "task sessions", scanTaskSession, `SELECT `+taskSessionCols+taskSessionFrom+`
+		JOIN tasks t ON t.id = x.task_id
+		WHERE t.board_id = ? AND x.ended_at IS NULL ORDER BY x.id`, boardID)
+}
+
 // LiveTokenSessions lists the live sessions a token started.
 func (r Reader) LiveTokenSessions(ctx context.Context, tokenID int64) ([]TaskSession, error) {
 	return list(ctx, r.q, "task sessions", scanTaskSession, `SELECT `+taskSessionCols+taskSessionFrom+`

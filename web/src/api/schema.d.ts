@@ -421,6 +421,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/boards/{board}/presence': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Who on a board you are on is online, and in which task sessions */
+    get: operations['get-board-presence'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/boards/{board}/tasks': {
     parameters: {
       query?: never;
@@ -1457,6 +1474,9 @@ export interface components {
       name: string;
       slug: string;
     };
+    BoardPresence: {
+      members: components['schemas']['MemberPresence'][] | null;
+    };
     BoardTask: {
       driver: string;
       /** Format: date-time */
@@ -1754,6 +1774,18 @@ export interface components {
       kind: 'human' | 'agent';
       /** @description The member's own IANA time zone; empty means the instance default. */
       time_zone?: string;
+    };
+    MemberPresence: {
+      handle: string;
+      /**
+       * Format: date-time
+       * @description Its last request outside a session, or its last stream closing; absent when not heard from since the server started.
+       */
+      last_seen_at?: string;
+      /** @description Online outside any task session, and so on every task: a live stream open, or a request in the last 5 minutes. */
+      online: boolean;
+      /** @description Its live task sessions on the board's tasks, each online on its own task alone. */
+      sessions: components['schemas']['SessionPresence'][] | null;
     };
     MemberRef: {
       display_name: string;
@@ -2063,6 +2095,17 @@ export interface components {
       member: string;
       /** Format: date-time */
       revoked_at?: string;
+    };
+    SessionPresence: {
+      /** Format: int64 */
+      id: number;
+      label?: string;
+      /** Format: date-time */
+      last_seen_at: string;
+      /** @description A live stream open in the session, or a request in it in the last 5 minutes. */
+      online: boolean;
+      /** @description The task's path. */
+      task: string;
     };
     Sessions: {
       sessions: components['schemas']['Session'][] | null;
@@ -3806,6 +3849,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Board'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'get-board-presence': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['BoardPresence'];
         };
       };
       /** @description Error */

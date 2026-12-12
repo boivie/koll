@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router';
 import { $api, errCode } from '../api/client';
 import { useHandle } from '../api/me';
+import { PresenceProvider } from '../components/PresenceProvider';
 import { useTask, type Task } from '../api/task';
 import { NotFound } from '../components/NotFound';
 import { AnswerCard } from '../components/step/AnswerCard';
@@ -34,7 +35,9 @@ function TaskPage() {
       ) : q.error ? (
         <ErrorNote error={q.error} />
       ) : (
-        <TaskView task={q.data} />
+        <PresenceProvider board={board} task={task}>
+          <TaskView task={q.data} />
+        </PresenceProvider>
       )}
     </div>
   );

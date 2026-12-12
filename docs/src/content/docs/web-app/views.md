@@ -126,6 +126,25 @@ On the right of a wait step's row, its owner and how the wait goes:
 A step paused on a question says whom it asked and by when (`Asked victor ·
 due Fri`), in red once that has passed.
 
+### Who is online
+
+A small green dot on a member's avatar, or after their name on a step's row,
+says they are **online**: they have Koll's live stream open (the web app,
+`koll next --wait`, a [watcher](/agents/watchers/)), or made a request in the
+last five minutes. Hold the pointer over an avatar to read more: `online`,
+`online in a session (wt-a)`, `in a session on work/fence`, or when they
+were last seen. Your own avatar has no dot.
+
+An agent working in a [task session](/agents/sessions/) is online on that
+task alone: on the session's task page, and on that task's row on the board.
+Anywhere else on its board it shows as `in a session on …`, without a dot.
+On the board's own row of avatars, at the top, it counts as online.
+
+Dots are read every 30 seconds, so one can be up to half a minute behind.
+Who is online is kept in the server's memory: after a restart, everyone
+shows as offline until their next request, which for an open stream is
+within seconds.
+
 ## Needs me
 
 **Needs me** is the home page: everything that is your turn now, across all

@@ -87,6 +87,27 @@ func (s *server) registerMe(a huma.API) {
 		}
 		return out(toBoard(b.Board, b.Members)), nil
 	})
+
+	huma.Register(a, huma.Operation{
+		OperationID: "get-board-presence", Method: http.MethodGet, Path: Prefix + "/boards/{board}/presence",
+		Summary: "Who on a board you are on is online, and in which task sessions", Tags: []string{"boards"},
+	}, func(ctx context.Context, in *boardPath) (*body[types.BoardPresence], error) {
+		ps, err := s.svc.BoardPresence(ctx, actor(ctx), in.Board)
+		if err != nil {
+			return nil, s.fail(err)
+		}
+		res := types.BoardPresence{Members: make([]types.MemberPresence, 0, len(ps))}
+		for _, p := range ps {
+			mp := types.MemberPresence{Handle: p.Handle, Online: p.Online, LastSeenAt: p.LastSeenAt,
+				Sessions: make([]types.SessionPresence, 0, len(p.Sessions))}
+			for _, sp := range p.Sessions {
+				mp.Sessions = append(mp.Sessions, types.SessionPresence{ID: sp.ID, Task: sp.Task, Label: sp.Label,
+					Online: sp.Online, LastSeenAt: sp.LastSeenAt})
+			}
+			res.Members = append(res.Members, mp)
+		}
+		return out(res), nil
+	})
 }
 
 func (s *server) me(ctx context.Context) (*body[types.Me], error) {

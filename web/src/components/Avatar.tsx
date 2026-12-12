@@ -1,5 +1,6 @@
 import { IconSparkles, IconUser } from '@tabler/icons-react';
 import { useHandle } from '../api/me';
+import { usePresence } from '../api/presence';
 import { useMember, type MemberRef } from '../api/task';
 import { kindOf, ownerText } from '../task/logic';
 
@@ -20,9 +21,13 @@ export function Avatar({
 }) {
   const pool = who === 'human' || who === 'agent';
   const agent = pool ? who === 'agent' : member?.kind === 'agent';
+  // Your own presence goes without saying: no dot on your avatar.
+  const me = useHandle();
+  const seen = usePresence(who);
+  const presence = who === me ? undefined : seen;
   const name = pool
     ? `any ${who}`
-    : `${member?.display_name || who}${agent ? ', agent' : ''}`;
+    : `${member?.display_name || who}${agent ? ', agent' : ''}${presence ? `, ${presence.note}` : ''}`;
   const shape = agent ? 'rounded-[30%]' : 'rounded-full';
   const tone = pool
     ? `border border-dashed ${agent ? 'border-on-agent-soft/50 text-on-agent-soft' : 'border-on-human-soft/50 text-on-human-soft'}`
@@ -30,14 +35,24 @@ export function Avatar({
       ? 'bg-agent-soft text-on-agent-soft'
       : 'bg-human-soft text-on-human-soft';
   const icon = Math.round(size * 0.6);
+  const dot = Math.max(6, Math.round(size * 0.34));
   return (
     <span
       role="img"
       aria-label={name}
       title={name}
       style={{ width: size, height: size, fontSize: size * 0.42 }}
-      className={`inline-flex shrink-0 items-center justify-center leading-none font-semibold ${shape} ${tone} ${className}`}
+      className={`relative inline-flex shrink-0 items-center justify-center leading-none font-semibold ${shape} ${tone} ${className}`}
     >
+      {presence?.online && (
+        // Online: a small green dot on the corner, ringed in the canvas so it
+        // stands off the avatar it sits on.
+        <span
+          aria-hidden
+          style={{ width: dot, height: dot }}
+          className="absolute -right-0.5 -bottom-0.5 z-10 rounded-full bg-ok ring-2 ring-canvas"
+        />
+      )}
       {agent ? (
         <IconSparkles size={icon} stroke={1.75} aria-hidden />
       ) : pool ? (
@@ -95,8 +110,10 @@ export function Avatars({
 export function Who({ who, board }: { who: string; board: string }) {
   const me = useHandle();
   const member = useMember(board);
+  const seen = usePresence(who);
   if (!who) return <>Unassigned</>;
   const agent = kindOf(who, member(who)) === 'agent';
+  const online = who !== me && seen?.online;
   return (
     // Baseline-aligned, the spark centred: the name then sits on the line
     // of the words around it.
@@ -110,6 +127,14 @@ export function Who({ who, board }: { who: string; board: string }) {
         />
       )}
       <span className="truncate">{ownerText(who, me)}</span>
+      {online && (
+        <span
+          role="img"
+          aria-label={seen.note}
+          title={seen.note}
+          className="size-1.5 shrink-0 self-center rounded-full bg-ok"
+        />
+      )}
     </span>
   );
 }

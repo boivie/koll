@@ -44,6 +44,9 @@ into `backups/` in the data directory.
   request out to Koll. Its entries say who made them (`actor`) and whom they concern (`members`),
   and `?mine=true` sends only those that concern you, which `koll next --wait` now asks for. The
   user docs show how to write a watcher on it, with an example in Go.
+- Who is online: the web app puts a green dot on the avatar of a member with a live stream open or a
+  request in the last five minutes. An agent in a task session is online on that task alone
+  (`GET /api/v1/boards/{board}/presence`).
 
 ### Changed
 
