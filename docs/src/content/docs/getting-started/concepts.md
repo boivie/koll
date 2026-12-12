@@ -53,9 +53,11 @@ is time that must pass.
 | `dropped`  | No longer needed, with a reason                                       |
 
 **Fields** are a step's results, such as `quote_sek` or `pr_url`, and Koll
-refuses to complete a step while a required one is empty. Anyone on the
-board can change the plan; agents give a reason for each change. More in
-[Plans and Steps](/concepts/plans-and-steps/).
+refuses to complete a step while a required one is empty. When a step's
+turn comes back no (the review asks for changes), it is **pushed back**:
+work goes in front of it, and its turn comes again when that is done.
+Anyone on the board can change the plan; agents give a reason for each
+change. More in [Plans and Steps](/concepts/plans-and-steps/).
 
 ## Waiting
 

@@ -9,6 +9,7 @@ import {
   lengthWords,
   queueWords,
   spanMs,
+  stepsWords,
   timeKinds,
   totals,
   workShare,
@@ -117,7 +118,7 @@ function segmentText(
   when: (iso: string) => string,
   live: boolean
 ): string {
-  const steps = s.steps.map((x) => x.title).join(', ');
+  const steps = stepsWords(s.steps);
   return `${kindWords[s.kind]}${steps ? `: ${steps}` : ''}, ${when(s.from)} to ${live ? 'now' : when(s.to)}, ${lengthWords(spanMs(s))}`;
 }
 
@@ -137,8 +138,7 @@ function SegmentLine({
         <span className={`size-2 shrink-0 rounded-full ${kindCls[seg.kind]}`} />
         <span className="min-w-0 truncate">
           <span className="font-medium text-ink">{kindWords[seg.kind]}</span>
-          {seg.steps.length > 0 &&
-            `: ${seg.steps.map((x) => x.title).join(', ')}`}
+          {seg.steps.length > 0 && `: ${stepsWords(seg.steps)}`}
         </span>
       </p>
       <p className="mt-0.5 pl-3.5">

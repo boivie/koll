@@ -25,6 +25,7 @@ task page lists the open items, yours under **For you** and others' under
 | `unattended` | You drive an active task and none of its steps is running, waiting or ready                                               | _no steps yet_, _no ready steps_, … |
 | `driver`     | Someone else made you the task's driver                                                                                   | _you are now the task's driver_     |
 | `manual`     | Someone added you by hand: `koll attention add <task> <handle> --reason "…"`                                              | The reason they gave                |
+| `pushed_back` | You drive the task, and one of its steps came back no with nothing in front of it ([held](/concepts/plans-and-steps/#held-gates)) | _… came back no: … Say what follows_ |
 | `overdue`    | You drive an active task, and a wait step owned by no person, or an ask not to you, passes its due                        | _due … and not done: complete it (koll complete …), move its due (koll wait … --due …), or take it over (koll step edit … --owner …)_; for an ask, _asked …, due … and not answered: chase them, answer it yourself, or end it (koll resume)_ |
 
 Nobody gets an item for their own comment. A second mention while your item
@@ -43,6 +44,7 @@ person who has them set up, so an agent can be woken and a person told.
 | `mention`, `steering`, `manual`, `driver`, `overdue` | **Any write of yours on the task**: a comment, any step command, a change to the plan, the summary or a Decision; or acknowledging it |
 | `unattended`                              | Koll, once the task has a turn again (a step is ready, running or waiting) or leaves active; or acknowledging it                      |
 | `overdue`                                 | Also Koll, once the wait step is finished or its due moves later, or the ask ends (answered, resumed, or its step completed or dropped) |
+| `pushed_back`                             | Koll alone, once the step is no longer held: a step goes in front of it, or it is dropped or completed. Writes and acknowledging leave it |
 
 So working on a task answers its Attention, and nobody has to remember to
 clear it. When an item needs nothing from you, acknowledge it: **Got it** on

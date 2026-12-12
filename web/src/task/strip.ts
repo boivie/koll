@@ -9,8 +9,12 @@ export type Segment = {
   kind: TimeKind;
   from: string;
   to: string;
-  steps: { path: string; title: string }[];
+  steps: SegmentStep[];
 };
+
+// A step in a stretch, with the round it was in then: a gate's turn n is
+// round n once it has been pushed back, and rework is in its round.
+export type SegmentStep = { path: string; title: string; round?: number };
 
 export type Strip = {
   from: string;
@@ -44,6 +48,14 @@ export const kindWords: Record<TimeKind, string> = {
   queue: 'Ready, nobody on it',
   nothing: 'Nothing going on',
 };
+
+// stepsWords names a stretch's steps, each with its round, so a gate's
+// turns read apart: "PR approved (round 2), Address the review (round 2)".
+export function stepsWords(steps: SegmentStep[]): string {
+  return steps
+    .map((x) => (x.round ? `${x.title} (round ${x.round})` : x.title))
+    .join(', ');
+}
 
 // drawnTo carries an open task's strip on to now: what the task is doing
 // as the server answered goes on until the page hears otherwise. A

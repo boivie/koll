@@ -88,6 +88,7 @@ is ready for its owner, and in their queue as
 | It happened                | Complete it, filling its fields: `koll complete <step> --field …`     |
 | Not yet                    | `koll wait <step>`, with `--note` for what you saw                    |
 | It will clearly take longer | Move its due: `koll wait <step> --due <time>`                        |
+| It came back no            | Push it back: `koll pushback <step> --note "<what came back>"`        |
 | It will not happen         | Drop it, and change the plan: `koll drop <step> --reason …`           |
 
 **Not yet** puts the step back to waiting, until `--until` when given, or
@@ -106,6 +107,21 @@ means **look now**: it is ready for its owner at once.
 
 Wait steps are never claimed and never running: nobody works them, so there
 is nothing to hold.
+
+### When it comes back no
+
+Sometimes what a wait step waits for comes back no: the pull request gets
+changes requested, the store is out of the paint. Push the step back with a
+note saying what came back. Its prepared rework, if the plan has some
+(_Address the review_), goes in front of it, and when that is done its turn
+comes again: it waits again, its `within` counted afresh. With none, it is
+held for the task's driver to say what follows. A no that will be waited
+out (_back in stock in January_) is not yet with a later due, not a
+pushback. See [when the answer is no](/concepts/plans-and-steps/#when-the-answer-is-no).
+
+A watcher that pushes back gives the id of what came back as a key
+(`koll pushback <step> --note "…" --key <review id>`), so seeing the same
+review twice pushes back once.
 
 ### Past the due
 

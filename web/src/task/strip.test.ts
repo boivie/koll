@@ -4,6 +4,7 @@ import {
   drawnTo,
   queueWords,
   readyWords,
+  stepsWords,
   totals,
   workShare,
   type Strip,
@@ -49,4 +50,14 @@ test('a ready row says how long it has waited, once it is an hour', () => {
   assert.equal(readyWords('2027-03-03T11:30:00Z', now), undefined);
   assert.equal(readyWords('2027-03-03T09:00:00Z', now), 'Ready 3 hours');
   assert.equal(readyWords('2027-02-28T12:00:00Z', now), 'Ready 3 days');
+});
+
+test('a stretch names each step with the round it was in', () => {
+  assert.equal(
+    stepsWords([
+      { path: 'a/b/pr-approved', title: 'PR approved', round: 2 },
+      { path: 'a/b/docs', title: 'Update the docs' },
+    ]),
+    'PR approved (round 2), Update the docs'
+  );
 });

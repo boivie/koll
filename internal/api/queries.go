@@ -205,9 +205,9 @@ func (s *server) registerQueries(a huma.API) {
 func toTaskTime(v domain.TaskTimeView) types.TaskTime {
 	path := v.Board.Slug + "/" + v.Task.Slug
 	tl := v.Timeline
-	step := func(id int64) types.TimeStep {
+	step := func(id int64, round int) types.TimeStep {
 		st := v.Steps[id]
-		return types.TimeStep{Path: path + "/" + st.Slug, Title: st.Title}
+		return types.TimeStep{Path: path + "/" + st.Slug, Title: st.Title, Round: round}
 	}
 	secs := func(k string) int64 { return int64(tl.Totals[k] / time.Second) }
 	res := types.TaskTime{
@@ -219,9 +219,9 @@ func toTaskTime(v domain.TaskTimeView) types.TaskTime {
 	}
 	for _, sg := range tl.Segments {
 		ts := types.TimeSegment{Kind: sg.Kind, From: sg.From, To: sg.To, Steps: []types.TimeStep{}}
-		for _, id := range sg.Steps {
-			if _, ok := v.Steps[id]; ok {
-				ts.Steps = append(ts.Steps, step(id))
+		for _, x := range sg.Steps {
+			if _, ok := v.Steps[x.ID]; ok {
+				ts.Steps = append(ts.Steps, step(x.ID, x.Round))
 			}
 		}
 		res.Segments = append(res.Segments, ts)
@@ -232,7 +232,7 @@ func toTaskTime(v domain.TaskTimeView) types.TaskTime {
 	}
 	slices.Sort(ids)
 	for _, id := range ids {
-		res.Queued = append(res.Queued, types.QueuedStep{Path: step(id).Path, Since: tl.ReadySince[id]})
+		res.Queued = append(res.Queued, types.QueuedStep{Path: step(id, 0).Path, Since: tl.ReadySince[id]})
 	}
 	return res
 }

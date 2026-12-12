@@ -56,9 +56,13 @@ event types, which the web app does not.
 | `step.human_owned_changed` | An agent adds, edits, sets a field of, completes or drops a step owned by a person or by `human`                                                                                         | The step's human owners                                                   |
 | `step.waiting`             | A wait step or timer starts waiting on its turn, or `koll wait` adds a wait step: a watcher learns what to watch                                                                         | The wait step's owner; none for a timer                                   |
 | `step.overdue`             | A wait step passes its due and has not happened, once per due; or an ask passes its due unanswered                                                                                       | A wait step's owner or those asked, and the driver when told              |
+| `step.pushed_back`         | A step whose turn came back no is [pushed back](/concepts/plans-and-steps/#when-the-answer-is-no): its rework goes in front of it, or it is held for the driver                        | The owners of the round's ready steps, and the task's driver              |
 
 `members` holds handles and the pools `human` and `agent` as Koll wrote
-them; Koll does not expand a pool to the board's members. Other changes,
+them; Koll does not expand a pool to the board's members. The rework a
+pushback puts in front of a step also sends `step.ready` (or
+`step.waiting`) as any step does, so whatever wakes an agent for its ready
+steps wakes it for rework too. Other changes,
 such as a plan edit or a new file, make no event of their own, and a comment
 makes one only through the Attention item it adds.
 
@@ -131,10 +135,15 @@ again:
 | `events[].step`                | The step's path, title, owner (`""` for nobody) and web URL. Absent for task events.                                                                                                               |
 | `events[].members`             | Whom the event concerns.                                                                                                                                                                           |
 | `events[].actor`, `actor_kind` | Who made the change, and whether a `human` or an `agent`. Absent when the clock did, such as a timer ending or a look coming.                                                                                   |
-| `events[].reason`              | A short line for a notification: `ready, for victor`, `pm asked victor`, `attention (mention): pm mentioned you in a comment`, `changed from active to done`, `pm changed a step owned by victor`, `waiting, next look 2027-03-03T09:00:00Z, due 2027-03-06T09:00:00Z`, `past its due, 2027-03-06T09:00:00Z`. |
+| `events[].round`               | For a step in a round (`step.ready`, `step.waiting`) or the step a pushback sent round again (`step.pushed_back`): the gate's path (`gate`) and the round's number (`number`). Absent otherwise. |
+| `events[].pushed_back`         | With `round`: the pushback that opened the round, its `by`, `at`, `note` and `comment_id`. |
+| `events[].instead`             | On a `step.human_owned_changed` for a drop: the paths of the steps the dropped step was replaced by. |
+| `events[].reason`              | A short line for a notification: `ready, for victor`, `pm asked victor`, `attention (mention): pm mentioned you in a comment`, `changed from active to done`, `pm changed a step owned by victor`, `waiting, next look 2027-03-03T09:00:00Z, due 2027-03-06T09:00:00Z`, `past its due, 2027-03-06T09:00:00Z`, `victor pushed back turn 1: round 2, with 1 step in front of it`. |
 
 A delivery never holds task content: no descriptions, questions, answers,
-comments or field values, only titles. A receiver may pass it to a third
+comments or field values, only titles. The one exception is a pushback's
+note, in `pushed_back`: it is what the rework's owner is woken to act on,
+and the step means nothing without it. A receiver may pass it to a third
 party (a chat service, a phone), so what it says stays short. To read more,
 fetch the task from the [API](/reference/api/) with a token.
 

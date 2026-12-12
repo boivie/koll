@@ -30,7 +30,16 @@ var TimeKinds = []string{TimeWork, TimeAsk, TimeWorld, TimeQueue, TimeNothing}
 type TimeSegment struct {
 	Kind     string
 	From, To time.Time
-	Steps    []int64 // the steps that made it so, by id; none for nothing
+	Steps    []TimeStep // the steps that made it so; none for nothing
+}
+
+// TimeStep is a step in a stretch of time, and the round it was in then.
+// A gate's turns are told apart by round, its turn n ending round n, once
+// it has been pushed back; a step in a round has that round. Round is 0
+// for any other step.
+type TimeStep struct {
+	ID    int64
+	Round int
 }
 
 // Timeline is where a task's time went, from its creation to now, or to
@@ -81,11 +90,15 @@ func (s *Service) TaskTime(ctx context.Context, actor Actor, ref TaskRef) (TaskT
 	}
 	v := TaskTimeView{Board: p.board, Task: p.task, Steps: map[int64]store.Step{}}
 	steps := make([]store.Step, 0, len(p.steps))
+	inRound := map[int64]int{}
 	for _, sv := range p.steps {
 		steps = append(steps, sv.Step)
 		v.Steps[sv.Step.ID] = sv.Step
+		if sv.Round != nil {
+			inRound[sv.Step.ID] = sv.Round.Number
+		}
 	}
-	v.Timeline = timeline(p.task.CreatedAt, events, steps, links, s.clock.Now())
+	v.Timeline = timeline(p.task.CreatedAt, events, steps, links, inRound, s.clock.Now())
 	return v, nil
 }
 
@@ -126,12 +139,17 @@ type stepTime struct {
 // the task leaving active, a step it comes after reopened (by the links as
 // they are now), or an edit making it come after a step not finished.
 //
+// A pushback ends the gate's turn as a reopen does, and the gate's
+// stretches are labelled with the round of each turn: its turn n is round
+// n, counted from the pushbacks replayed so far. A step in a round (inRound,
+// by id) carries that round throughout.
+//
 // History from before waits were steps is read too: a work step paused in
 // place on the world (step.wait_started with no wait kind) is the world
 // until its wait ends, and the wait steps and timers the migration made
 // from such pauses (added by nobody, already waiting) are the world from
 // then on.
-func timeline(created time.Time, events []timeEvent, steps []store.Step, links []store.After, now time.Time) Timeline {
+func timeline(created time.Time, events []timeEvent, steps []store.Step, links []store.After, inRound map[int64]int, now time.Time) Timeline {
 	kind := map[int64]string{}
 	bySlug := map[string]int64{}
 	for _, s := range steps {
@@ -148,6 +166,21 @@ func timeline(created time.Time, events []timeEvent, steps []store.Step, links [
 			state[id] = &stepTime{}
 		}
 		return state[id]
+	}
+	// A gate is a step that said no: only its turns are labelled, so a
+	// step that was never pushed back reads as it always has.
+	noes := map[int64]int{}
+	for _, e := range events {
+		if e.Kind == "step.pushed_back" {
+			noes[e.Step]++
+		}
+	}
+	turns := map[int64]int{} // by gate: its pushbacks replayed so far
+	roundOf := func(id int64) int {
+		if noes[id] > 0 {
+			return turns[id] + 1
+		}
+		return inRound[id]
 	}
 	taskState := TaskActive
 	var ended time.Time
@@ -223,8 +256,10 @@ func timeline(created time.Time, events []timeEvent, steps []store.Step, links [
 		case "step.completed", "step.dropped":
 			*s = stepTime{finished: true}
 		case "step.pushed_back":
-			// Its turn ended in no: it waits for what is put in front of it.
+			// Its turn ended in no: it waits for what is put in front of it,
+			// and its next turn is in the round the no opened.
 			*s = stepTime{}
+			turns[e.Step]++
 		case "step.reopened":
 			*s = stepTime{}
 			for _, id := range dependents[e.Step] {
@@ -256,7 +291,11 @@ func timeline(created time.Time, events []timeEvent, steps []store.Step, links [
 			tl.mark(e.At, TimeNothing, nil)
 			continue
 		}
-		tk, who := classify(state, kind)
+		tk, ids := classify(state, kind)
+		who := make([]TimeStep, len(ids))
+		for i, id := range ids {
+			who[i] = TimeStep{ID: id, Round: roundOf(id)}
+		}
 		tl.mark(e.At, tk, who)
 	}
 
@@ -317,23 +356,38 @@ func classify(state map[int64]*stepTime, kind map[int64]string) (string, []int64
 
 // mark says the task is doing k from t on. What it did for no time at
 // all, between entries of one command, is forgotten; a stretch spent the
-// same way goes on, gathering the steps that made it so.
-func (tl *Timeline) mark(t time.Time, k string, who []int64) {
+// same way goes on, gathering the steps that made it so, unless a step in
+// it has moved on to another round: each of a gate's turns is a stretch of
+// its own.
+func (tl *Timeline) mark(t time.Time, k string, who []TimeStep) {
 	n := len(tl.Segments)
 	if n > 0 && !tl.Segments[n-1].From.Before(t) {
 		tl.Segments = tl.Segments[:n-1]
 		n--
 	}
-	if n > 0 && tl.Segments[n-1].Kind == k {
+	if n > 0 && tl.Segments[n-1].Kind == k && !newRound(tl.Segments[n-1].Steps, who) {
 		last := &tl.Segments[n-1]
-		for _, id := range who {
-			if !slices.Contains(last.Steps, id) {
-				last.Steps = append(last.Steps, id)
+		for _, x := range who {
+			if !slices.Contains(last.Steps, x) {
+				last.Steps = append(last.Steps, x)
 			}
 		}
 		return
 	}
 	tl.Segments = append(tl.Segments, TimeSegment{Kind: k, From: t, Steps: who})
+}
+
+// newRound reports whether a step in who is in a later round than it was
+// in steps.
+func newRound(steps, who []TimeStep) bool {
+	for _, x := range who {
+		for _, y := range steps {
+			if x.ID == y.ID && x.Round > y.Round {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // close ends each stretch where the next begins and the last at end,

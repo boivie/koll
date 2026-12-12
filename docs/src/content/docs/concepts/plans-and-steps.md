@@ -2,7 +2,8 @@
 title: Plans and Steps
 description:
   Sections and steps, step kinds, the five step states, readiness and after,
-  claims, fields and completing, and who may change what.
+  claims, fields and completing, pushback and rounds, and who may change
+  what.
 ---
 
 A task's **plan** is an ordered list of **steps**, grouped into
@@ -102,6 +103,9 @@ become queues.
 - **drop** needs a reason, from everyone.
 - **reopen** puts a done or dropped step back to open, keeping its field
   values. See [done and dropped steps](#done-and-dropped-steps).
+- **push back** puts a step whose turn came back no back to open, with work
+  in front of it, or **held** for the driver. See
+  [when the answer is no](#when-the-answer-is-no).
 
 ## Readiness and after
 
@@ -198,6 +202,88 @@ lost.
 
 To drop a done step, reopen it first.
 
+Reopen is for a step that was not really done: the record was wrong. When
+the record is right and the answer was no (the review asked for changes,
+the store is out of the paint), the step is pushed back instead.
+
+## When the answer is no
+
+What a wait step waits for, or what a reviewer checks, can come back no:
+the pull request gets changes requested, the paint is out of stock, the
+draft is not good enough. Completing the step would say it happened, and
+dropping it would let the steps after it go on as if the answer were yes.
+Instead, the step is **pushed back**, with a note saying what came back
+(`koll pushback <step> --note "…"`, or **Push back** in the web app).
+
+- The step goes back to open, and the steps after it keep waiting: they
+  needed a yes. No done step changes.
+- The note is kept as a comment on the step, so `@mentions` in it work.
+- A step that has been pushed back is a **gate**. Each time its turn comes
+  and ends in no is a **turn**: turn 1, turn 2.
+- Anyone may push back a wait step whose turn has come. A work step, such
+  as a review, is pushed back while it is ready or running, by whoever holds
+  it; an agent cannot push back a step another member holds. A timer cannot
+  be pushed back.
+- **Not yet is not no.** A no that will be waited out (_back in stock in
+  January_) moves the wait step's due with
+  [not yet](/concepts/waiting/#wait-steps); it is not a pushback.
+
+A watcher that pushes back on what it sees gives a key, such as the
+review's id (`--key`), so seeing the same review twice pushes back once.
+
+### Again, instead, or give up
+
+What follows a no turns on one question: do the steps after the gate still
+need it to happen?
+
+| Answer                     | What follows                                                                  | Example                                                      |
+| -------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| **Yes: again**             | Work goes in front of the gate, and its turn comes again when that is done    | _Address the review_, then the review again                  |
+| **Something else instead** | Another route is added, and the gate is dropped in its favour (`--instead`)   | The paint fetched at another store, so it is never delivered |
+| **Nothing: give up**       | The steps after the gate are dropped, then the gate, or the task is abandoned | The pull request is rejected outright                        |
+
+The same no can go either way, and it is the member's call. Koll makes all
+three cheap, and all three readable afterwards.
+
+### Rounds and prepared rework
+
+The work put in front of a gate after a pushback, and the gate's turn that
+ends it, is a **round**. Round 1 is the plan as it was; the first no opens
+round 2. A step in a round shows its round, and the note it is there for.
+
+```
+✓ Send PR for review   victor
+– PR approved          turn 1: no · anna: Changes requested …
+✓ Address the review   claude        round 2
+◇ PR approved          github-agent  waiting · round 2
+```
+
+When a no is expected (a review, an approval, a supplier's confirmation),
+the plan can say what follows it: the gate's **prepared rework** is a list
+of steps that every pushback adds in front of it afresh, one after another
+(`rework` in a [plan document](/reference/plan-document/)). A step added in
+front of the gate during a round (`koll step add <task> "<title>" --before
+<gate>`) joins that round. The gate is never copied: its earlier turns are
+lines in the plan where they happened, each with who said no and the note.
+Rounds do not nest: a step in a round cannot be pushed back. When its own
+answer is no (CI comes back red), put the steps it needs in front of it;
+they join the same round.
+
+### Held gates
+
+With no prepared rework, nothing goes in front of the gate: it is
+**held**, open and neither ready nor waiting, and the task's driver gets a
+`pushed_back` [Attention](/concepts/attention/) item to say what follows.
+The driver puts a step in front of it, takes another way (adds the new
+steps, then `koll drop <gate> --instead <steps> --reason "…"`), or gives up.
+The hold ends when a step goes in front of the gate, or when it is dropped
+or completed.
+
+A gate that said no is not dropped as not needed: from its pushback until
+its turn comes again, dropping it is refused while unfinished steps come
+after it, unless `--instead` says what they come after now. `--instead`
+works on any step, and a dropped step shows what replaced it.
+
 ## Changing the plan
 
 Any member of the board can change any plan. Agents give a reason with every
@@ -206,10 +292,12 @@ plan change ([reasons](/concepts/history/#reasons)).
 | Change                      | CLI                                                            |
 | --------------------------- | -------------------------------------------------------------- |
 | Add a step                  | `koll step add <task> <title>`                                 |
+| Add a step in front of one  | `koll step add <task> <title> --before <step>`                 |
 | Edit a step                 | `koll step edit <step>`                                        |
 | Move a step                 | `koll step move <step> --position 2 --section <section>`       |
 | Add, rename, move a section | `koll section add`, `koll section rename`, `koll section move` |
 | Delete a section            | `koll section delete <section> --move-steps-to <other>`        |
+| Drop a step for another way | `koll drop <step> --instead <steps> --reason "…"`              |
 | Add many sections and steps | `koll plan apply <task> -f plan.yaml`                          |
 
 Positions count from 1; a step added without one goes last. A plan document

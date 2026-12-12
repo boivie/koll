@@ -2,8 +2,8 @@
 title: Working on Tasks
 description:
   Creating a task, reading the task page, and working its steps in the web
-  app (answering, finishing, wait steps and timers, commenting, editing the
-  plan and adding to the case file).
+  app (answering, finishing, wait steps and timers, pushing back, commenting,
+  editing the plan and adding to the case file).
 ---
 
 This page is the task page and the step page, from top to bottom, and what
@@ -119,6 +119,12 @@ the waiting worth fixing. Point at a stretch, or tap it, to see which steps
 and from when to when. The strip ends when the task is done or abandoned,
 or when it really finished, if you said so when you marked it.
 
+A step that was [pushed back](#pushing-back) is named with the round of
+each turn, and each turn is a stretch of its own: _Waiting on the world: PR
+approved (round 1)_, then _Worked on: Address the review (round 2)_, then
+_PR approved (round 2)_. So a review that came round three times shows how
+long each wait for it took, and how long the work between them.
+
 A ready step's row in the plan says how long it has waited for someone,
 such as _Ready 3 days_, once that is an hour or more.
 
@@ -165,21 +171,26 @@ any step, including one an agent is working or watching.
 | Asked                        | **Send answer**, **Mark done**, **Resume**, **Drop**        |
 | Wait step, at a look or late | **It happened**, **Not yet**, **Drop**                      |
 | Wait step, waiting           | **It happened**, **Look now**, **Not yet**, **Drop**        |
+| Held after a no              | **Add a step in front**, **Go another way**, **Drop**       |
 | Wait step, before its turn   | **It happened**, **Drop**                                   |
 | Timer                        | **End it now**, **Drop**                                    |
 | Done or dropped              | **Reopen**                                                  |
 
-| Action          | What it does                                                                        |
-| --------------- | ----------------------------------------------------------------------------------- |
-| **Start**       | Takes the step: it is yours, running, until you finish or release it                |
-| **Release**     | Lets go of a running step: it is open again, for its owner                          |
-| **Resume**      | Ends a question early: the step is open again                                       |
-| **It happened** | Completes a wait step, with its fields                                              |
-| **Not yet**     | Puts a wait step off until its next look (below)                                    |
-| **Look now**    | Brings a waiting wait step's look forward: it is ready for its owner now            |
-| **End it now**  | Completes a timer early; the steps after it are ready                               |
-| **Drop**        | Asks **Why is it no longer needed?**, then **Drop the step**                        |
-| **Reopen**      | Puts a finished step back to open, keeping its field values. The reason is optional |
+| Action          | What it does                                                                         |
+| --------------- | ------------------------------------------------------------------------------------ |
+| **Start**       | Takes the step: it is yours, running, until you finish or release it                 |
+| **Release**     | Lets go of a running step: it is open again, for its owner                           |
+| **Resume**      | Ends a question early: the step is open again                                        |
+| **It happened** | Completes a wait step, with its fields                                               |
+| **Not yet**     | Puts a wait step off until its next look (below)                                     |
+| **Look now**    | Brings a waiting wait step's look forward: it is ready for its owner now             |
+| **End it now**  | Completes a timer early; the steps after it are ready                                |
+| **Push back**   | Says its turn came back no, with what to do first: see [pushing back](#pushing-back) |
+| **Drop**        | Asks **Why is it no longer needed?**, then **Drop the step**                         |
+| **Reopen**      | Puts a finished step back to open, keeping its field values. The reason is optional  |
+
+A ready or running work step, and a wait step whose turn has come, also
+have **Push back**, unless the step is itself in a round.
 
 What each kind and state means is in [Plans and Steps](/concepts/plans-and-steps/)
 and [Waiting](/concepts/waiting/).
@@ -243,6 +254,49 @@ A work step can turn out to need something first: CI to go green, a reply.
 Press **Add the wait**. The step now comes after the new wait step, is let
 go if it was running, and is ready again for its owner once the wait is
 done. See [Waiting found while working](/concepts/waiting/#waiting-found-while-working).
+
+### Pushing back
+
+When a step's turn comes back no (the review asks for changes, the store is
+out of the paint, the draft is not good enough), press **Push back**
+instead of **Mark done**, **It happened** or **Drop**. It asks:
+
+- **What came back?**: required, such as _Changes requested by anna_ and a
+  link to the review. It is kept as a comment on the step, and shown with
+  the work it leads to. `@mentions` in it work.
+- **In front of it**: the steps to do first, each a title and whose step it
+  is. They start as the step's prepared rework, if its plan has some, and
+  go in front of it one after another; its turn comes again when they are
+  done. **Add a step** adds one, and **Remove** takes one out.
+
+With no steps in front of it, the step is **held**, and the task's driver
+is asked to say what follows. See
+[when the answer is no](/concepts/plans-and-steps/#when-the-answer-is-no).
+
+#### What the plan shows
+
+| In the plan                | What it says                                                                                                       |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| A turn that ended in no    | A line where it happened, not a step: _PR approved · turn 1: no_, who said no and the note. Tap it for the comment |
+| A step in a round          | _round 2_ beside it; opened, the round, the step it is in front of and the note, at the top                        |
+| The step that said no      | Its current round beside it, and its prepared rework under its title: _On no: Address the review · claude_         |
+| A held step                | _No: … · waiting for a plan_, under its title                                                                      |
+| A step dropped another way | _Replaced by …_, under its title                                                                                   |
+
+#### A held step
+
+A held step came back no with nothing in front of it. It is neither ready
+nor waiting, and its driver has it in **Needs me**. Opened, it offers:
+
+- **Add a step in front**: **What has to be done first?** and **Whose
+  step**, then **Add it in front**. The step's turn comes again once it is
+  done; more steps can go in front of it the same way.
+- **Go another way**: **Why not this way?**, and **The plan goes on by**
+  steps already in the plan or a new one, then **Drop it and go this way**.
+  The steps that came after the dropped step come after the new way
+  instead.
+- **Drop**, to give up on it. A step that came back no is dropped with the
+  same form while steps still come after it, since they waited for a yes.
 
 ### Answering a question
 

@@ -2419,6 +2419,11 @@ export interface components {
     };
     TimeStep: {
       path: string;
+      /**
+       * Format: int64
+       * @description The round the step was in then: a gate that has been pushed back is in round n for its turn n, and a step put in front of a gate is in that round. Absent for any other step. Each of a gate's turns is a segment of its own.
+       */
+      round?: number;
       title: string;
     };
     TimeTotals: {

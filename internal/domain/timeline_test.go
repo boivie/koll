@@ -11,13 +11,16 @@ import (
 )
 
 // strip writes a timeline one segment a line: its kind, how long, and the
-// slugs of the steps that made it so.
+// slugs of the steps that made it so, each with "@n" when it was in round n.
 func strip(tl Timeline, slugs map[int64]string) []string {
 	out := make([]string, len(tl.Segments))
 	for i, s := range tl.Segments {
 		names := make([]string, len(s.Steps))
-		for j, id := range s.Steps {
-			names[j] = slugs[id]
+		for j, x := range s.Steps {
+			names[j] = slugs[x.ID]
+			if x.Round > 0 {
+				names[j] += fmt.Sprintf("@%d", x.Round)
+			}
 		}
 		out[i] = strings.TrimSpace(fmt.Sprintf("%s %s %s", s.Kind, s.To.Sub(s.From), strings.Join(names, ",")))
 	}
@@ -241,7 +244,7 @@ func TestTimeline_PausesFromBeforeWaitSteps(t *testing.T) {
 		{ID: x, Slug: "x", Kind: StepKindWork, State: StepDone},
 		{ID: y, Slug: "x-wait", Kind: StepKindWait, State: StepDone},
 	}
-	tl := timeline(t0, events, steps, []store.After{{StepID: x, AfterID: y}}, h(10))
+	tl := timeline(t0, events, steps, []store.After{{StepID: x, AfterID: y}}, nil, h(10))
 	wantStrip(t, tl, map[int64]string{x: "x", y: "x-wait"},
 		"queue 1h0m0s x",
 		"work 1h0m0s x",
@@ -249,5 +252,43 @@ func TestTimeline_PausesFromBeforeWaitSteps(t *testing.T) {
 		"queue 1h0m0s x",
 		"work 1h0m0s x",
 		"nothing 1h0m0s",
+	)
+}
+
+// A pushback ends the gate's turn, and the gate's turns are told apart by
+// the round each was in; the rework is in the round the no opened. A step
+// never pushed back carries no round.
+func TestTimeline_RoundsOfAGate(t *testing.T) {
+	w := newWorld(t)
+	ref, s := prTask(w)
+	hour := time.Hour
+	w.must(w.s.ClaimStep(w.ctx, w.pm, s["write-the-code"]))
+	w.clock.Advance(hour)
+	w.must(w.s.CompleteStep(w.ctx, w.pm, s["write-the-code"], nil))
+	w.must(w.s.CompleteStep(w.ctx, w.victor, s["send-pr-for-review"], nil))
+	w.clock.Advance(2 * hour)
+	w.pushback(w.victor, s["pr-approved"], PushbackSpec{Note: "Changes requested"})
+	rework := w.stepIn(ref, "address-the-review")
+	w.clock.Advance(hour)
+	w.must(w.s.ClaimStep(w.ctx, w.pm, rework))
+	w.clock.Advance(hour)
+	w.must(w.s.CompleteStep(w.ctx, w.pm, rework, nil))
+	w.clock.Advance(3 * hour)
+	w.pushback(w.victor, s["pr-approved"], PushbackSpec{Note: "Still not right",
+		Rework: &[]ReworkStep{{Title: "Address the review", Owner: "pm"}}})
+	w.must(w.s.CompleteStep(w.ctx, w.pm, w.stepIn(ref, "address-the-review-2"), nil))
+	w.clock.Advance(hour)
+	w.must(w.s.CompleteStep(w.ctx, w.victor, s["pr-approved"], nil))
+	w.clock.Advance(hour)
+
+	tl, slugs := w.timeline(ref)
+	wantStrip(t, tl, slugs,
+		"work 1h0m0s write-the-code",
+		"world 2h0m0s pr-approved@1",
+		"queue 1h0m0s address-the-review@2",
+		"work 1h0m0s address-the-review@2",
+		"world 3h0m0s pr-approved@2",
+		"world 1h0m0s pr-approved@3",
+		"queue 1h0m0s merge-pr",
 	)
 }

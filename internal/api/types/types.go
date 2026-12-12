@@ -799,6 +799,7 @@ type TimeSegment struct {
 type TimeStep struct {
 	Path  string `json:"path"`
 	Title string `json:"title"`
+	Round int    `json:"round,omitempty" doc:"The round the step was in then: a gate that has been pushed back is in round n for its turn n, and a step put in front of a gate is in that round. Absent for any other step. Each of a gate's turns is a segment of its own."`
 }
 
 // TimeTotals is how many seconds a task spent each way.

@@ -37,6 +37,9 @@ into `backups/` in the data directory.
 - The web app folds a gate's rounds that are over into one line (`2 rounds · 4 days`), each no
   says how long the gate waited, a link to a step in a folded round unfolds it, progress leaves out
   the done rework of rounds that are over, and editing a step offers its **Rework**.
+- Where the time went tells a gate's turns apart: each is a stretch of its own, and a gate or rework
+  step is named with its round (`round` on the time read's steps). The user docs cover pushback,
+  rounds and held gates, the web app's Push back, and the `step.pushed_back` webhook.
 
 ### Changed
 
