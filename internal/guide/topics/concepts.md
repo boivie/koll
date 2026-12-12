@@ -308,7 +308,7 @@ while unfinished steps come after it, since they would go on as if the
 answer were yes:
 
 ```
-error (conflict): step house/fix-the-fence/paint-delivered came back no (Färgbutiken is out of Falu red), and house/fix-the-fence/paint-the-fence, house/fix-the-fence/fetch-the-paint-at-bauhaus come after it: dropped, it would let them go on as if the answer were yes. Say what they come after now (koll drop house/fix-the-fence/paint-delivered --reason … --instead <steps>), or drop them first
+error (conflict): step house/fix-the-fence/paint-delivered came back no (The paint shop is out of Falu red), and house/fix-the-fence/paint-the-fence, house/fix-the-fence/fetch-the-paint-at-the-hardware-store come after it: dropped, it would let them go on as if the answer were yes. Say what they come after now (koll drop house/fix-the-fence/paint-delivered --reason … --instead <steps>), or drop them first
 ```
 
 `--instead` works on any step, not only a gate.

@@ -329,13 +329,13 @@ func TestSteps_ReworkBeforeAndInstead(t *testing.T) {
 	if s := decode[types.Step](t, r); r.status != http.StatusOK || s.Rework != nil {
 		t.Fatalf("remove rework: %d %s", r.status, r.body)
 	}
-	f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Fetch at Bauhaus"}})
-	r = f.do("POST", base+"/steps/paint-delivered/drop", req{token: victor, body: types.DropStep{Reason: "out of stock", Instead: []string{"fetch-at-bauhaus"}}})
-	if s := decode[types.Step](t, r); r.status != http.StatusOK || len(s.Instead) != 1 || s.Instead[0] != "house/fence/fetch-at-bauhaus" {
+	f.do("POST", base+"/steps", req{token: victor, body: types.CreateStep{Title: "Fetch at the hardware store"}})
+	r = f.do("POST", base+"/steps/paint-delivered/drop", req{token: victor, body: types.DropStep{Reason: "out of stock", Instead: []string{"fetch-at-the-hardware-store"}}})
+	if s := decode[types.Step](t, r); r.status != http.StatusOK || len(s.Instead) != 1 || s.Instead[0] != "house/fence/fetch-at-the-hardware-store" {
 		t.Fatalf("drop instead: %d %s", r.status, r.body)
 	}
 	r = f.do("GET", base+"/steps/paint-the-fence", req{token: victor})
-	if s := decode[types.Step](t, r); len(s.After) != 1 || s.After[0].Path != "house/fence/fetch-at-bauhaus" {
+	if s := decode[types.Step](t, r); len(s.After) != 1 || s.After[0].Path != "house/fence/fetch-at-the-hardware-store" {
 		t.Fatalf("moved: %d %s", r.status, r.body)
 	}
 }

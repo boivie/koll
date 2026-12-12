@@ -138,7 +138,7 @@ When the plan goes another way rather than on without the step, `--instead` name
 ```text
 koll drop house/paint-the-house/scaffold --reason "the painter brings their own"
 # Another route: the steps after paint-delivered come after the new step
-koll drop house/fence/paint-delivered --instead fetch-the-paint-at-bauhaus --reason "Färgbutiken is out of Falu red"
+koll drop house/fence/paint-delivered --instead fetch-the-paint-at-the-hardware-store --reason "The paint shop is out of Falu red"
 ```
 
 | Flag | Description |
@@ -232,7 +232,7 @@ A wait step can be pushed back by anyone once it is waiting or its look has come
 # A watcher: the review requested changes
 koll pushback acme/fix-login/pr-approved --key pullrequestreview-881 --note "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881"
 # Say what follows yourself, then add it with koll step add … --before paint-delivered
-koll pushback house/fence/paint-delivered --note "Färgbutiken is out of Falu red" --hold
+koll pushback house/fence/paint-delivered --note "The paint shop is out of Falu red" --hold
 ```
 
 | Flag | Description |
@@ -830,7 +830,7 @@ koll step add house/paint-the-house "Painters send their quotes" --kind wait --o
 # A timer: the step after it is not ready before May 1
 koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
 # In front of a step: it comes after the new one
-koll step add house/paint-the-house "Find a store with Falu red" --before paint-delivered --reason "Färgbutiken is out"
+koll step add house/paint-the-house "Find a store with Falu red" --before paint-delivered --reason "The paint shop is out"
 ```
 
 | Flag | Description |

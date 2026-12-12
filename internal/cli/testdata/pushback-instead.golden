@@ -3,7 +3,7 @@ created house/fix-the-fence (active, driver victor, version 1)
 
 webhook| attention.added house/fix-the-fence for victor by victor: attention (unattended): no steps yet
 
-victor$ koll step add fix-the-fence "Order paint at Färgbutiken" --slug order-paint --owner victor
+victor$ koll step add fix-the-fence "Order paint from the paint shop" --slug order-paint --owner victor
 added step house/fix-the-fence/order-paint (open, ready)
 
 webhook| step.ready house/fix-the-fence/order-paint for victor by victor: ready, for victor
@@ -19,28 +19,28 @@ completed house/fix-the-fence/order-paint
 
 webhook| step.waiting house/fix-the-fence/paint-delivered for victor by the clock: waiting, next look 2027-03-04T09:00:00Z, due 2027-03-04T09:00:00Z
 
-victor$ koll pushback fix-the-fence/paint-delivered --note "Färgbutiken is out of Falu red" --hold
+victor$ koll pushback fix-the-fence/paint-delivered --note "The paint shop is out of Falu red" --hold
 pushed back house/fix-the-fence/paint-delivered: turn 1 ended in no
 held: nothing is in front of it, and the driver victor has a pushed_back item to say what follows
 to say it yourself: koll step add house/fix-the-fence "<title>" --before paint-delivered
 
-webhook| step.pushed_back house/fix-the-fence/paint-delivered for victor by victor: victor pushed back turn 1: held, for the driver victor to say what follows [round 2 of house/fix-the-fence/paint-delivered, pushed back by victor at 2027-03-01T09:00:00Z: Färgbutiken is out of Falu red]
-webhook| attention.added house/fix-the-fence/paint-delivered for victor by victor: attention (pushed_back): paint-delivered came back no: Färgbutiken is out of Falu red. Say what follows: steps in front of it (koll step add house/fix-the-fence "<title>" --before paint-delivered), another way (koll drop house/fix-the-fence/paint-delivered --reason … --instead <steps>), or give up on it
+webhook| step.pushed_back house/fix-the-fence/paint-delivered for victor by victor: victor pushed back turn 1: held, for the driver victor to say what follows [round 2 of house/fix-the-fence/paint-delivered, pushed back by victor at 2027-03-01T09:00:00Z: The paint shop is out of Falu red]
+webhook| attention.added house/fix-the-fence/paint-delivered for victor by victor: attention (pushed_back): paint-delivered came back no: The paint shop is out of Falu red. Say what follows: steps in front of it (koll step add house/fix-the-fence "<title>" --before paint-delivered), another way (koll drop house/fix-the-fence/paint-delivered --reason … --instead <steps>), or give up on it
 
-victor$ koll step add fix-the-fence "Fetch the paint at Bauhaus" --owner victor --after paint-delivered
-added step house/fix-the-fence/fetch-the-paint-at-bauhaus (open)
+victor$ koll step add fix-the-fence "Fetch the paint at the hardware store" --owner victor --after paint-delivered
+added step house/fix-the-fence/fetch-the-paint-at-the-hardware-store (open)
 
 pm$ koll drop fix-the-fence/paint-delivered --reason "out of stock"
-stderr| error (conflict): step house/fix-the-fence/paint-delivered came back no (Färgbutiken is out of Falu red), and house/fix-the-fence/paint-the-fence, house/fix-the-fence/fetch-the-paint-at-bauhaus come after it: dropped, it would let them go on as if the answer were yes. Say what they come after now (koll drop house/fix-the-fence/paint-delivered --reason … --instead <steps>), or drop them first
+stderr| error (conflict): step house/fix-the-fence/paint-delivered came back no (The paint shop is out of Falu red), and house/fix-the-fence/paint-the-fence, house/fix-the-fence/fetch-the-paint-at-the-hardware-store come after it: dropped, it would let them go on as if the answer were yes. Say what they come after now (koll drop house/fix-the-fence/paint-delivered --reason … --instead <steps>), or drop them first
 [exit 3]
 
-pm$ koll drop fix-the-fence/paint-delivered --instead fetch-the-paint-at-bauhaus --reason "Bauhaus has it on the shelf"
-dropped house/fix-the-fence/paint-delivered, instead house/fix-the-fence/fetch-the-paint-at-bauhaus
+pm$ koll drop fix-the-fence/paint-delivered --instead fetch-the-paint-at-the-hardware-store --reason "The hardware store has it on the shelf"
+dropped house/fix-the-fence/paint-delivered, instead house/fix-the-fence/fetch-the-paint-at-the-hardware-store
 
-webhook| step.human_owned_changed house/fix-the-fence/paint-delivered for victor by pm: pm dropped a step owned by victor [instead house/fix-the-fence/fetch-the-paint-at-bauhaus]
+webhook| step.human_owned_changed house/fix-the-fence/paint-delivered for victor by pm: pm dropped a step owned by victor [instead house/fix-the-fence/fetch-the-paint-at-the-hardware-store]
 webhook| step.human_owned_changed house/fix-the-fence/paint-the-fence for victor by pm: pm changed a step owned by victor
-webhook| step.ready house/fix-the-fence/fetch-the-paint-at-bauhaus for victor by pm: ready, for victor
-ntfy| push to victor: step.ready house/fix-the-fence/fetch-the-paint-at-bauhaus
+webhook| step.ready house/fix-the-fence/fetch-the-paint-at-the-hardware-store for victor by pm: ready, for victor
+ntfy| push to victor: step.ready house/fix-the-fence/fetch-the-paint-at-the-hardware-store
 
 victor$ koll show fix-the-fence
 house/fix-the-fence · Fix the fence
@@ -48,24 +48,24 @@ state active · driver victor · version 1
 summary: none
 comments:
   #1 victor at 2027-03-01T09:00:00Z on house/fix-the-fence/paint-delivered:
-    Färgbutiken is out of Falu red
+    The paint shop is out of Falu red
 steps:
-  house/fix-the-fence/order-paint · Order paint at Färgbutiken · done · owner victor
-  house/fix-the-fence/paint-delivered · Paint delivered · wait step · dropped · owner victor · after house/fix-the-fence/order-paint · turn 1: no from victor: Färgbutiken is out of Falu red · replaced by house/fix-the-fence/fetch-the-paint-at-bauhaus
-  house/fix-the-fence/paint-the-fence · Paint the fence · open · owner victor · after house/fix-the-fence/fetch-the-paint-at-bauhaus
-  house/fix-the-fence/fetch-the-paint-at-bauhaus · Fetch the paint at Bauhaus · open, ready · owner victor · after house/fix-the-fence/paint-delivered
+  house/fix-the-fence/order-paint · Order paint from the paint shop · done · owner victor
+  house/fix-the-fence/paint-delivered · Paint delivered · wait step · dropped · owner victor · after house/fix-the-fence/order-paint · turn 1: no from victor: The paint shop is out of Falu red · replaced by house/fix-the-fence/fetch-the-paint-at-the-hardware-store
+  house/fix-the-fence/paint-the-fence · Paint the fence · open · owner victor · after house/fix-the-fence/fetch-the-paint-at-the-hardware-store
+  house/fix-the-fence/fetch-the-paint-at-the-hardware-store · Fetch the paint at the hardware store · open, ready · owner victor · after house/fix-the-fence/paint-delivered
 
 victor$ koll show fix-the-fence/paint-delivered
 house/fix-the-fence/paint-delivered · Paint delivered · wait step
 task house/fix-the-fence · Fix the fence (active)
 state dropped · section steps · owner victor · within 3d · version 1
-dropped: Bauhaus has it on the shelf
-replaced by: house/fix-the-fence/fetch-the-paint-at-bauhaus
+dropped: The hardware store has it on the shelf
+replaced by: house/fix-the-fence/fetch-the-paint-at-the-hardware-store
 after:
-  house/fix-the-fence/order-paint · Order paint at Färgbutiken · done · owner victor
+  house/fix-the-fence/order-paint · Order paint from the paint shop · done · owner victor
 pushbacks:
   turn 1: no from victor at 2027-03-01T09:00:00Z · turn began 2027-03-01T09:00:00Z · comment #1
-    Färgbutiken is out of Falu red
+    The paint shop is out of Falu red
     round 2: no steps
 description: none
 past waits:

@@ -110,9 +110,9 @@ func TestPushbackPaint(t *testing.T) {
 	h.ok("victor", "step", "add", "fix-the-fence", "Paint the fence", "--owner", "victor", "--after", "paint-delivered")
 	h.ok("victor", "complete", "fix-the-fence/order-paint")
 
-	h.note("Again: Färgbutiken is out of Falu red, and another store will deliver.")
-	h.later(24*time.Hour, "Färgbutiken writes")
-	lines := h.ok("pm", "pushback", "fix-the-fence/paint-delivered", "--note", "Färgbutiken is out of Falu red")
+	h.note("Again: the paint shop is out of Falu red, and another store will deliver.")
+	h.later(24*time.Hour, "The paint shop writes")
+	lines := h.ok("pm", "pushback", "fix-the-fence/paint-delivered", "--note", "The paint shop is out of Falu red")
 	h.says("held", "the driver victor has a pushed_back item")
 	h.expect(lines, "step.pushed_back house/fix-the-fence/paint-delivered for victor", "attention.added house/fix-the-fence/paint-delivered for victor")
 	h.ok("victor", "needs")
@@ -126,23 +126,23 @@ func TestPushbackPaint(t *testing.T) {
 	h.golden("pushback-paint")
 }
 
-// Paint, instead: Bauhaus has Falu red on the shelf, so the delivery will
+// Paint, instead: the hardware store has Falu red on the shelf, so the delivery will
 // never happen and the plan goes on by fetching it.
 func TestPushbackInstead(t *testing.T) {
 	h := newHarness(t)
 	h.listen()
 	h.ok("victor", "task", "create", "--board", "house", "--title", "Fix the fence")
-	h.ok("victor", "step", "add", "fix-the-fence", "Order paint at Färgbutiken", "--slug", "order-paint", "--owner", "victor")
+	h.ok("victor", "step", "add", "fix-the-fence", "Order paint from the paint shop", "--slug", "order-paint", "--owner", "victor")
 	h.ok("victor", "step", "add", "fix-the-fence", "Paint delivered", "--kind", "wait", "--within", "3d", "--owner", "victor", "--after", "order-paint")
 	h.ok("victor", "step", "add", "fix-the-fence", "Paint the fence", "--owner", "victor", "--after", "paint-delivered")
 	h.ok("victor", "complete", "fix-the-fence/order-paint")
-	h.ok("victor", "pushback", "fix-the-fence/paint-delivered", "--note", "Färgbutiken is out of Falu red", "--hold")
-	h.ok("victor", "step", "add", "fix-the-fence", "Fetch the paint at Bauhaus", "--owner", "victor", "--after", "paint-delivered")
+	h.ok("victor", "pushback", "fix-the-fence/paint-delivered", "--note", "The paint shop is out of Falu red", "--hold")
+	h.ok("victor", "step", "add", "fix-the-fence", "Fetch the paint at the hardware store", "--owner", "victor", "--after", "paint-delivered")
 	h.refused("pm", "drop", "fix-the-fence/paint-delivered", "--reason", "out of stock")
-	lines := h.ok("pm", "drop", "fix-the-fence/paint-delivered", "--instead", "fetch-the-paint-at-bauhaus", "--reason", "Bauhaus has it on the shelf")
-	h.expect(lines, "instead house/fix-the-fence/fetch-the-paint-at-bauhaus")
+	lines := h.ok("pm", "drop", "fix-the-fence/paint-delivered", "--instead", "fetch-the-paint-at-the-hardware-store", "--reason", "The hardware store has it on the shelf")
+	h.expect(lines, "instead house/fix-the-fence/fetch-the-paint-at-the-hardware-store")
 	h.ok("victor", "show", "fix-the-fence")
-	h.says("turn 1: no from victor: Färgbutiken is out of Falu red", "replaced by house/fix-the-fence/fetch-the-paint-at-bauhaus")
+	h.says("turn 1: no from victor: The paint shop is out of Falu red", "replaced by house/fix-the-fence/fetch-the-paint-at-the-hardware-store")
 	h.ok("victor", "show", "fix-the-fence/paint-delivered")
 	h.golden("pushback-instead")
 }

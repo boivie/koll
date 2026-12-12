@@ -990,7 +990,7 @@ function InsteadForm({ step, onDone }: { step: Step; onDone: () => void }) {
           label="Why not this way?"
           value={reason}
           onChange={setReason}
-          placeholder="Bauhaus has it on the shelf"
+          placeholder="The hardware store has it on the shelf"
           autoFocus
         />
         <fieldset>
@@ -1009,7 +1009,7 @@ function InsteadForm({ step, onDone }: { step: Step; onDone: () => void }) {
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               aria-label="A new step"
-              placeholder="A new step: fetch it at Bauhaus"
+              placeholder="A new step: fetch it at the hardware store"
               className={`${inputCls} max-sm:col-span-2`}
             />
             <OwnerSelect board={board} value={owner} onChange={setOwner} />

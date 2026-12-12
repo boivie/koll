@@ -291,9 +291,9 @@ func TestDrop_Instead(t *testing.T) {
 	note := w.step(ref, "Note the colour", gate.Name)
 	w.must(w.s.CompleteStep(w.ctx, w.victor, order, nil))
 	w.must(w.s.DropStep(w.ctx, w.victor, note, "not needed"))
-	fetch := w.step(ref, "Fetch it at Bauhaus", gate.Name)
+	fetch := w.step(ref, "Fetch it at the hardware store", gate.Name)
 
-	w.must(w.s.DropStepInstead(w.ctx, w.pm, gate, "Färgbutiken is out of Falu red", []string{"house/fence/" + fetch.Name}))
+	w.must(w.s.DropStepInstead(w.ctx, w.pm, gate, "The paint shop is out of Falu red", []string{"house/fence/" + fetch.Name}))
 	if got := w.stepView(paint).After; !slices.Equal(got, []string{brushes.Name, fetch.Name}) {
 		t.Fatalf("paint after %v", got)
 	}

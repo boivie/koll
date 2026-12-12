@@ -228,7 +228,7 @@ sections:
     title: Steps
     steps:
       - slug: order-paint
-        title: Order the paint at Färgbutiken
+        title: Order the paint from the paint shop
         owner: victor
       - slug: paint-delivered
         title: Paint delivered
@@ -237,8 +237,8 @@ sections:
         after: [order-paint]
         within: 5d
         description: |
-          Färgbutiken delivers the Falu red we ordered. If they cannot
-          deliver it, victor fetches the paint at Bauhaus instead, which
+          The paint shop delivers the Falu red we ordered. If they cannot
+          deliver it, victor fetches the paint at the hardware store instead, which
           has it on the shelf.
           Done when: the paint is here.
       - slug: paint
@@ -248,7 +248,7 @@ sections:
 EOF
   KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" complete house/paint-the-fence/order-paint >/dev/null
   KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" pushback house/paint-the-fence/paint-delivered \
-    --note "Färgbutiken is out of Falu red and gets no more this season" >/dev/null
+    --note "The paint shop is out of Falu red and gets no more this season" >/dev/null
 fi
 
 prompt="You are dev, an AI agent who helps a household with practical things. \

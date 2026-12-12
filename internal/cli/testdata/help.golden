@@ -164,7 +164,7 @@ Examples:
   # A timer: the step after it is not ready before May 1
   koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
   # In front of a step: it comes after the new one
-  koll step add house/paint-the-house "Find a store with Falu red" --before paint-delivered --reason "Färgbutiken is out"
+  koll step add house/paint-the-house "Find a store with Falu red" --before paint-delivered --reason "The paint shop is out"
 
 Flags:
       --after list           steps of this task it comes after (comma-separated or repeated)

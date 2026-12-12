@@ -916,7 +916,7 @@ in front of it.`,
   # A timer: the step after it is not ready before May 1
   koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
   # In front of a step: it comes after the new one
-  koll step add house/paint-the-house "Find a store with Falu red" --before paint-delivered --reason "Färgbutiken is out"`,
+  koll step add house/paint-the-house "Find a store with Falu red" --before paint-delivered --reason "The paint shop is out"`,
 		Args: exactArgs("<task>", "<title>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in.Title = args[1]
@@ -1269,7 +1269,7 @@ after the dropped one, other than those, come after them instead, so they
 still wait for what they needed.`,
 		Example: `  koll drop house/paint-the-house/scaffold --reason "the painter brings their own"
   # Another route: the steps after paint-delivered come after the new step
-  koll drop house/fence/paint-delivered --instead fetch-the-paint-at-bauhaus --reason "Färgbutiken is out of Falu red"`,
+  koll drop house/fence/paint-delivered --instead fetch-the-paint-at-the-hardware-store --reason "The paint shop is out of Falu red"`,
 		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			in := types.DropStep{Reason: reason}
@@ -1320,7 +1320,7 @@ why.`,
 		Example: `  # A watcher: the review requested changes
   koll pushback acme/fix-login/pr-approved --key pullrequestreview-881 --note "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881"
   # Say what follows yourself, then add it with koll step add … --before paint-delivered
-  koll pushback house/fence/paint-delivered --note "Färgbutiken is out of Falu red" --hold`,
+  koll pushback house/fence/paint-delivered --note "The paint shop is out of Falu red" --hold`,
 		Args: exactArgs("<gate>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if hold {

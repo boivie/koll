@@ -225,7 +225,7 @@ func paintTask(w *world) (TaskRef, SectionRef) {
 func TestPushback_PaintAgain(t *testing.T) {
 	w := newWorld(t)
 	ref, gate := paintTask(w)
-	r := w.pushback(w.victor, gate, PushbackSpec{Note: "Färgbutiken is out of Falu red"})
+	r := w.pushback(w.victor, gate, PushbackSpec{Note: "The paint shop is out of Falu red"})
 	if !r.Held || len(r.Steps) != 0 || r.Round != 2 {
 		t.Fatalf("result %+v", r)
 	}
@@ -307,8 +307,8 @@ func TestPushback_PaintAgain(t *testing.T) {
 func TestPushback_PaintInstead(t *testing.T) {
 	w := newWorld(t)
 	ref, gate := paintTask(w)
-	w.pushback(w.victor, gate, PushbackSpec{Note: "Färgbutiken is out of Falu red"})
-	fetch, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "Fetch the paint at Bauhaus", After: []string{"paint-delivered"}})
+	w.pushback(w.victor, gate, PushbackSpec{Note: "The paint shop is out of Falu red"})
+	fetch, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "Fetch the paint at the hardware store", After: []string{"paint-delivered"}})
 	w.must(err)
 	// After the gate, not in front of it: no round, still held.
 	if _, in := w.rounds(ref).inRound(w.row(w.stepIn(ref, fetch)).ID); in || len(w.openItems(ref, AttentionPushedBack)) != 1 {
@@ -323,7 +323,7 @@ func TestPushback_PaintInstead(t *testing.T) {
 			t.Errorf("message %q lacks %q", e.Message, want)
 		}
 	}
-	w.must(w.s.DropStepInstead(w.ctx, w.victor, gate, "Bauhaus has it", []string{fetch}))
+	w.must(w.s.DropStepInstead(w.ctx, w.victor, gate, "The hardware store has it", []string{fetch}))
 	if !w.row(w.stepIn(ref, fetch)).Ready {
 		t.Fatal("the other route is not ready")
 	}
