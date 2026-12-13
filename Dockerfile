@@ -4,7 +4,7 @@
 # Web: the SPA the binary embeds (web/dist). Runs on the build platform; its
 # output is the same for every target.
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:22-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844 AS web-builder
+FROM --platform=$BUILDPLATFORM node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255 AS web-builder
 WORKDIR /src/web
 
 COPY web/package.json web/package-lock.json ./
@@ -19,7 +19,7 @@ RUN npm run build
 # Docs: the documentation site the binary embeds (docs/dist), based at /docs
 # with every file gzipped.
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:22-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844 AS docs-builder
+FROM --platform=$BUILDPLATFORM node:26-bookworm@sha256:b355f0cc26c413eda7a4e04be3d14a992b5aa37ee2a5d772f626f01f77c47255 AS docs-builder
 WORKDIR /src/docs
 
 COPY docs/package.json docs/package-lock.json ./
@@ -33,7 +33,7 @@ RUN npm run build:embed
 # build platform for either target, with no emulation. The web app and the
 # docs come from their stages, never from the build context.
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM golang:1.27.4-bookworm@sha256:ce59b41415e2524ae99926fe1f37ce48ba8c194dcbd2a56a65436cdcefa2bd34 AS go-builder
+FROM --platform=$BUILDPLATFORM golang:1.27.5-bookworm@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f AS go-builder
 WORKDIR /src
 
 ARG TARGETARCH
