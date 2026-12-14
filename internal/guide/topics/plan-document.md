@@ -123,6 +123,83 @@ when it is taken the step gets `-2`, `-3` (`address-the-review`, then
 `address-the-review-2`). `koll step add|edit --rework <file>` takes the
 same list, on its own, as a YAML file.
 
+## Groups of steps
+
+Anything that holds steps has `steps:`. A section does, a group does, and
+a step never does: an entry in a section's `steps` that has `steps` of its
+own is a group (see "Groups of steps" in `koll help concepts`). A group
+takes only `slug`, `title`, `description` (the spec of the whole thing),
+`after` and `steps`; owners, kinds, fields and rework go on its steps.
+
+A change made in three commits, each written by claude, polished and
+opened as a pull request by victor, and reviewed on GitHub:
+
+```yaml
+sections:
+  - slug: commits
+    title: Commits
+    steps:
+      - slug: validate
+        title: Validate the form on the server
+        description: |
+          Check the email and password in the handler before the session
+          is made; model it on the signup handler.
+          Gate: go test ./auth green.
+        steps:
+          - slug: implement
+            title: Implement it
+            owner: claude
+            description: "Done when: the gate is green and the change is one commit."
+          - slug: open-the-pr
+            title: Polish and open the PR
+            owner: victor
+            fields:
+              - { key: pr_url }
+          - slug: pr-merged
+            title: PR merged
+            kind: wait
+            owner: github
+            within: 2d
+            rework:
+              - { title: Address the review, owner: claude }
+            description: |
+              Done when: merged. Changes requested: push back with the
+              review's link, keyed by its id.
+      - slug: errors
+        title: Show the errors next to the fields
+        after: [validate]
+        description: |
+          …
+        steps:
+          - { slug: implement, title: Implement it, owner: claude }
+          - { slug: open-the-pr, title: Polish and open the PR, owner: victor, fields: [{ key: pr_url }] }
+          - slug: pr-merged
+            title: PR merged
+            kind: wait
+            owner: github
+            within: 2d
+            rework: [{ title: Address the review, owner: claude }]
+```
+
+What Koll makes of it:
+
+- **Slugs:** a step in a group is stored with the group's slug in front:
+  `implement` under `validate` is `validate-implement`, and under `errors`
+  `errors-implement`. Name steps by their stored slug outside the group;
+  inside it, either works.
+- **Chaining:** a step in a group without `after` comes after the step
+  before it in the group, so a commit's steps need no `after` at all.
+  `after: []` says a step does not chain; it comes after what the group
+  comes after.
+- **`after` and a group:** a group's `after` is given to its first steps,
+  and `after: [validate]` on a step or a group means after `validate`'s last
+  step (`validate-pr-merged`). `after` never names a section.
+- **Appending:** in `plan apply`, a group whose slug the task has is
+  refused; a group is never appended to. Add the next commit as a new
+  group, after the last one, as `errors` is above. To add a step inside a
+  group, put it in front of one of its steps with
+  `koll step add <task> "<title>" --before <step>`.
+
 ## Keys
 
 The task (all optional except `title`; none of them in `plan apply`):
@@ -143,7 +220,8 @@ The task (all optional except `title`; none of them in `plan apply`):
 
 A section: `slug` (made from the title when left out), `title` (required
 for a new section; in `plan apply`, a section whose slug the task already
-has is appended to and may leave it out), and `steps`, in order. Creating a
+has is appended to and may leave it out), and `steps`, in order: steps and
+groups of steps. Creating a
 task, the document's sections replace the default section `steps`; with no
 sections the task gets the default one, empty.
 
@@ -152,10 +230,10 @@ A step:
 | Key           | Value                                                                                   |
 | ------------- | --------------------------------------------------------------------------------------- |
 | `title`       | required                                                                                |
-| `slug`        | unique among the task's sections and steps; give one to name the step in `after`        |
+| `slug`        | unique among the task's sections, groups and steps; give one to name the step in `after`; in a group, stored with the group's slug and a dash in front |
 | `description` | markdown: what to do, and "Done when: …"                                                |
 | `owner`       | a board member's handle, `human` or `agent`; nobody when left out                       |
-| `after`       | slugs of the steps it comes after: in this document (earlier or later) or, in `plan apply`, steps the task has |
+| `after`       | slugs of the steps it comes after: in this document (earlier or later) or, in `plan apply`, steps the task has; a group named here means its last steps. In a group, left out means after the step before it, and `[]` after what the group comes after |
 | `due`         | a time                                                                                  |
 | `fields`      | a list of `{ key, label, optional }`; `key` is snake_case (one ending in `_url` takes only a full URL), and fields are required unless `optional: true` |
 | `params`      | the step's inputs, read by whoever works or watches it, such as `pr_url` for a watcher: a mapping of key to one line of text (a number or a boolean is kept as its text), keys as for fields, in the order written; not on a timer |
@@ -165,6 +243,16 @@ A step:
 | `for`         | a timer waits this long from its turn, such as `2d`                                     |
 | `until`       | a timer waits until this time; a timer needs `for` or `until`                           |
 | `rework`      | prepared rework: a list of steps that every pushback of this step adds in front of it, chained, the last just before it; each a step without `after`, `due` or `until`, and none on a timer (below) |
+
+A group (an entry with `steps`):
+
+| Key           | Value                                                                                   |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `title`       | required                                                                                |
+| `slug`        | as for a step; its steps' slugs start with it                                           |
+| `description` | markdown: the spec of the whole thing, which an agent working any of its steps reads    |
+| `after`       | slugs of the steps or groups it comes after; given to its first steps                   |
+| `steps`       | its steps, in order: at least one, each a step, never a group                           |
 
 Times are read in your time zone, as on the command line (see
 `koll help concepts`). Values are text: a YAML date such as `2027-03-01`

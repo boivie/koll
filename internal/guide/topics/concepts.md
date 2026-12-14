@@ -16,7 +16,7 @@ Things are named by slug paths, the same everywhere:
 
 - a board: `house`
 - a task: `house/paint-the-house`
-- a step or a section: `house/paint-the-house/call-painters`
+- a step, a section or a group of steps: `house/paint-the-house/call-painters`
 
 You may leave out the board (`paint-the-house/call-painters`) when that is
 unambiguous across your boards; an ambiguous reference is refused with the
@@ -113,6 +113,73 @@ timer starts waiting instead, and times counted from its turn (`within`,
 Change a plan with `koll step add|edit|move`, `koll section
 add|rename|move|delete`, or many changes at once with `koll plan apply`.
 Agents give a `--reason` for every plan change.
+
+## Groups of steps
+
+A **group** holds a run of a section's steps for one thing that lands as
+one but passes between members on the way: a commit that one member
+writes, another polishes and opens as a pull request, and a review
+approves; an order that is placed, delivered and paid. It has a slug, a
+title and a description, which is the **spec** of the whole thing. Its
+steps are ordinary steps (work, wait or timer), each with its own owner,
+fields and `after`, and each says only its part. Groups go one level deep:
+a group never holds a group.
+
+**A group is not a step.** It has no owner, turn, due or fields of its
+own, and it is never ready, claimed or worked: its steps are. A step
+command given a group (`claim`, `complete`, `ask`, `wait`, `pushback`,
+`drop`, `step edit`, …) is refused (`not_found`, exit 2) with where its
+turn is:
+
+```
+error (not_found): work/fix-login-form/errors is a group, not a step; its turn is at work/fix-login-form/errors-implement
+```
+
+**Its state is read from its steps:**
+
+| State         | When                                                  |
+| ------------- | ----------------------------------------------------- |
+| `not reached` | no step has had a turn                                |
+| `under way`   | some step has had a turn, and some step is unfinished |
+| `done`        | every step is finished, and at least one is done      |
+| `dropped`     | every step is dropped                                 |
+
+**Slugs.** A step in a group is stored with the group's slug and a dash in
+front of its own: `implement` in group `validate` is
+`validate-implement`, whether it is written in a plan document, added with
+`--before`, or added as rework (`validate-address-the-review`). Slugs stay
+unique in the task, and paths keep three segments:
+`work/fix-login-form/validate` is the group,
+`work/fix-login-form/validate-implement` a step in it.
+
+**Order.** A step in a group comes after the step before it in the group
+unless it says otherwise (`after: []` in a plan document says it does
+not). A group's `after` is what its first steps come after, and `after` a
+group means after its last steps: the next commit's first step comes after
+the previous commit's "PR merged". Koll writes these as ordinary links
+between steps when the plan is written, so a step's turn comes as for any
+other step, and `koll show <step>` prints the links. To change what a
+group comes after, edit its first step's `after`.
+
+**Making and changing one.** Groups are made in plan documents (`koll
+task create -f`, `koll plan apply`; see `koll help plan-document`), and a
+group the task already has is never appended to. A step joins a group only
+by being put in front of a step in it: `koll step add <task> "<title>"
+--before <step>`, the wait step `koll wait <step> --on …` adds, and the
+rework a pushback adds in front of a gate, so a no stays inside the group.
+A step in a group moves only within the group's run (`koll step move
+<step> --position <n>`), and a `--position` that lands inside a group's
+run is refused: use `--before`. `koll group edit <group>` changes its
+title or its description (`--version`, as for a step's description).
+
+**Reading one.** In `koll show <task>` a group under way prints its steps
+under it, and one that is done, dropped or not reached is one line with
+its count (`done · 3 steps · 2 rounds`). `koll show <group>` prints its
+description, what it comes after and every step in it. `koll show <step>`
+of a step in a group prints the group's description, the spec, and the
+fields the group's other steps have filled (the pull request's `pr_url`),
+before the step's own description. `koll next` names a step's group:
+`ready, yours; in validate (Validate the form on the server)`.
 
 ## Waiting: wait steps, timers and asks
 

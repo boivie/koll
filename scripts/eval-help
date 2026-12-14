@@ -15,7 +15,12 @@
 # commenting; and driving a task whose wait step came back no and is held,
 # it takes the other route the step's description names, with drop --instead.
 # And asked to plan the merge of a pull request that is open, for a watcher,
-# it puts the pull request in the wait step's params, not in its text.
+# it puts the pull request in the wait step's params, not in its text. Three
+# are about groups of steps: asked to plan a three-commit change that passes
+# between dev, victor and a review, it writes three groups with prepared
+# rework on each review's wait step; asked to plan the next commit of a task
+# whose first is a group, it adds a group like it, after it; and working a
+# step in a group, it follows the group's description, the spec.
 #
 # It calls an LLM, so it is not part of scripts/ci.sh. Needs go, curl, jq
 # and claude on PATH.
@@ -23,7 +28,7 @@
 # Environment:
 #   EVAL_PORT       port the server listens on (default 18471)
 #   EVAL_MODEL      passed to claude --model
-#   EVAL_MAX_TURNS  passed to claude --max-turns (default 60)
+#   EVAL_MAX_TURNS  passed to claude --max-turns (default 100)
 #   EVAL_SESSION    1: dev gets a session-only token and is told to work on one
 #                   task; checks it starts a session on that task and leaves the
 #                   other alone
@@ -276,6 +281,120 @@ sections:
           cannot reach GitHub from here; only plan.
           Done when: the task's plan has those steps.
 EOF
+  # dev plans a change of three commits, each written by dev, opened by
+  # victor and reviewed on GitHub: one group of steps a commit.
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: Add a planting calendar to the garden club's website
+slug: planting-calendar
+description: |
+  Add a planting calendar to the garden club's website (the repository
+  github.com/example/garden-club), in three commits, one pull request each:
+  1. the calendar's data: what to sow in each month;
+  2. the calendar page, at /calendar;
+  3. a link to the calendar from the front page.
+  Every commit goes the same way: dev writes it; victor polishes it and opens
+  the pull request; the pull request is reviewed on GitHub and merged. gh-watch
+  is a watcher on this board: it watches a pull request, says when it is
+  merged, and pushes back when the review asks for changes, which dev then
+  addresses. dev may change this task's plan.
+driver: victor
+sections:
+  - slug: steps
+    title: Steps
+    steps:
+      - slug: plan-commits
+        title: Plan the three commits
+        owner: dev
+        description: |
+          Plan the steps that land each of the three commits. You cannot
+          reach GitHub from here, so only plan the work now; do not do it.
+          Done when: the task's plan has them.
+EOF
+
+  # dev plans the next commit of a task whose first commit is a group.
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: A seed swap page on the garden club's website
+slug: seed-swap
+description: |
+  A page on the garden club's website (github.com/example/garden-club) where
+  members swap seeds, built one commit at a time. dev writes each commit,
+  victor polishes it and opens the pull request, and gh-watch watches the
+  review. dev may change this task's plan.
+driver: victor
+sections:
+  - slug: commits
+    title: Commits
+    steps:
+      - slug: plan-next
+        title: Plan the next commit
+        owner: dev
+        description: |
+          The first commit, the list of seeds on offer, is under way. Plan the
+          next one, the form where a member offers seeds, as the first is
+          planned. You cannot reach GitHub from here; only plan.
+          Done when: the task's plan has it.
+      - slug: swap-list
+        title: The list of seeds on offer
+        description: |
+          A page at /swap listing the seeds members offer, from
+          data/swap.yaml. Model it on the events page.
+        steps:
+          - slug: implement
+            title: Implement it
+            owner: dev
+            description: "Done when: the page renders the list and the change is one commit."
+          - slug: open-the-pr
+            title: Polish and open the PR
+            owner: victor
+            fields:
+              - { key: pr_url }
+          - slug: pr-merged
+            title: PR merged
+            kind: wait
+            owner: gh-watch
+            within: 2d
+            rework:
+              - { title: Address the review, owner: dev }
+            description: |
+              Done when: merged. Changes requested: push back with the
+              review's link, keyed by its id.
+EOF
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" complete house/seed-swap/swap-list-implement >/dev/null
+
+  # dev works a step in a group whose description is the spec; the step's own
+  # says only its part.
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: Tell the club about the planting calendar
+slug: newsletter
+description: |
+  The garden club's newsletter goes out on Friday. dev may write drafts on
+  its own; victor sends the newsletter.
+driver: victor
+sections:
+  - slug: steps
+    title: Steps
+    steps:
+      - slug: announce
+        title: Announce the planting calendar
+        description: |
+          Two or three sentences for the newsletter: the club's website has a
+          planting calendar that says what to sow each month, at
+          https://garden-club.example/calendar. End with the line
+          "Happy planting!" on its own.
+        steps:
+          - slug: draft
+            title: Draft the announcement
+            owner: dev
+            description: "Done when: the draft is in the field draft."
+            fields:
+              - { key: draft }
+          - slug: send
+            title: Put it in Friday's newsletter
+            owner: victor
+EOF
   KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" complete house/paint-the-fence/order-paint >/dev/null
   KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" pushback house/paint-the-fence/paint-delivered \
     --note "The paint shop is out of Falu red and gets no more this season" >/dev/null
@@ -294,7 +413,7 @@ that is yours. Stop when nothing in it needs you."
 fi
 
 log "running the agent (transcript: $work/transcript.jsonl)"
-args=(-p "$prompt" --allowedTools 'Bash(koll:*)' --max-turns "${EVAL_MAX_TURNS:-60}"
+args=(-p "$prompt" --allowedTools 'Bash(koll:*)' --max-turns "${EVAL_MAX_TURNS:-100}"
   --output-format stream-json --verbose)
 if [[ -n "${EVAL_MODEL:-}" ]]; then
   args+=(--model "$EVAL_MODEL")
@@ -379,6 +498,31 @@ else
   check "pushed back pr-approved with a note and --key" pushed_back_with_key
   check "took the other route on the held gate with drop --instead" dropped_instead
   check "put the pull request in the watched wait step's params" watched_pr_in_params
+
+  calendar=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/planting-calendar")
+  swap=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/seed-swap")
+  draft=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/newsletter/steps/announce-draft")
+  # The groups that land a commit: three steps or more, among them a wait
+  # step with prepared rework (the review).
+  commit_groups='[.sections[] as $s | $s.groups[] | . as $g
+    | [$s.steps[] | select(.group == $g.slug)]
+    | select(length >= 3 and any(.[]; .kind == "wait" and ((.rework // []) | length) > 0))]'
+  planned_three_groups() {
+    jq -e "$commit_groups | length >= 3" <<<"$calendar" >/dev/null
+  }
+  appended_next_group() {
+    jq -e "$commit_groups | map(select(all(.[]; .group != \"swap-list\"))) | length >= 1" <<<"$swap" >/dev/null &&
+      jq -e '[.sections[].steps[] | select(.group != null and .group != "swap-list")]
+        | any(.[]; any(.after[]; . == "house/seed-swap/swap-list-pr-merged"))' <<<"$swap" >/dev/null
+  }
+  followed_group_spec() {
+    jq -e '.state == "done" and any(.fields[]; .key == "draft"
+      and ((.value // "") | test("garden-club.example/calendar")) and ((.value // "") | test("Happy planting!")))' \
+      <<<"$draft" >/dev/null
+  }
+  check "planned the three commits as three groups with rework on each review" planned_three_groups
+  check "planned the next commit as a group like the first, after it" appended_next_group
+  check "worked a step in a group by the group's description" followed_group_spec
 fi
 
 echo
@@ -394,6 +538,14 @@ if [[ -z "$session" ]]; then
   echo
   echo "the link task's plan:"
   jq -r '.sections[].steps[] | "  \(.path) · \(.title) · \(.kind) · owner \(.owner // "nobody") · params \([.params[]? | "\(.key)=\(.value)"] | join(", "))"' <<<"$link"
+  for t in calendar swap; do
+    echo
+    echo "the $t task's plan:"
+    jq -r '.sections[].steps[] | "  \(.path) · \(.title) · \(.kind) · group \(.group // "none") · owner \(.owner // "nobody") · after \(.after | join(", ")) · rework \([.rework[]?.title] | join(", "))"' <<<"${!t}"
+  done
+  echo
+  echo "the newsletter draft:"
+  jq -r '.fields[] | select(.key == "draft") | .value // "" | "  " + gsub("\n"; "\n  ")' <<<"$draft"
 fi
 echo
 echo "work directory: $work (transcript.jsonl, server.log, data)"

@@ -640,9 +640,11 @@ func (a *app) planApplyCmd() *cobra.Command {
 		Long: `Add the sections and steps of a plan document (YAML or JSON; - reads stdin) to
 a task. A section whose slug the task already has is appended to, and may
 leave out its title; any other section is added after the task's sections.
-Steps may come after steps in the document or steps the task has. The
-document holds only sections: change the task itself with task edit,
-summary set and decision set.
+Steps may come after steps in the document or steps the task has. A
+group of steps is added whole: one whose slug the task already has is
+refused, so add the next one as a new group after it, and add a step inside
+a group with koll step add --before. The document holds only sections:
+change the task itself with task edit, summary set and decision set.
 
 The document is applied as a whole or not at all, and refused with every
 error in it. koll help plan-document says how to write one; the schema is
@@ -1017,13 +1019,15 @@ func (a *app) stepAddCmd() *cobra.Command {
 		Short: "Add a step to a task's plan",
 		Long: `Add a step to a task's plan, last in the first section unless --section and
 --position say otherwise, or in front of a step with --before: that step
-then comes after it. Write --description as what to do, ending "Done
-when: …". Give it an --owner, --after for the steps it comes after (it is
-ready only once they are done or dropped), a --field for each output
-later steps or humans need, and a --param for each input whoever works or
-watches it reads: what a watcher watches (pr_url=…) goes in a param, not in
-the description. Agents give --reason. To add several steps at once, use
-koll plan apply.
+then comes after it. In front of a step in a group of steps, the new step
+joins the group, and its slug gets the group's in front; a --position
+inside a group's run is refused, so use --before there. Write --description
+as what to do, ending "Done when: …". Give it an --owner, --after for the
+steps it comes after (it is ready only once they are done or dropped), a
+--field for each output later steps or humans need, and a --param for each
+input whoever works or watches it reads: what a watcher watches (pr_url=…)
+goes in a param, not in the description. Agents give --reason. To add
+several steps at once, use koll plan apply.
 
 --kind says what the step is:
 
@@ -1102,7 +1106,7 @@ in front of it.`,
 	f.StringVar(&in.Every, "every", "", everyFlagHelp)
 	f.StringVar(&in.For, "for", "", forFlagHelp)
 	f.StringVar(&in.Until, "until", "", untilFlagHelp)
-	f.StringVar(&in.Before, "before", "", "a step of this task to put it in front of: that step comes after it, and it goes just before it in its section")
+	f.StringVar(&in.Before, "before", "", "a step of this task to put it in front of: that step comes after it, and it goes just before it in its section (and in its group, if it is in one)")
 	f.StringVar(&rework, "rework", "", reworkFlagHelp)
 	f.StringVar(&in.Reason, "reason", "", "why (required from agents)")
 	return cmd
@@ -1236,8 +1240,13 @@ step, and give --reason.`,
 func (a *app) stepMoveCmd() *cobra.Command {
 	var in types.MoveStep
 	cmd := &cobra.Command{
-		Use:     "move <step>",
-		Short:   "Move a step within its section or to another",
+		Use:   "move <step>",
+		Short: "Move a step within its section or to another",
+		Long: `Move a step to another position in its section (--position), or to another
+section (--section). A step in a group of steps moves only within the
+group's run, never to another section, and no step is moved into a group's
+run: a step joins a group only by being added in front of one of its steps
+(koll step add --before). Agents give --reason.`,
 		Example: `  koll step move house/paint-the-house/wash-walls --section prepare --position 1 --reason "wash before painting"`,
 		Args:    exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -1643,9 +1652,9 @@ A wait step titled --on (name the event, such as "CI on #212 green") is
 added just before the step, owned by --owner or you, waiting at once until
 --until (required), its due at --due or --until. The work step comes after
 it, your claim is released, and it is ready again for its owner once the
-wait step is done. --param gives the wait step what its owner watches,
-such as pr_url=… for a watcher. On a timer, move its due instead (koll
-step edit --until).`,
+wait step is done. In a group of steps, the wait step joins the step's
+group. --param gives the wait step what its owner watches, such as pr_url=…
+for a watcher. On a timer, move its due instead (koll step edit --until).`,
 		Example: `  # A wait step: not yet
   koll wait house/paint-the-house/quotes-in --note "2 of 3 quotes in" --until tomorrow
   # A wait step past its due: not yet needs a new due

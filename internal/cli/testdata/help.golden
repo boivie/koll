@@ -135,13 +135,15 @@ Examples:
 pm$ koll help step add
 Add a step to a task's plan, last in the first section unless --section and
 --position say otherwise, or in front of a step with --before: that step
-then comes after it. Write --description as what to do, ending "Done
-when: …". Give it an --owner, --after for the steps it comes after (it is
-ready only once they are done or dropped), a --field for each output
-later steps or humans need, and a --param for each input whoever works or
-watches it reads: what a watcher watches (pr_url=…) goes in a param, not in
-the description. Agents give --reason. To add several steps at once, use
-koll plan apply.
+then comes after it. In front of a step in a group of steps, the new step
+joins the group, and its slug gets the group's in front; a --position
+inside a group's run is refused, so use --before there. Write --description
+as what to do, ending "Done when: …". Give it an --owner, --after for the
+steps it comes after (it is ready only once they are done or dropped), a
+--field for each output later steps or humans need, and a --param for each
+input whoever works or watches it reads: what a watcher watches (pr_url=…)
+goes in a param, not in the description. Agents give --reason. To add
+several steps at once, use koll plan apply.
 
 --kind says what the step is:
 
@@ -174,7 +176,7 @@ Examples:
 
 Flags:
       --after list           steps of this task it comes after (comma-separated or repeated)
-      --before string        a step of this task to put it in front of: that step comes after it, and it goes just before it in its section
+      --before string        a step of this task to put it in front of: that step comes after it, and it goes just before it in its section (and in its group, if it is in one)
       --description string   what to do, and when it is done
       --due string           when it is due, such as 2027-06-01, fri 09:00 or +3d
       --every string         a wait step's owner looks this often until its due, such as 2d

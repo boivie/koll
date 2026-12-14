@@ -338,7 +338,7 @@ koll wait <step>
 
 On a wait step whose look has come: it has not happened yet. The step waits again until `--until`, or else until its next every or its due, whichever is sooner; `--note` records what you saw, and `--due` moves the due. Once the due has passed, not yet needs a new due.
 
-On a work step: the work turned out to need something outside Koll first. A wait step titled `--on` (name the event, such as "CI on #212 green") is added just before the step, owned by `--owner` or you, waiting at once until `--until` (required), its due at `--due` or `--until`. The work step comes after it, your claim is released, and it is ready again for its owner once the wait step is done. `--param` gives the wait step what its owner watches, such as pr_url=… for a watcher. On a timer, move its due instead (`koll step edit --until`).
+On a work step: the work turned out to need something outside Koll first. A wait step titled `--on` (name the event, such as "CI on #212 green") is added just before the step, owned by `--owner` or you, waiting at once until `--until` (required), its due at `--due` or `--until`. The work step comes after it, your claim is released, and it is ready again for its owner once the wait step is done. In a group of steps, the wait step joins the step's group. `--param` gives the wait step what its owner watches, such as pr_url=… for a watcher. On a timer, move its due instead (`koll step edit --until`).
 
 ```text
 # A wait step: not yet
@@ -636,7 +636,7 @@ Add sections and steps to a task from a plan document
 koll plan apply <task>
 ```
 
-Add the sections and steps of a plan document (YAML or JSON; - reads stdin) to a task. A section whose slug the task already has is appended to, and may leave out its title; any other section is added after the task's sections. Steps may come after steps in the document or steps the task has. The document holds only sections: change the task itself with task edit, summary set and decision set.
+Add the sections and steps of a plan document (YAML or JSON; - reads stdin) to a task. A section whose slug the task already has is appended to, and may leave out its title; any other section is added after the task's sections. Steps may come after steps in the document or steps the task has. A group of steps is added whole: one whose slug the task already has is refused, so add the next one as a new group after it, and add a step inside a group with `koll step add --before`. The document holds only sections: change the task itself with task edit, summary set and decision set.
 
 The document is applied as a whole or not at all, and refused with every error in it. `koll help plan-document` says how to write one; the schema is at /api/v1/schema/plan.json on the server. Agents give `--reason`.
 
@@ -854,7 +854,7 @@ Add, change and move the steps of a task's plan
 koll step add <task> <title>
 ```
 
-Add a step to a task's plan, last in the first section unless `--section` and `--position` say otherwise, or in front of a step with `--before`: that step then comes after it. Write `--description` as what to do, ending "Done when: …". Give it an `--owner`, `--after` for the steps it comes after (it is ready only once they are done or dropped), a `--field` for each output later steps or humans need, and a `--param` for each input whoever works or watches it reads: what a watcher watches (pr_url=…) goes in a param, not in the description. Agents give `--reason`. To add several steps at once, use `koll plan apply`.
+Add a step to a task's plan, last in the first section unless `--section` and `--position` say otherwise, or in front of a step with `--before`: that step then comes after it. In front of a step in a group of steps, the new step joins the group, and its slug gets the group's in front; a `--position` inside a group's run is refused, so use `--before` there. Write `--description` as what to do, ending "Done when: …". Give it an `--owner`, `--after` for the steps it comes after (it is ready only once they are done or dropped), a `--field` for each output later steps or humans need, and a `--param` for each input whoever works or watches it reads: what a watcher watches (pr_url=…) goes in a param, not in the description. Agents give `--reason`. To add several steps at once, use `koll plan apply`.
 
 `--kind` says what the step is:
 
@@ -886,7 +886,7 @@ koll step add house/paint-the-house "Find a store with Falu red" --before paint-
 | Flag | Description |
 | ---- | ----------- |
 | `--after list` | steps of this task it comes after (comma-separated or repeated) |
-| `--before string` | a step of this task to put it in front of: that step comes after it, and it goes just before it in its section |
+| `--before string` | a step of this task to put it in front of: that step comes after it, and it goes just before it in its section (and in its group, if it is in one) |
 | `--description string` | what to do, and when it is done |
 | `--due string` | when it is due, such as 2027-06-01, fri 09:00 or +3d |
 | `--every string` | a wait step's owner looks this often until its due, such as 2d |
@@ -944,7 +944,7 @@ koll step edit work/fix-login/pr-merged --param pr_url=https://github.com/acme/a
 koll step move <step>
 ```
 
-Move a step within its section or to another
+Move a step to another position in its section (`--position`), or to another section (`--section`). A step in a group of steps moves only within the group's run, never to another section, and no step is moved into a group's run: a step joins a group only by being added in front of one of its steps (`koll step add --before`). Agents give `--reason`.
 
 ```text
 koll step move house/paint-the-house/wash-walls --section prepare --position 1 --reason "wash before painting"

@@ -38,7 +38,8 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
   another live session of yours: leave it to that one.
 - `ready, yours`, `ready, for any agent` and `ready, unassigned` are steps
   whose turn has come, owned by you, by any agent (the `agent` pool) or by
-  nobody. Claim one to work it. `; round 2 after <gate> came back no:
+  nobody. Claim one to work it. `; in <group> (<title>)` names the group of
+  steps it is in. `; round 2 after <gate> came back no:
   <note>` after it means the step is rework: the gate's last answer was no,
   and the note says what came back. Read it first.
 - `asked by <member>: <question>` is a question or request for you, paused
@@ -76,7 +77,11 @@ plan. `koll show <step>` gives one step in full: its description, its fields,
 the outcomes of the steps it comes after, past asks with their answers, and
 for a wait step its looks with their notes.
 Read the task's description: it holds the task's working rules, such as how
-much you may do without asking a human.
+much you may do without asking a human. A step in a group of steps (`; in
+<group> (<title>)` in `koll next`) is one part of a larger change: `koll
+show <step>` prints the group's description, which is the spec of the
+whole change, and the fields its other steps have filled (such as the pull
+request's `pr_url`). Work the step by both, doing only the step's part.
 
 **3. `koll claim <step>`.** The step moves to `running`, held by you, and
 nobody else can start it. Claiming a step you already hold resumes it. If

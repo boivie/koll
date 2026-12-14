@@ -78,6 +78,26 @@ to report the no. Say in the step's description when to push back, as
 review's link, keyed by its id." Where a no would mean going another way,
 say that route in the description too, in prose; the driver acts on it.
 
+**Group what lands as one.** When one thing passes between members on its
+way to landing (a commit an agent writes, a person polishes and opens as a
+pull request, and a review approves; an order placed, delivered and
+paid), make it a group of steps, one step per handoff, so each turn is
+still a step and the plan reads as one row per thing
+(`koll help plan-document` has the commit example):
+
+- Put the spec in the group's description: what to change, what to model
+  it on, the check that says it works. Keep its steps to their part and
+  "Done when: …"; an agent working any of them reads the group's
+  description first.
+- Give the group's gate (the review's wait step) prepared rework, so a no
+  puts the fixes in front of it, inside the group.
+- Do not group a run of steps one member does alone, or a single step: a
+  group earns its place when the turn passes between members inside it.
+- In a long piece of work, plan the next groups as the current ones near
+  their end rather than every one up front: add the next commit with
+  `koll plan apply <task> -f next.yaml --reason "…"`, written like the
+  last one, with `after` the last group.
+
 **Set owners.** Own a step yourself when you will do it, give it to `agent`
 when any agent may, to a person or `human` when it needs a human (a phone
 call, a payment, a judgement). A step nobody owns is offered to every
