@@ -630,3 +630,142 @@ func TestGroups_Edit(t *testing.T) {
 	wantCode(t, w.s.EditGroup(w.ctx, w.victor, w.stepIn(ref, "setup"), GroupEdit{Title: &title}), CodeNotFound)
 	wantCode(t, w.s.EditGroup(w.ctx, w.victor, w.stepIn(ref, "work"), GroupEdit{Title: &title}), CodeNotFound)
 }
+
+// groupView is a group as task-level inspect reads it.
+func (w *world) groupView(ref TaskRef, sl string) GroupView {
+	w.t.Helper()
+	for _, sec := range w.view(ref).Sections {
+		for _, g := range sec.Groups {
+			if g.Group.Slug == sl {
+				return g
+			}
+		}
+	}
+	w.t.Fatalf("no group %s", sl)
+	return GroupView{}
+}
+
+// groupLine is where a group stands, in a few words.
+func groupLine(g GroupView) string {
+	return fmt.Sprintf("%s %d/%d rounds=%d current=%v after=%v", g.State, g.Progress.Done, g.Progress.Total, g.Rounds, g.Current, g.After)
+}
+
+// queueItem is the caller's queue item for a step.
+func (w *world) queueItem(as Actor, sl string) QueueItem {
+	w.t.Helper()
+	q, err := w.s.Queue(w.ctx, as)
+	w.must(err)
+	for _, it := range q {
+		if it.Step == sl {
+			return it
+		}
+	}
+	w.t.Fatalf("%s is not in the queue: %+v", sl, q)
+	return QueueItem{}
+}
+
+func TestGroups_Reading(t *testing.T) {
+	w := newWorld(t)
+	ref, err := w.s.CreateTaskFromDocument(w.ctx, w.victor, "house", parse(t, threeCommits))
+	w.must(err)
+	check := func(sl, want string) {
+		t.Helper()
+		if got := groupLine(w.groupView(ref, sl)); got != want {
+			t.Fatalf("%s:\n got %s\nwant %s", sl, got, want)
+		}
+	}
+	// The first group's first step is ready, so it is under way; the others
+	// are not reached. A group comes after what its first steps come after.
+	check("parser", "under_way 0/3 rounds=0 current=[parser-implement] after=[]")
+	check("limiter", "not_reached 0/3 rounds=0 current=[] after=[parser-pr-merged]")
+	check("docs", "not_reached 0/1 rounds=0 current=[] after=[parser-pr-merged]")
+	if g := w.groupView(ref, "parser"); g.Section != "work" || !slices.Equal(g.Steps, []string{"parser-implement", "parser-open-the-pr", "parser-pr-merged"}) {
+		t.Fatalf("parser %+v", g)
+	}
+	if st := w.stepView(w.stepIn(ref, "update-the-changelog")); st.Group != "" {
+		t.Fatalf("changelog in %q", st.Group)
+	}
+	// koll next names the step's group.
+	if it := w.queueItem(w.pm, "parser-implement"); it.Group != "parser" || it.GroupTitle != "The config parser reads limits" ||
+		it.Reason != "ready, yours; in parser (The config parser reads limits)" {
+		t.Fatalf("queue item %+v", it)
+	}
+
+	w.finish(w.pm, w.stepIn(ref, "parser-implement"))
+	pr := w.stepIn(ref, "parser-open-the-pr")
+	w.must(w.s.ClaimStep(w.ctx, w.victor, pr))
+	w.must(w.s.CompleteStep(w.ctx, w.victor, pr, map[string]string{"pr_url": "https://example.com/acme/app/pull/7"}))
+	check("parser", "under_way 2/3 rounds=0 current=[parser-pr-merged] after=[]")
+
+	// A step in a group shows the group, its spec, and what the group's
+	// other steps have filled in, whatever its after.
+	gate := w.stepIn(ref, "parser-pr-merged")
+	d, err := w.s.StepDetail(w.ctx, w.pm, gate)
+	w.must(err)
+	if d.Group == nil || d.Group.Group.Slug != "parser" || d.Group.Group.Description != "Model it on the timeout option. Gate: go test ./config green.\n" {
+		t.Fatalf("group %+v", d.Group)
+	}
+	if len(d.GroupFields) != 1 || d.GroupFields[0].Step != "parser-open-the-pr" || d.GroupFields[0].Key != "pr_url" ||
+		*d.GroupFields[0].Value != "https://example.com/acme/app/pull/7" || d.GroupFields[0].FilledBy != "victor" {
+		t.Fatalf("group fields %+v", d.GroupFields)
+	}
+	if d, err := w.s.StepDetail(w.ctx, w.pm, w.stepIn(ref, "update-the-changelog")); err != nil || d.Group != nil || d.GroupFields != nil {
+		t.Fatalf("a step in no group: %+v, %v", d.Group, err)
+	}
+
+	// A no: the rework joins the group and counts while its round is under
+	// way; the queue names the group before the round.
+	w.pushback(w.victor, gate, PushbackSpec{Note: "changes requested"})
+	check("parser", "under_way 2/4 rounds=2 current=[parser-address-the-review] after=[]")
+	if it := w.queueItem(w.pm, "parser-address-the-review"); it.Reason != "ready, yours; in parser (The config parser reads limits); round 2 after parser-pr-merged came back no: changes requested" {
+		t.Fatalf("reason %q", it.Reason)
+	}
+	w.finish(w.pm, w.stepIn(ref, "parser-address-the-review"))
+	check("parser", "under_way 3/4 rounds=2 current=[parser-pr-merged] after=[]")
+
+	// Merged: the round is over and its rework folds out of the count.
+	w.must(w.s.CompleteStep(w.ctx, w.victor, gate, nil))
+	check("parser", "done 3/3 rounds=2 current=[] after=[]")
+	check("limiter", "under_way 0/3 rounds=0 current=[limiter-implement] after=[parser-pr-merged]")
+
+	// Every step dropped: the group is dropped.
+	w.must(w.s.DropStep(w.ctx, w.victor, w.stepIn(ref, "docs-write-the-page"), "not needed"))
+	check("docs", "dropped 0/0 rounds=0 current=[] after=[parser-pr-merged]")
+
+	// Group-level inspect: the spec, what it comes after, and its steps.
+	gd, err := w.s.GroupDetail(w.ctx, w.pm, SectionRef{Board: ref.Board, Task: ref.Task, Name: "parser"})
+	w.must(err)
+	var steps []string
+	for _, st := range gd.Steps {
+		steps = append(steps, st.Step.Slug)
+	}
+	if !slices.Equal(steps, []string{"parser-implement", "parser-open-the-pr", "parser-address-the-review", "parser-pr-merged"}) ||
+		len(gd.After) != 0 || len(gd.Turns) != 1 || gd.Turns[0].Gate != "parser-pr-merged" {
+		t.Fatalf("group detail: steps %v, after %d, turns %+v", steps, len(gd.After), gd.Turns)
+	}
+	gd, err = w.s.GroupDetail(w.ctx, w.pm, SectionRef{Board: ref.Board, Task: ref.Task, Name: "limiter"})
+	w.must(err)
+	if len(gd.After) != 1 || gd.After[0].Step.Slug != "parser-pr-merged" || gd.After[0].Step.State != StepDone {
+		t.Fatalf("limiter after %+v", gd.After)
+	}
+	_, err = w.s.GroupDetail(w.ctx, w.pm, SectionRef{Board: ref.Board, Task: ref.Task, Name: "parser-implement"})
+	wantCode(t, err, CodeNotFound)
+}
+
+func TestGroups_StateBeforeAnyTurn(t *testing.T) {
+	w := newWorld(t)
+	ref := commitTask(w)
+	// fix comes after setup: not reached, though a step dropped before its
+	// turn is finished.
+	check := func(want string) {
+		t.Helper()
+		if got := groupLine(w.groupView(ref, "fix")); got != want {
+			t.Fatalf("\n got %s\nwant %s", got, want)
+		}
+	}
+	check("not_reached 0/3 rounds=0 current=[] after=[setup]")
+	w.must(w.s.DropStep(w.ctx, w.victor, w.stepIn(ref, "fix-pr-merged"), "not needed"))
+	check("not_reached 0/2 rounds=0 current=[] after=[setup]")
+	w.finish(w.pm, w.stepIn(ref, "setup"))
+	check("under_way 0/2 rounds=0 current=[fix-implement] after=[setup]")
+}

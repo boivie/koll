@@ -37,6 +37,9 @@ type QueueRow struct {
 	Attention    Attention
 	// running and ready: the pushback whose round the step is in, if any.
 	Round QueueRound
+	// running, ready and ask: the group the step is in; "" for none.
+	GroupSlug  string
+	GroupTitle string
 }
 
 // QueueRound is the round a step in a queue is in: the gate's slug, the
@@ -64,6 +67,12 @@ const roundCols = `COALESCE(p.number + 1, 0), COALESCE(g.slug, ''), COALESCE(p.p
 func (q *QueueRound) dest(at *NullTime) []any {
 	return []any{&q.Number, &q.Gate, &q.By, at, &q.Note, &q.CommentID}
 }
+
+// groupJoin finds the group a step (s) is in, for groupCols.
+const groupJoin = `
+		LEFT JOIN step_groups sg ON sg.id = s.group_id`
+
+const groupCols = `COALESCE(sg.slug, ''), COALESCE(sg.title, '')`
 
 // queueFrom joins a step (s) to its task (t) and board (b), and keeps only
 // active tasks on boards the member (?1) is on.
@@ -99,7 +108,9 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 		var label string
 		var round QueueRound
 		var pushedAt NullTime
-		row, err := scanQueue("running", sc, append([]any{&at, &sess, &live, &label}, round.dest(&pushedAt)...)...)
+		var gs, gt string
+		row, err := scanQueue("running", sc, append([]any{&at, &sess, &live, &label, &gs, &gt}, round.dest(&pushedAt)...)...)
+		row.GroupSlug, row.GroupTitle = gs, gt
 		row.Since, row.ClaimedBy = at.Time, memberID
 		row.SessionID, row.SessionLive, row.SessionLabel = sess, live, label
 		round.At = ptr(pushedAt)
@@ -107,9 +118,9 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 		return row, err
 	}, `
 		SELECT `+queueCols+`, s.claimed_at, COALESCE(s.session_id, 0), COALESCE(x.ended_at IS NULL, 0), COALESCE(x.label, ''),
-			`+roundCols+`
+			`+groupCols+`, `+roundCols+`
 		FROM steps s`+queueFrom+`
-		LEFT JOIN task_sessions x ON x.id = s.session_id`+roundJoin+`
+		LEFT JOIN task_sessions x ON x.id = s.session_id`+groupJoin+roundJoin+`
 		WHERE s.claimed_by = ?1 AND s.state = 'running' AND t.state = 'active' AND (?2 = 0 OR t.id = ?2)`, memberID, taskID)
 	if err != nil {
 		return nil, err
@@ -123,15 +134,17 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 		var owner int64
 		var round QueueRound
 		var pushedAt NullTime
-		row, err := scanQueue("ready", sc, append([]any{&kind, &owner, &at, &stepKind}, round.dest(&pushedAt)...)...)
+		var gs, gt string
+		row, err := scanQueue("ready", sc, append([]any{&kind, &owner, &at, &stepKind, &gs, &gt}, round.dest(&pushedAt)...)...)
+		row.GroupSlug, row.GroupTitle = gs, gt
 		row.OwnerKind, row.OwnerMemberID, row.Since, row.StepKind = kind, owner, at.Time, stepKind
 		round.At = ptr(pushedAt)
 		row.Round = round
 		return row, err
 	}, `
 		SELECT `+queueCols+`, COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.created_at, s.kind,
-			`+roundCols+`
-		FROM steps s`+queueFrom+roundJoin+`
+			`+groupCols+`, `+roundCols+`
+		FROM steps s`+queueFrom+groupJoin+roundJoin+`
 		WHERE s.ready = 1
 		  AND (s.owner_member_id = ?1 OR s.owner_kind = ?2 OR (?3 AND s.owner_kind IS NULL)) AND (?4 = 0 OR t.id = ?4)`,
 		memberID, pool, unassigned, taskID)
@@ -144,13 +157,15 @@ func (r Reader) Queue(ctx context.Context, memberID int64, pool string, unassign
 		var w Wait
 		var created Time
 		var due NullTime
-		row, err := scanQueue("ask", sc, &w.ID, &w.StepID, &w.Prompt, &w.CreatedBy, &created, &due)
+		var gs, gt string
+		row, err := scanQueue("ask", sc, &w.ID, &w.StepID, &w.Prompt, &w.CreatedBy, &created, &due, &gs, &gt)
 		w.Flavor, w.CreatedAt, w.Due = "ask", created.Time, ptr(due)
+		row.GroupSlug, row.GroupTitle = gs, gt
 		row.Wait, row.Since = w, created.Time
 		return row, err
 	}, `
-		SELECT `+queueCols+`, w.id, w.step_id, w.prompt, w.created_by, w.created_at, w.due
-		FROM waits w JOIN steps s ON s.id = w.step_id`+queueFrom+`
+		SELECT `+queueCols+`, w.id, w.step_id, w.prompt, w.created_by, w.created_at, w.due, `+groupCols+`
+		FROM waits w JOIN steps s ON s.id = w.step_id`+queueFrom+groupJoin+`
 		WHERE w.resolved_at IS NULL AND w.flavor = 'ask' AND t.state = 'active'
 		  AND EXISTS (SELECT 1 FROM wait_targets wt WHERE wt.wait_id = w.id AND (wt.member_id = ?1 OR wt.pool = ?2))
 		  AND (?3 = 0 OR t.id = ?3)`,

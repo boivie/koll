@@ -18,6 +18,8 @@ into `backups/` in the data directory.
 - A step put in front of a step in a group joins the group (`koll step add --before`, `koll wait`,
   pushback rework), so a no stays inside the change. Positions inside a group's run are refused, and
   a step command given a group names the step whose turn it is.
+- A group's state is read from its steps (not reached, under way, done, dropped), with its current
+  steps, its count and its gate's rounds; `koll next` says which group a step is in.
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;

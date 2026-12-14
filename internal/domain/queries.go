@@ -44,6 +44,11 @@ type QueueItem struct {
 
 	// running and ready: the round the step is in, if any.
 	Round *RoundView
+
+	// running, ready and ask: the group the step is in, by slug and title;
+	// "" for none. Its description is the spec the step is a part of.
+	Group      string
+	GroupTitle string
 }
 
 // Queue kinds.
@@ -157,6 +162,11 @@ func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 				it.Reason = "look, " + strings.TrimPrefix(it.Reason, "ready, ") + ": did it happen?"
 			}
 		}
+		if r.GroupSlug != "" && (r.Kind == QueueRunning || r.Kind == QueueReady) {
+			// The step is a part of something: its group says what.
+			it.Group, it.GroupTitle = r.GroupSlug, r.GroupTitle
+			it.Reason += fmt.Sprintf("; in %s (%s)", r.GroupSlug, r.GroupTitle)
+		}
 		if x := r.Round; x.Number > 0 && (r.Kind == QueueRunning || r.Kind == QueueReady) {
 			it.Round = &RoundView{Gate: x.Gate, Number: x.Number, By: q.handles[x.By], Note: x.Note, CommentID: x.CommentID}
 			if x.At != nil {
@@ -168,6 +178,7 @@ func (s *Service) Queue(ctx context.Context, actor Actor) ([]QueueItem, error) {
 		switch r.Kind {
 		case QueueAsk:
 			it.AskedBy, it.Prompt, it.WaitID = q.handles[r.Wait.CreatedBy], r.Wait.Prompt, r.Wait.ID
+			it.Group, it.GroupTitle = r.GroupSlug, r.GroupTitle
 			it.Reason = "asked by " + it.AskedBy
 			if r.Wait.Due != nil {
 				// An ask is due when it should be answered by.

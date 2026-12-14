@@ -1,8 +1,10 @@
 package domain
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/boivie/koll/internal/slug"
@@ -155,7 +157,7 @@ func groupNotAStep(path func(string) string, g store.Group, steps []store.Step, 
 			continue
 		}
 		all = append(all, path(st.Slug))
-		if st.State == StepRunning || st.State == StepWaiting || st.Ready || rs.heldGate(st) {
+		if isCurrent(st, rs.heldGate(st)) {
 			current = append(current, path(st.Slug))
 		}
 	}
@@ -289,4 +291,206 @@ func (s *Service) EditGroup(ctx context.Context, actor Actor, ref SectionRef, e 
 		return c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
 	})
 	return err
+}
+
+// Group states, worked out from a group's steps when the plan is read and
+// never stored.
+const (
+	GroupNotReached = "not_reached" // no step has had its turn
+	GroupUnderWay   = "under_way"   // a step has had its turn, and a step is unfinished
+	GroupDone       = "done"        // every step is finished, and one is done
+	GroupDropped    = "dropped"     // every step is dropped
+)
+
+// GroupView is a group as the plan is read: its spec, its steps, and where
+// it stands, worked out from them.
+type GroupView struct {
+	Group   store.Group
+	Section string   // its section's slug
+	Steps   []string // its steps' slugs, in plan order
+	State   string   // GroupNotReached, GroupUnderWay, GroupDone or GroupDropped
+	// Current are the slugs of the steps whose turn it is: running,
+	// waiting, ready or held.
+	Current []string
+	// Progress counts its steps as a task's progress does, leaving out the
+	// rework of rounds that are over, which fold away.
+	Progress Progress
+	// Rounds is how far its gate has gone round: 0 before any no, then the
+	// round under way (2 after the first no) and, once the group is
+	// finished, how many rounds it took. With more than one gate, the one
+	// that went round most.
+	Rounds int
+	// After are the slugs of the steps outside the group that its first
+	// steps come after: what the group comes after, in plan order.
+	After []string
+}
+
+// GroupField is a filled field of a step in a group: what the change has so
+// far, whichever step filled it.
+type GroupField struct {
+	Step string // the step's slug
+	FieldView
+}
+
+// isCurrent reports whether it is a step's turn: it is running or waiting,
+// ready, or a held gate.
+func isCurrent(st store.Step, held bool) bool {
+	return st.State == StepRunning || st.State == StepWaiting || (st.State == StepOpen && st.Ready) || held
+}
+
+// hadTurn reports whether a step's turn has come at some point: it is
+// current or done, or it started (a wait step or timer). A dropped step
+// whose turn never came, or an open one not reached, has not.
+func hadTurn(st StepView) bool {
+	return isCurrent(st.Step, st.Held) || st.Step.State == StepDone || st.Step.StartedAt != nil
+}
+
+// readGroups works out each group's state from its steps, in plan order.
+func (p *plan) readGroups(groups []store.Group) {
+	if len(groups) == 0 {
+		return
+	}
+	byID := map[int64]store.Group{}
+	for _, g := range groups {
+		byID[g.ID] = g
+	}
+	index := map[string]int{} // by step slug: its index in p.steps
+	at := map[int64]int{}     // by group id: its index in p.groups
+	var steps [][]StepView    // each group's steps, in plan order
+	for i, st := range p.steps {
+		index[st.Step.Slug] = i
+		id := st.Step.GroupID
+		if id == 0 {
+			continue
+		}
+		j, ok := at[id]
+		if !ok {
+			j, at[id] = len(p.groups), len(p.groups)
+			p.groups = append(p.groups, GroupView{Group: byID[id], Section: st.Section})
+			steps = append(steps, nil)
+		}
+		steps[j] = append(steps[j], st)
+	}
+	for i := range p.groups {
+		g := &p.groups[i]
+		ss := steps[i]
+		in := map[string]bool{}
+		for _, st := range ss {
+			in[st.Step.Slug] = true
+		}
+		var counted []store.Step
+		finished, done, turned, after := 0, false, false, map[string]bool{}
+		for _, st := range ss {
+			g.Steps = append(g.Steps, st.Step.Slug)
+			if isCurrent(st.Step, st.Held) {
+				g.Current = append(g.Current, st.Step.Slug)
+			}
+			if st.Step.State == StepDone || st.Step.State == StepDropped {
+				finished++
+			}
+			done = done || st.Step.State == StepDone
+			turned = turned || hadTurn(st)
+			if st.Round == nil || !st.Round.Over {
+				counted = append(counted, st.Step)
+			}
+			if n := len(st.Pushbacks); n > 0 {
+				g.Rounds = max(g.Rounds, n+1)
+			}
+			first := true
+			for _, a := range st.After {
+				first = first && !in[a]
+			}
+			if first {
+				for _, a := range st.After {
+					after[a] = true
+				}
+			}
+		}
+		g.Progress = progressOf(counted)
+		switch {
+		case finished == len(ss) && done:
+			g.State = GroupDone
+		case finished == len(ss):
+			g.State = GroupDropped
+		case turned:
+			g.State = GroupUnderWay
+		default:
+			g.State = GroupNotReached
+		}
+		for a := range after {
+			g.After = append(g.After, a)
+		}
+		slices.SortFunc(g.After, func(a, b string) int { return cmp.Compare(index[a], index[b]) })
+	}
+}
+
+// group is the group with this slug, if the plan has one.
+func (p *plan) group(sl string) (GroupView, bool) {
+	if sl == "" {
+		return GroupView{}, false
+	}
+	for _, g := range p.groups {
+		if g.Group.Slug == sl {
+			return g, true
+		}
+	}
+	return GroupView{}, false
+}
+
+// groupFields are the filled fields of the steps of group g other than the
+// step named except, in plan order: what the change has so far.
+func (p *plan) groupFields(g GroupView, except string) []GroupField {
+	var out []GroupField
+	for _, st := range p.steps {
+		if st.Group != g.Group.Slug || st.Step.Slug == except {
+			continue
+		}
+		for _, f := range st.Fields {
+			if f.Value != nil {
+				out = append(out, GroupField{Step: st.Step.Slug, FieldView: f})
+			}
+		}
+	}
+	return out
+}
+
+// GroupDetail is group-level inspect: the group's description, which is
+// the spec, what it comes after, and its steps in full with their rounds.
+type GroupDetail struct {
+	Board store.Board
+	Task  store.Task
+	Group GroupView
+	After []StepView // the steps outside it that its first steps come after
+	Steps []StepView // its steps, in plan order
+	Turns []TurnView // its gates' ended turns, in plan order
+}
+
+// GroupDetail answers group-level inspect for a group of a task on one of
+// the caller's boards.
+func (s *Service) GroupDetail(ctx context.Context, actor Actor, ref SectionRef) (GroupDetail, error) {
+	p, err := s.readPlan(ctx, actor, ref.task())
+	if err != nil {
+		return GroupDetail{}, err
+	}
+	g, ok := p.group(ref.Name)
+	if !ok {
+		return GroupDetail{}, Errorf(CodeNotFound, "task %s/%s has no group %q", ref.Board, ref.Task, ref.Name)
+	}
+	d := GroupDetail{Board: p.board, Task: p.task, Group: g}
+	gates := map[string]bool{}
+	for _, st := range p.steps {
+		if st.Group == g.Group.Slug {
+			d.Steps = append(d.Steps, st)
+			gates[st.Step.Slug] = true
+		}
+		if slices.Contains(g.After, st.Step.Slug) {
+			d.After = append(d.After, st)
+		}
+	}
+	for _, t := range p.turns {
+		if gates[t.Gate] {
+			d.Turns = append(d.Turns, t)
+		}
+	}
+	return d, nil
 }

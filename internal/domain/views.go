@@ -72,11 +72,13 @@ type DecisionView struct {
 	UpdatedAt time.Time
 }
 
-// SectionView is a section and its steps in order.
+// SectionView is a section and its steps in order, with the groups that
+// hold runs of them.
 type SectionView struct {
-	Slug  string
-	Title string
-	Steps []StepView
+	Slug   string
+	Title  string
+	Steps  []StepView
+	Groups []GroupView // in plan order: where each one's first step sits
 }
 
 // StepView is a step with its owner, claimant, after links and fields
@@ -84,6 +86,7 @@ type SectionView struct {
 type StepView struct {
 	Step       store.Step
 	Section    string
+	Group      string // the slug of the group it is in, or "" for none
 	Owner      string // a handle, human, agent, or "" for nobody
 	ClaimedBy  string
 	FinishedBy string // who completed or dropped it
@@ -158,14 +161,18 @@ type FieldView struct {
 }
 
 // StepDetail is step-level inspect: the step in full, and the outcomes
-// (state and fields) of the steps it comes after.
+// (state and fields) of the steps it comes after. For a step in a group it
+// is also the group, whose description is the spec of what the step is a
+// part of, and what the group's other steps have filled in so far.
 type StepDetail struct {
-	Board     store.Board
-	Task      store.Task
-	Step      StepView
-	After     []StepView
-	Waits     []WaitView     // every wait the step has had, oldest first
-	Artifacts []ArtifactView // the artifacts on the step, oldest first
+	Board       store.Board
+	Task        store.Task
+	Step        StepView
+	After       []StepView
+	Waits       []WaitView     // every wait the step has had, oldest first
+	Artifacts   []ArtifactView // the artifacts on the step, oldest first
+	Group       *GroupView     // the group the step is in, if any
+	GroupFields []GroupField   // the filled fields of the group's other steps, in plan order
 }
 
 // plan is a task's plan, read for a view.
@@ -176,6 +183,7 @@ type plan struct {
 	sections []store.Section
 	steps    []StepView
 	turns    []TurnView
+	groups   []GroupView // in plan order
 }
 
 func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan, error) {
@@ -220,6 +228,14 @@ func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan,
 	secSlug := map[int64]string{}
 	for _, x := range p.sections {
 		secSlug[x.ID] = x.Slug
+	}
+	groups, err := r.Groups(ctx, t.ID)
+	if err != nil {
+		return plan{}, err
+	}
+	groupSlug := map[int64]string{}
+	for _, g := range groups {
+		groupSlug[g.ID] = g.Slug
 	}
 	for _, st := range steps {
 		slugOf[st.ID] = st.Slug
@@ -266,7 +282,7 @@ func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan,
 			return plan{}, err
 		}
 		p.steps = append(p.steps, StepView{
-			Step: st, Section: secSlug[st.SectionID], Owner: owner, ClaimedBy: p.handles[st.ClaimedBy],
+			Step: st, Section: secSlug[st.SectionID], Group: groupSlug[st.GroupID], Owner: owner, ClaimedBy: p.handles[st.ClaimedBy],
 			FinishedBy: p.handles[st.FinishedBy],
 			CreatedBy:  p.handles[st.CreatedBy], After: after[st.ID], Fields: fieldsOf[st.ID], Params: params,
 			Wait: waitOf[st.ID], Overdue: overdue(st, now),
@@ -275,6 +291,7 @@ func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan,
 	if err := p.readRounds(ctx, r); err != nil {
 		return plan{}, err
 	}
+	p.readGroups(groups)
 	return p, nil
 }
 
@@ -442,6 +459,11 @@ func (s *Service) TaskView(ctx context.Context, actor Actor, ref TaskRef) (TaskV
 				sv.Steps = append(sv.Steps, st)
 			}
 		}
+		for _, g := range p.groups {
+			if g.Section == x.Slug {
+				sv.Groups = append(sv.Groups, g)
+			}
+		}
 		v.Sections = append(v.Sections, sv)
 	}
 	return v, nil
@@ -497,6 +519,10 @@ func (s *Service) StepDetail(ctx context.Context, actor Actor, ref SectionRef) (
 		if a.Step == ref.Name {
 			d.Artifacts = append(d.Artifacts, a)
 		}
+	}
+	if g, ok := p.group(d.Step.Group); ok {
+		d.Group = &g
+		d.GroupFields = p.groupFields(g, ref.Name)
 	}
 	return d, nil
 }
