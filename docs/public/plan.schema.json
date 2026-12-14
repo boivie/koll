@@ -105,6 +105,12 @@
                     }
                   }
                 },
+                "params": {
+                  "type": "object",
+                  "description": "Inputs set when the step is planned, read by whoever works or watches it, such as pr_url for the watcher of a wait step: what a machine needs to know goes here, not in the description. Keys are snake_case (one ending in _url holds one full http or https URL); values are one line of text (a number or a boolean is kept as its text). Koll never reads them. A timer has none.",
+                  "maxProperties": 20,
+                  "additionalProperties": { "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "boolean" }] }
+                },
                 "kind": {
                   "type": "string",
                   "enum": ["work", "wait", "timer"],
@@ -157,6 +163,12 @@
                             "optional": { "type": "boolean", "description": "Fields are required unless optional." }
                           }
                         }
+                      },
+                      "params": {
+                        "type": "object",
+                        "description": "Inputs the step is added with at each pushback, as a step's params.",
+                        "maxProperties": 20,
+                        "additionalProperties": { "anyOf": [{ "type": "string" }, { "type": "number" }, { "type": "boolean" }] }
                       },
                       "kind": {
                         "type": "string",

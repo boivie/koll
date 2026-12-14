@@ -19,6 +19,7 @@ type ReworkStep struct {
 	Description string     `json:"description,omitempty"`
 	Owner       string     `json:"owner,omitempty"`
 	Fields      []DocField `json:"fields,omitempty"`
+	Params      Params     `json:"params,omitempty"`
 	Kind        string     `json:"kind,omitempty"`
 	Within      string     `json:"within,omitempty"`
 	Every       string     `json:"every,omitempty"`
@@ -52,7 +53,13 @@ func (c *cmd) checkReworkStep(tc *taskCtx, rs ReworkStep) (ReworkStep, error) {
 	if _, err := checkFields(fieldDefs(rs.Fields)); err != nil {
 		return rs, err
 	}
-	if err := checkTimerShape(tm.kind, ownerKind, len(rs.Fields)); err != nil {
+	if rs.Params, err = checkParams(rs.Params); err != nil {
+		return rs, err
+	}
+	if len(rs.Params) == 0 {
+		rs.Params = nil
+	}
+	if err := checkTimerShape(tm.kind, ownerKind, len(rs.Fields), len(rs.Params)); err != nil {
 		return rs, err
 	}
 	if rs.Kind == StepKindWork {

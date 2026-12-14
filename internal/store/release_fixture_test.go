@@ -413,9 +413,10 @@ INSERT INTO wait_targets (wait_id, member_id, pool) VALUES
   (2, NULL, 'human');
 INSERT INTO comments (id, task_id, step_id, author_id, body, created_at) VALUES
   (1, 1, 2, 2, 'Two quotes so far; see the case file.', '2027-01-05T10:01:00.000000000Z');
-INSERT INTO steps (id, task_id, slug, section_id, position, title, state, owner_kind, owner_member_id, version, created_by, created_at, updated_at, rework) VALUES
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, owner_kind, owner_member_id, version, created_by, created_at, updated_at, rework, params) VALUES
   (3, 1, 'ask-the-neighbours', 1, 3, 'Ask the neighbours', 'dropped', 'member', 1, 1, 1,
-   '2027-01-05T10:02:00.000000000Z', '2027-01-05T10:03:00.000000000Z', '[{"title":"Ask again"}]');
+   '2027-01-05T10:02:00.000000000Z', '2027-01-05T10:03:00.000000000Z', '[{"title":"Ask again"}]',
+   '[{"key":"street","value":"Storgatan"}]');
 INSERT INTO pushbacks (id, task_id, gate_id, number, turn_started_at, pushed_back_at, pushed_back_by, comment_id, key) VALUES
   (1, 1, 2, 1, '2027-01-05T09:00:00.000000000Z', '2027-01-05T10:01:00.000000000Z', 2, 1, 'quote-7');
 INSERT INTO round_steps (step_id, pushback_id) VALUES

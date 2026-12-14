@@ -658,16 +658,32 @@ INSERT INTO attention (id, task_id, member_id, step_id, reason_kind, reason_text
 	}, 8)
 	ctx := context.Background()
 	r := Reader{q: db}
-	steps, err := r.Steps(ctx, 1)
-	if err != nil || len(steps) != 2 {
-		t.Fatalf("steps %v, %v", steps, err)
+	// Read as version 8 has them: Reader.Steps reads later columns too.
+	type row struct {
+		id           int64
+		slug, rework string
 	}
-	for _, s := range steps {
-		if s.Rework != "" {
-			t.Errorf("step %s has rework %q", s.Slug, s.Rework)
+	var got []row
+	rows, err := db.Query(`SELECT id, slug, COALESCE(rework, '') FROM steps ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for rows.Next() {
+		var x row
+		if err := rows.Scan(&x.id, &x.slug, &x.rework); err != nil {
+			t.Fatal(err)
 		}
-		if in, err := r.InRound(ctx, s.ID); err != nil || in {
-			t.Errorf("step %s in a round: %v, %v", s.Slug, in, err)
+		got = append(got, x)
+	}
+	if err := rows.Close(); err != nil || len(got) != 2 {
+		t.Fatalf("%d steps, %v", len(got), err)
+	}
+	for _, x := range got {
+		if x.rework != "" {
+			t.Errorf("step %s has rework %q", x.slug, x.rework)
+		}
+		if in, err := r.InRound(ctx, x.id); err != nil || in {
+			t.Errorf("step %s in a round: %v, %v", x.slug, in, err)
 		}
 	}
 	if x, err := r.Replacements(ctx, 1); err != nil || len(x) != 0 {
@@ -701,5 +717,44 @@ INSERT INTO replacements (step_id, by_id) VALUES (2, 1);`); err != nil {
 	if _, err := db.Exec(`INSERT INTO attention (task_id, member_id, step_id, reason_kind, source_history_id, created_at)
 		VALUES (1, 1, 2, 'pushed_back', 1, '` + at + `')`); err != nil {
 		t.Fatalf("a pushed_back item: %v", err)
+	}
+}
+
+// Migration 9 adds step params: a step from before has none, and a timer
+// takes none.
+func TestMigration9_StepParams(t *testing.T) {
+	const at = "2027-01-04T09:00:00.000000000Z"
+	db := migrateFrom(t, migrations, 8, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`
+INSERT INTO members (id, handle, display_name, kind, created_at) VALUES (1, 'ada', 'Ada', 'human', '` + at + `');
+INSERT INTO boards (id, slug, name, created_at) VALUES (1, 'home', 'Home', '` + at + `');
+INSERT INTO tasks (id, board_id, slug, title, state, driver_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'paint', 'Paint the house', 'active', 1, 1, '` + at + `', '` + at + `');
+INSERT INTO sections (id, task_id, slug, title, position) VALUES (1, 1, 'main', '', 1);
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, created_by, created_at, updated_at, rework) VALUES
+  (1, 1, 'order', 1, 1, 'Order paint', 'open', 1, '` + at + `', '` + at + `', '[{"title":"Order again"}]');
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, kind, due, created_by, created_at, updated_at) VALUES
+  (2, 1, 'dries', 1, 2, 'Paint dries', 'open', 'timer', '2027-02-01T00:00:00.000000000Z', 1, '` + at + `', '` + at + `');
+`); err != nil {
+			t.Fatal(err)
+		}
+	}, 9)
+	steps, err := Reader{q: db}.Steps(context.Background(), 1)
+	if err != nil || len(steps) != 2 {
+		t.Fatalf("steps %v, %v", steps, err)
+	}
+	for _, s := range steps {
+		if s.Params != "" {
+			t.Errorf("step %s has params %q", s.Slug, s.Params)
+		}
+	}
+	if steps[0].Rework != `[{"title":"Order again"}]` {
+		t.Errorf("rework %q", steps[0].Rework)
+	}
+	if _, err := db.Exec(`UPDATE steps SET params = '[{"key":"pr_url","value":"https://example.com/1"}]' WHERE id = 1`); err != nil {
+		t.Fatalf("params on a work step: %v", err)
+	}
+	if _, err := db.Exec(`UPDATE steps SET params = '[{"key":"x","value":"y"}]' WHERE id = 2`); err == nil {
+		t.Error("a timer took params")
 	}
 }

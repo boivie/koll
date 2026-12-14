@@ -322,6 +322,7 @@ type NewStep struct {
 	Due         string
 	Description string
 	Fields      []FieldDef
+	Params      Params
 	// Kind is work when empty. Within and Every are a wait step's, For and
 	// Until a timer's: see Timing.
 	Kind   string
@@ -412,7 +413,15 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := checkTimerShape(tm.kind, kind, len(ns.Fields)); err != nil {
+	if err := checkTimerShape(tm.kind, kind, len(ns.Fields), len(ns.Params)); err != nil {
+		return "", err
+	}
+	params, err := checkParams(ns.Params)
+	if err != nil {
+		return "", err
+	}
+	storedParams, err := encodeParams(params)
+	if err != nil {
 		return "", err
 	}
 	afterIDs, after, err := pc.afterList(0, ns.After)
@@ -429,7 +438,7 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	}
 	st := store.Step{TaskID: pc.task.ID, Slug: sl, SectionID: sec.ID, Position: len(pc.inSection(sec.ID)) + 1,
 		Title: title, Description: ns.Description, State: StepOpen, OwnerKind: kind, OwnerMemberID: ownerID,
-		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now, Rework: rework}
+		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now, Rework: rework, Params: storedParams}
 	tm.apply(pc.taskCtx, &st)
 	if st.ID, err = c.tx.InsertStep(c.ctx, st); err != nil {
 		return "", err
@@ -458,6 +467,9 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 		if data["rework"], err = reworkData(rework); err != nil {
 			return "", err
 		}
+	}
+	if len(params) > 0 {
+		data["params"] = params
 	}
 	if before.ID != 0 {
 		data["before"] = pc.itemPath(before.Slug)
@@ -743,7 +755,9 @@ func checkFields(defs []FieldDef) ([]store.Field, error) {
 
 // StepEdit changes a step; nil leaves a field as it is. An empty Owner
 // unassigns the step and an empty Due clears it; After and Fields replace
-// the whole list (a field whose key stays keeps its value). Version is the
+// the whole list (a field whose key stays keeps its value). Params set one
+// key each, in order, and an empty value removes its key; keys not named
+// keep their values, so a params edit needs no version. Version is the
 // step's version the caller last read: it is required to change the
 // description, which overwrites text, and checked whenever it is given.
 type StepEdit struct {
@@ -764,6 +778,7 @@ type StepEdit struct {
 	Until  *string
 	// Rework replaces the step's prepared rework; an empty list removes it.
 	Rework *[]ReworkStep
+	Params []Param
 	Reason string
 }
 
@@ -868,6 +883,24 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 			}
 			changed = append(changed, "rework")
 		}
+		params, err := paramsOf(st)
+		if err != nil {
+			return err
+		}
+		if len(e.Params) > 0 {
+			after, changes, err := editParams(params, e.Params)
+			if err != nil {
+				return err
+			}
+			if len(changes) > 0 {
+				params = after
+				if st.Params, err = encodeParams(params); err != nil {
+					return err
+				}
+				data["params"] = changes
+				changed = append(changed, "params")
+			}
+		}
 		fieldCount := -1 // the step's, unless the edit replaces them
 		if e.After != nil {
 			ids, names, err := pc.afterList(st.ID, *e.After)
@@ -936,7 +969,7 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 			}
 			fieldCount = len(current)
 		}
-		if err := checkTimerShape(kindOf(st), st.OwnerKind, fieldCount); err != nil {
+		if err := checkTimerShape(kindOf(st), st.OwnerKind, fieldCount, len(params)); err != nil {
 			return err
 		}
 		if len(changed) == 0 {

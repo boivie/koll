@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -72,6 +73,9 @@ func describe(kind string, d map[string]any) string {
 		out := fmt.Sprintf("edited step %s: %s", step, list("changed"))
 		if str("owner") != str("owner_before") {
 			out += fmt.Sprintf(" (owner %s, was %s)", owner("owner"), owner("owner_before"))
+		}
+		if ps, ok := d["params"].(map[string]any); ok && len(ps) > 0 {
+			out += "; " + paramChanges(ps)
 		}
 		return out
 	case "step.moved":
@@ -229,4 +233,29 @@ func oneLine(s string) string {
 		line += "…"
 	}
 	return line
+}
+
+// paramChanges says what a params edit did, key by key: pr_url …/212 →
+// …/219, repo acme/app (new), want removed.
+func paramChanges(ps map[string]any) string {
+	keys := make([]string, 0, len(ps))
+	for k := range ps {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		ch, _ := ps[k].(map[string]any)
+		before, had := ch["before"].(string)
+		after, has := ch["after"].(string)
+		switch {
+		case had && has:
+			out = append(out, fmt.Sprintf("%s %s → %s", k, before, after))
+		case has:
+			out = append(out, fmt.Sprintf("%s %s (new)", k, after))
+		default:
+			out = append(out, k+" removed")
+		}
+	}
+	return "params " + strings.Join(out, ", ")
 }

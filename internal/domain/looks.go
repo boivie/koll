@@ -15,13 +15,14 @@ import (
 // the next look, Due moves the due, Note records what was seen. On a work
 // step it adds a wait step in front of it: On is its title, Owner its owner
 // (the caller when empty), Until its first look and Due its due (Until when
-// empty).
+// empty), and Params its params: what its owner watches.
 type WaitSpec struct {
-	On    string
-	Until string // in any form when.Parse reads
-	Due   string
-	Owner string
-	Note  string
+	On     string
+	Until  string // in any form when.Parse reads
+	Due    string
+	Owner  string
+	Note   string
+	Params Params
 }
 
 // WaitStep is koll wait. On a wait step it says "not yet": the step waits
@@ -97,6 +98,9 @@ func (c *cmd) notYet(pc *planCtx, st store.Step, spec WaitSpec) error {
 	path := pc.itemPath(st.Slug)
 	if strings.TrimSpace(spec.On) != "" || strings.TrimSpace(spec.Owner) != "" {
 		return Errorf(CodeInvalid, "step %s is a wait step: koll wait on it says not yet (--until, --due, --note); --on and --owner add a wait in front of a work step", path)
+	}
+	if len(spec.Params) > 0 {
+		return Errorf(CodeInvalid, "step %s is a wait step: koll wait on it says not yet; change what it watches with koll step edit %s --param key=value", path, path)
 	}
 	var current *store.Wait
 	switch st.State {
@@ -226,6 +230,14 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 	if err := checkText("note", note, maxTextLen); err != nil {
 		return "", err
 	}
+	params, err := checkParams(spec.Params)
+	if err != nil {
+		return "", err
+	}
+	storedParams, err := encodeParams(params)
+	if err != nil {
+		return "", err
+	}
 	ownerHandle := strings.TrimSpace(spec.Owner)
 	if ownerHandle == "" {
 		ownerHandle = pc.me.Handle
@@ -245,7 +257,7 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 
 	st := store.Step{TaskID: pc.task.ID, Slug: sl, SectionID: work.SectionID, Title: title, State: StepWaiting,
 		OwnerKind: ownerKind, OwnerMemberID: ownerID, Due: &due, Kind: StepKindWait, StartedAt: &c.now,
-		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now}
+		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now, Params: storedParams}
 	if st.ID, err = c.tx.InsertStep(c.ctx, st); err != nil {
 		return "", err
 	}
@@ -264,6 +276,9 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 		"human_owned_by_agent": humanOwned && pc.isAgent(),
 	}
 	timingData(st, data)
+	if len(params) > 0 {
+		data["params"] = params
+	}
 	c.recordTask(pc.taskCtx, st.ID, "step.added", "", data)
 	added := data
 	id, err := c.tx.InsertWait(c.ctx, store.Wait{StepID: st.ID, Flavor: FlavorWait, WaitingOn: title, Until: &look,

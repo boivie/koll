@@ -12,6 +12,9 @@ into `backups/` in the data directory.
 
 ### Added
 
+- Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
+  such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
+  work and wait steps). Koll never reads them; one changes without touching the rest of the step.
 - `koll skill` prints an agent skill (`SKILL.md`) that tells an AI agent when to use koll and to learn
   it from `koll --help` first; install it where your agent finds skills.
 - A task marked done or abandoned late can say when it really finished (`at` on

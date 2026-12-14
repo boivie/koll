@@ -67,6 +67,7 @@ type DocStep struct {
 	After       []string   `json:"after"`
 	Due         string     `json:"due"`
 	Fields      []DocField `json:"fields"`
+	Params      Params     `json:"params"`
 	Kind        string     `json:"kind"`
 	Within      string     `json:"within"`
 	Every       string     `json:"every"`
@@ -159,10 +160,8 @@ func ParseDocument(raw []byte) (Document, error) {
 	if err := json.Unmarshal(b, &d); err != nil {
 		return Document{}, Errorf(CodeInvalid, "the plan document cannot be read: %s", err)
 	}
-	if m, ok := v.(map[string]any); ok {
-		for k := range m {
-			d.keys = append(d.keys, k)
-		}
+	if m, ok := v.(mapping); ok {
+		d.keys = append(d.keys, m.keys...)
 		sort.Strings(d.keys)
 	}
 	return d, nil
@@ -188,17 +187,19 @@ func plain(n *yaml.Node, loc string, problems *[]FieldError) any {
 		}
 		return out
 	case yaml.MappingNode:
-		out := map[string]any{}
+		out := mapping{vals: map[string]any{}}
 		for i := 0; i+1 < len(n.Content); i += 2 {
 			k := n.Content[i].Value
 			at := k
 			if loc != "" {
 				at = loc + "." + k
 			}
-			if _, dup := out[k]; dup {
+			if _, dup := out.vals[k]; dup {
 				*problems = append(*problems, FieldError{Location: at, Message: fmt.Sprintf("%q is given twice", k)})
+			} else {
+				out.keys = append(out.keys, k)
 			}
-			out[k] = plain(n.Content[i+1], at, problems)
+			out.vals[k] = plain(n.Content[i+1], at, problems)
 		}
 		return out
 	}
@@ -217,6 +218,36 @@ func plain(n *yaml.Node, loc string, problems *[]FieldError) any {
 		}
 	}
 	return n.Value
+}
+
+// mapping is a YAML mapping with its keys in the order written, which JSON
+// keeps: a step's params are kept in the order the document gives them.
+type mapping struct {
+	keys []string
+	vals map[string]any
+}
+
+func (m mapping) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, k := range m.keys {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		kj, err := json.Marshal(k)
+		if err != nil {
+			return nil, err
+		}
+		vj, err := json.Marshal(m.vals[k])
+		if err != nil {
+			return nil, err
+		}
+		b.Write(kj)
+		b.WriteByte(':')
+		b.Write(vj)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
 }
 
 // schemaProblems lists every leaf of a schema mismatch with where it is.
@@ -245,6 +276,35 @@ func schemaProblems(ve *jsonschema.ValidationError) []FieldError {
 		}
 		return out[i].Message < out[j].Message
 	})
+	return joinWants(out)
+}
+
+// joinWants makes one problem of the type mismatches anyOf reports at one
+// place, one per type it takes: got array, want boolean, number or string.
+func joinWants(ps []FieldError) []FieldError {
+	var out []FieldError
+	for i := 0; i < len(ps); {
+		got, want, ok := strings.Cut(ps[i].Message, ", want ")
+		j := i + 1
+		wants := []string{want}
+		for ok && j < len(ps) && ps[j].Location == ps[i].Location {
+			g, w, ok2 := strings.Cut(ps[j].Message, ", want ")
+			if !ok2 || g != got {
+				break
+			}
+			wants = append(wants, w)
+			j++
+		}
+		if j-i < 2 {
+			out = append(out, ps[i])
+			i++
+			continue
+		}
+		last := len(wants) - 1
+		out = append(out, FieldError{Location: ps[i].Location,
+			Message: got + ", want " + strings.Join(wants[:last], ", ") + " or " + wants[last]})
+		i = j
+	}
 	return out
 }
 
@@ -437,12 +497,15 @@ func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (doc
 		if _, err := checkFields(fieldDefs(st.Fields)); dc.add(s.loc+".fields", err) != nil {
 			return dp, err
 		}
+		if _, err := checkParams(st.Params); dc.add(s.loc+".params", err) != nil {
+			return dp, err
+		}
 		if err == nil {
 			ownerKind, _, _, _ := c.owner(tc, st.Owner)
 			if ownerKind == "" && st.Owner != "" {
 				ownerKind = "member" // an owner the check above refused
 			}
-			if err := dc.add(s.loc+".kind", checkTimerShape(tm.kind, ownerKind, len(st.Fields))); err != nil {
+			if err := dc.add(s.loc+".kind", checkTimerShape(tm.kind, ownerKind, len(st.Fields), len(st.Params))); err != nil {
 				return dp, err
 			}
 			if tm.kind == StepKindTimer && len(st.Rework) > 0 {
@@ -579,7 +642,7 @@ func (c *cmd) applyPlan(pc *planCtx, dp docPlan, skipFirst bool, reason string) 
 		st := s.step
 		ns := NewStep{
 			Title: st.Title, Slug: s.slug, Section: dp.sections[s.sec].slug, Position: pos, After: st.After,
-			Owner: st.Owner, Due: st.Due, Description: st.Description, Fields: fieldDefs(st.Fields),
+			Owner: st.Owner, Due: st.Due, Description: st.Description, Fields: fieldDefs(st.Fields), Params: st.Params,
 			Kind: st.Kind, Within: st.Within, Every: st.Every, For: st.For, Until: st.Until, Rework: st.Rework, Reason: reason,
 		}
 		if _, err := c.addStep(pc, ns); err != nil {

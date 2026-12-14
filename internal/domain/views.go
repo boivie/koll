@@ -90,6 +90,7 @@ type StepView struct {
 	CreatedBy  string
 	After      []string // slugs of the steps it comes after
 	Fields     []FieldView
+	Params     Params    // its inputs, in order
 	Wait       *WaitView // the current wait, while the step is waiting
 	Overdue    bool      // a wait step past its due, still to happen
 
@@ -260,11 +261,15 @@ func (s *Service) readPlan(ctx context.Context, actor Actor, ref TaskRef) (plan,
 		if owner == "member" {
 			owner = p.handles[st.OwnerMemberID]
 		}
+		params, err := paramsOf(st)
+		if err != nil {
+			return plan{}, err
+		}
 		p.steps = append(p.steps, StepView{
 			Step: st, Section: secSlug[st.SectionID], Owner: owner, ClaimedBy: p.handles[st.ClaimedBy],
 			FinishedBy: p.handles[st.FinishedBy],
-			CreatedBy:  p.handles[st.CreatedBy], After: after[st.ID], Fields: fieldsOf[st.ID], Wait: waitOf[st.ID],
-			Overdue: overdue(st, now),
+			CreatedBy:  p.handles[st.CreatedBy], After: after[st.ID], Fields: fieldsOf[st.ID], Params: params,
+			Wait: waitOf[st.ID], Overdue: overdue(st, now),
 		})
 	}
 	if err := p.readRounds(ctx, r); err != nil {

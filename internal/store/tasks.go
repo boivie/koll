@@ -75,7 +75,9 @@ type Step struct {
 	// for none. UpdateStep clears it with the claim.
 	SessionID int64
 	// Rework is the step's prepared rework as JSON, "" when it has none.
-	Rework    string
+	Rework string
+	// Params are the step's params as JSON, "" when it has none.
+	Params    string
 	Version   int
 	CreatedBy int64
 	CreatedAt time.Time
@@ -272,7 +274,7 @@ const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.
 	COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.due, COALESCE(s.claimed_by, 0), s.claimed_at,
 	COALESCE(s.finished_by, 0), s.finished_at, s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at,
 	s.kind, s.started_at, COALESCE(s.within, ''), COALESCE(s.every, ''), COALESCE(s.time_zone, ''), s.overdue_at, COALESCE(s.session_id, 0),
-	COALESCE(s.rework, '')`
+	COALESCE(s.rework, ''), COALESCE(s.params, '')`
 
 func scanStep(sc scanner) (Step, error) {
 	var s Step
@@ -280,7 +282,7 @@ func scanStep(sc scanner) (Step, error) {
 	var created, updated Time
 	err := sc.Scan(&s.ID, &s.TaskID, &s.Slug, &s.SectionID, &s.Position, &s.Title, &s.Description, &s.State,
 		&s.OwnerKind, &s.OwnerMemberID, &due, &s.ClaimedBy, &claimed, &s.FinishedBy, &finished, &s.DropReason, &s.Ready, &s.Version,
-		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone, &overdue, &s.SessionID, &s.Rework)
+		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone, &overdue, &s.SessionID, &s.Rework, &s.Params)
 	s.Due, s.ClaimedAt, s.FinishedAt, s.StartedAt, s.OverdueAt = ptr(due), ptr(claimed), ptr(finished), ptr(started), ptr(overdue)
 	s.CreatedAt, s.UpdatedAt = created.Time, updated.Time
 	return s, err
@@ -309,11 +311,11 @@ func (r Reader) StepByID(ctx context.Context, id int64) (Step, error) {
 func (tx *Tx) InsertStep(ctx context.Context, s Step) (int64, error) {
 	res, err := tx.tx.ExecContext(ctx, `
 		INSERT INTO steps (task_id, slug, section_id, position, title, description, state, owner_kind,
-			owner_member_id, due, version, created_by, created_at, updated_at, kind, started_at, within, every, time_zone, rework)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			owner_member_id, due, version, created_by, created_at, updated_at, kind, started_at, within, every, time_zone, rework, params)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.TaskID, s.Slug, s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
 		nullInt(s.OwnerMemberID), null(s.Due), s.Version, s.CreatedBy, T(s.CreatedAt), T(s.UpdatedAt),
-		kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullString(s.Rework))
+		kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullString(s.Rework), nullString(s.Params))
 	if err != nil {
 		return 0, fmt.Errorf("insert step: %w", err)
 	}
@@ -329,11 +331,11 @@ func (tx *Tx) UpdateStep(ctx context.Context, s Step) error {
 	return tx.exec(ctx, "update step", `
 		UPDATE steps SET section_id = ?, position = ?, title = ?, description = ?, state = ?, owner_kind = ?,
 			owner_member_id = ?, due = ?, claimed_by = ?, claimed_at = ?, finished_by = ?, finished_at = ?,
-			drop_reason = ?, version = ?, updated_at = ?, kind = ?, started_at = ?, within = ?, every = ?, time_zone = ?, session_id = ?, rework = ?
+			drop_reason = ?, version = ?, updated_at = ?, kind = ?, started_at = ?, within = ?, every = ?, time_zone = ?, session_id = ?, rework = ?, params = ?
 		WHERE id = ?`,
 		s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
 		nullInt(s.OwnerMemberID), null(s.Due), nullInt(s.ClaimedBy), null(s.ClaimedAt), nullInt(s.FinishedBy), null(s.FinishedAt), s.DropReason, s.Version,
-		T(s.UpdatedAt), kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullInt(s.SessionID), nullString(s.Rework), s.ID)
+		T(s.UpdatedAt), kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullInt(s.SessionID), nullString(s.Rework), nullString(s.Params), s.ID)
 }
 
 // kindOrWork is a step's kind as stored: a step written without one is work.

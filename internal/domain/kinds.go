@@ -128,7 +128,7 @@ func (c *cmd) newTiming(tc *taskCtx, t Timing) (timing, error) {
 
 // checkTimerShape refuses what a timer cannot have: an owner or fields,
 // since the clock completes it.
-func checkTimerShape(kind, ownerKind string, fields int) error {
+func checkTimerShape(kind, ownerKind string, fields, params int) error {
 	if kind != StepKindTimer {
 		return nil
 	}
@@ -137,6 +137,9 @@ func checkTimerShape(kind, ownerKind string, fields int) error {
 	}
 	if fields > 0 {
 		return Errorf(CodeInvalid, "a timer has no fields: the clock completes it")
+	}
+	if params > 0 {
+		return errParamsOnTimer()
 	}
 	return nil
 }

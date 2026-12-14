@@ -180,6 +180,9 @@ ALTER TABLE attention_new RENAME TO attention;
 CREATE INDEX attention_open_task ON attention(task_id) WHERE cleared_at IS NULL;
 CREATE INDEX attention_open_member ON attention(member_id, task_id) WHERE cleared_at IS NULL;
 `},
+	{Version: 9, Name: "step params", SQL: `
+ALTER TABLE steps ADD COLUMN params TEXT CHECK (kind <> 'timer' OR params IS NULL);
+`},
 }
 
 // asksHaveDues is migration 6: asks get a due, reported once when it

@@ -317,7 +317,7 @@ func (c *cmd) addRework(pc *planCtx, gate store.Step, p store.Pushback, list []R
 			return nil, nil, err
 		}
 		ns := NewStep{Title: r.Title, Slug: sl, Section: sec.Slug, Position: pc.stepByID(gate.ID).Position,
-			Owner: r.Owner, Description: r.Description, Fields: fieldDefs(r.Fields),
+			Owner: r.Owner, Description: r.Description, Fields: fieldDefs(r.Fields), Params: r.Params,
 			Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For,
 			working: true, extra: map[string]any{"round": p.Number + 1, "before": pc.itemPath(gate.Slug)}}
 		if last.ID != 0 {

@@ -176,7 +176,9 @@ CREATE TABLE sections (
 -- the due or reopening the step clears it. session_id is the task session
 -- a running step was claimed under, if any. rework is the step's prepared
 -- rework, the steps every pushback of it adds in front of it: a JSON list of
--- step definitions, NULL when it has none.
+-- step definitions, NULL when it has none. params are the step's inputs,
+-- set by whoever plans it and never read by Koll: a JSON list of {key,
+-- value} in the order written, NULL when it has none; a timer has none.
 CREATE TABLE steps (
     id              INTEGER PRIMARY KEY,
     task_id         INTEGER NOT NULL REFERENCES tasks(id),
@@ -210,6 +212,7 @@ CREATE TABLE steps (
     overdue_at      TEXT,
     session_id      INTEGER REFERENCES task_sessions(id),
     rework          TEXT,
+    params          TEXT    CHECK (kind <> 'timer' OR params IS NULL),
     UNIQUE (task_id, slug),
     CHECK ((owner_kind = 'member') = (owner_member_id IS NOT NULL))
 ) STRICT;
