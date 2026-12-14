@@ -1,0 +1,119 @@
+victor$ koll task create -f -
+created work/fix-login-form (active, driver victor, version 1)
+section work/fix-login-form/commits · Commits
+  group work/fix-login-form/validate · Validate the form on the server · under way, 0 of 3
+    work/fix-login-form/validate-implement · Implement it · open, ready · owner claude
+    work/fix-login-form/validate-open-the-pr · Polish and open the PR · open · owner victor · after work/fix-login-form/validate-implement
+      to fill: pr_url
+    work/fix-login-form/validate-pr-merged · PR merged · wait step · open · owner github · after work/fix-login-form/validate-open-the-pr · within 2d · on no: Address the review (claude)
+  group work/fix-login-form/errors · Show the errors next to the fields · not reached · 3 steps
+  group work/fix-login-form/tests · Browser tests for the form · not reached · 3 steps
+
+claude$ koll complete fix-login-form/validate-implement
+completed work/fix-login-form/validate-implement
+
+victor$ koll complete fix-login-form/validate-open-the-pr --field pr_url=https://github.com/acme/app/pull/212
+completed work/fix-login-form/validate-open-the-pr
+
+# 4h later (the review comes), now 2027-03-01T13:00:00Z: the scheduler ended 0 wait(s)
+
+github$ koll pushback work/fix-login-form/validate-pr-merged --note "Changes requested" --key 881
+pushed back work/fix-login-form/validate-pr-merged: turn 1 ended in no
+round 2, in front of it:
+  work/fix-login-form/validate-address-the-review
+its turn comes again when they are done
+
+claude$ koll plan export fix-login-form
+# work/fix-login-form, active, 2 of 10 steps done.
+# Where each step stands is in comments; koll task create -f reads the rest,
+# and makes every step open again.
+board: work
+title: Fix the login form
+slug: fix-login-form
+driver: victor
+sections:
+  - slug: commits
+    title: Commits
+    steps:
+      # group, under way, 2 of 4
+      - slug: validate
+        title: Validate the form on the server
+        description: |
+          Check the email and password in the handler before the session is
+          made; model it on the signup handler. Gate: go test ./auth green.
+        steps:
+          # done by claude
+          - slug: implement
+            title: Implement it
+            description: 'Done when: the gate is green and the change is one commit.'
+            owner: claude
+          # done by victor
+          # pr_url: https://github.com/acme/app/pull/212
+          - slug: open-the-pr
+            title: Polish and open the PR
+            owner: victor
+            fields:
+              - {key: pr_url}
+          # open, ready; round 2 of validate-pr-merged
+          - slug: address-the-review
+            title: Address the review
+            owner: claude
+            after: []
+          # open; came back no 1 time
+          - slug: pr-merged
+            title: PR merged
+            description: 'Done when: merged. Changes requested: push back with the review''s link.'
+            kind: wait
+            owner: github
+            after: [validate-open-the-pr, validate-address-the-review]
+            within: 2d
+            rework:
+              - title: Address the review
+                owner: claude
+      # group, not reached
+      - slug: errors
+        title: Show the errors next to the fields
+        description: The handler's errors name a field; show each under it.
+        steps:
+          # open
+          - slug: implement
+            title: Implement it
+            owner: claude
+            after: [validate-pr-merged]
+          # open
+          - slug: open-the-pr
+            title: Polish and open the PR
+            owner: victor
+            fields:
+              - {key: pr_url}
+          # open
+          - slug: pr-merged
+            title: PR merged
+            kind: wait
+            owner: github
+            within: 2d
+            rework:
+              - title: Address the review
+                owner: claude
+      # group, not reached
+      - slug: tests
+        title: Browser tests for the form
+        steps:
+          # open
+          - slug: implement
+            title: Implement it
+            owner: claude
+            after: [errors-pr-merged]
+          # open
+          - slug: open-the-pr
+            title: Polish and open the PR
+            owner: victor
+            fields:
+              - {key: pr_url}
+          # open
+          - slug: pr-merged
+            title: PR merged
+            kind: wait
+            owner: github
+            within: 2d
+

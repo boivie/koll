@@ -8,6 +8,10 @@ or stdin (`-f -`):
   document's `board`).
 - `koll plan apply <task> -f plan.yaml --reason "…"` adds the document's
   sections and steps to the task. It takes only `sections`.
+- `koll plan export <task>` prints a task's whole plan as a document, with
+  where each step stands in comments: read a large plan in one piece, or
+  give it to `koll task create -f` (after changing its `slug`) to plan a
+  copy anew. It makes the same plan there, with every step open again.
 
 The document is checked as a whole before anything changes: a document with
 mistakes changes nothing and is refused (`invalid`) with every mistake

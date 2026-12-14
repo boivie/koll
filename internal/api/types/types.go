@@ -445,6 +445,12 @@ type GroupDetail struct {
 	Turns     []TurnLine    `json:"turns" doc:"Its gates' ended turns, in plan order."`
 }
 
+// PlanExport is GET /boards/{board}/tasks/{task}/plan: the task's whole
+// plan as a plan document.
+type PlanExport struct {
+	Document string `json:"document" doc:"The plan document (YAML): valid input to task create, with where each step stands in comments."`
+}
+
 // CreateGroup is POST /boards/{board}/tasks/{task}/groups: wrap a run of
 // steps that sit together in one section, in no group, in a new group.
 type CreateGroup struct {

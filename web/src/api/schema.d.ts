@@ -704,7 +704,8 @@ export interface paths {
       path?: never;
       cookie?: never;
     };
-    get?: never;
+    /** A task's whole plan as a plan document, with where each step stands in comments */
+    get: operations['export-plan'];
     put?: never;
     /** Add a plan document's sections and steps to a task; a section the task has is appended to */
     post: operations['apply-plan'];
@@ -2002,6 +2003,10 @@ export interface components {
       key: string;
       /** @description One line of text. */
       value: string;
+    };
+    PlanExport: {
+      /** @description The plan document (YAML): valid input to task create, with where each step stands in comments. */
+      document: string;
     };
     Progress: {
       /**
@@ -4989,6 +4994,38 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['TaskPeople'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'export-plan': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        board: string;
+        task: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['PlanExport'];
         };
       };
       /** @description Error */

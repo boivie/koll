@@ -103,6 +103,13 @@ still a step and the plan reads as one row per thing
   --description "<the spec>" --reason "…"`. They keep their slugs and
   their order; move a step out of the run first if one sits between them.
 
+**Read a large plan whole.** `koll plan export <task>` prints every
+section, group and step as a plan document, with each step's state and
+filled fields in comments: use it to review a plan of several parts before
+reshaping it, or as the start of a plan for similar work. Reshape the task
+itself with its commands (`koll group wrap`, `koll step move`, `koll step
+edit`, `koll plan apply` for what is new): exporting changes nothing.
+
 **Set owners.** Own a step yourself when you will do it, give it to `agent`
 when any agent may, to a person or `human` when it needs a human (a phone
 call, a payment, a judgement). A step nobody owns is offered to every

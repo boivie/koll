@@ -649,7 +649,7 @@ koll group wrap acme/login-fix "Validate the form on the server" --steps write-v
 
 ## koll plan
 
-Add sections and steps to a task from a plan document
+Add sections and steps to a task from a plan document, or export its plan as one
 
 ### koll plan apply
 
@@ -670,6 +670,21 @@ koll plan apply house/paint-the-house -f - --reason "add the wait for quotes" < 
 | ---- | ----------- |
 | `-f, --file string` | the plan document, YAML or JSON; - reads stdin |
 | `--reason string` | why the plan changes (required from agents) |
+
+### koll plan export
+
+```text
+koll plan export <task>
+```
+
+Print a task's whole plan as a plan document (YAML): its brief, sections, groups and steps, with owners, after links, dues, fields, params and prepared rework, so a large plan can be read in one piece or refactored. Where each step stands (its state, who finished it, the round it is in, the fields it filled) is in YAML comments. Rework a pushback added is in the plan as ordinary steps.
+
+The document is valid input to `koll task create -f` and makes the same plan there, with every step open again: change its slug (and board) to make a copy, or edit it to plan the rest of a task anew. It does not change the task it came from; to add to that, write the new sections and steps in a document of their own and `koll plan apply` it.
+
+```text
+# Save it to a file to read or edit; koll task create -f makes a copy from it
+koll plan export acme/login-fix
+```
 
 ## koll section
 

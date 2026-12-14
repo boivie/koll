@@ -40,6 +40,8 @@ into `backups/` in the data directory.
   after the session ends.
 - `koll group wrap <task> <title> --steps a,b,c` wraps a run of steps a plan already has in a new
   group, for a plan that started flat and grew; the steps keep their slugs and `after` links.
+- `koll plan export <task>` prints a task's whole plan as a plan document, with where each step
+  stands in comments; given to `koll task create -f` it makes the same plan, every step open again.
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;

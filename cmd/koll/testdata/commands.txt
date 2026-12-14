@@ -35,6 +35,7 @@ koll needs
 koll next [--wait duration]
 koll plan
 koll plan apply <task> [--file string, --reason string]
+koll plan export <task>
 koll pushback <gate> [--hold bool, --key string, --note string]
 koll release <step>
 koll reopen <step> [--reason string]

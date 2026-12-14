@@ -134,3 +134,18 @@ func TestGroupsWrap(t *testing.T) {
 	h.koll("claude", "group", "wrap", "fix-signup-form", "Everything", "--steps", "open-validation-pr,changelog", "--reason", "r")
 	h.golden("groups-wrap")
 }
+
+// Exporting a task's plan: a plan document with where each step stands in
+// comments.
+func TestPlanExport(t *testing.T) {
+	h := newHarness(t)
+	h.member("claude", domain.KindAgent, "work")
+	h.member("github", domain.KindAgent, "work")
+	h.okIn("victor", groupsPlan, "task", "create", "-f", "-")
+	h.ok("claude", "complete", "fix-login-form/validate-implement")
+	h.ok("victor", "complete", "fix-login-form/validate-open-the-pr", "--field", "pr_url=https://github.com/acme/app/pull/212")
+	h.later(4*time.Hour, "the review comes")
+	h.ok("github", "pushback", "work/fix-login-form/validate-pr-merged", "--note", "Changes requested", "--key", "881")
+	h.ok("claude", "plan", "export", "fix-login-form")
+	h.golden("plan-export")
+}

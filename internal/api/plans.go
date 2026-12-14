@@ -104,6 +104,21 @@ func (s *server) registerPlans(a huma.API) {
 	})
 
 	huma.Register(a, huma.Operation{
+		OperationID: "export-plan", Method: http.MethodGet, Path: taskBase + "/plan",
+		Summary: "A task's whole plan as a plan document, with where each step stands in comments",
+		Tags:    []string{"tasks"},
+	}, func(ctx context.Context, in *struct {
+		Board string `path:"board"`
+		Task  string `path:"task"`
+	}) (*body[types.PlanExport], error) {
+		doc, err := s.svc.ExportPlan(ctx, actor(ctx), domain.TaskRef{Board: in.Board, Task: in.Task})
+		if err != nil {
+			return nil, s.fail(err)
+		}
+		return out(types.PlanExport{Document: doc}), nil
+	})
+
+	huma.Register(a, huma.Operation{
 		OperationID: "apply-plan", Method: http.MethodPost, Path: taskBase + "/plan",
 		Summary:     "Add a plan document's sections and steps to a task; a section the task has is appended to",
 		Tags:        []string{"tasks"},
