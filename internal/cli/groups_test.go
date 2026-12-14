@@ -97,3 +97,40 @@ func TestGroups(t *testing.T) {
 	h.ok("victor", "log", "fix-login-form")
 	h.golden("groups")
 }
+
+// flatPlan started flat: one commit's handoffs as plain steps, and a
+// changelog step after them.
+const flatPlan = `board: work
+title: Fix the signup form
+slug: fix-signup-form
+driver: victor
+sections:
+  - slug: work
+    title: Work
+    steps:
+      - { slug: write-validation, title: Validate the email, owner: claude }
+      - { slug: open-validation-pr, title: Polish and open the PR, owner: victor, after: [write-validation], fields: [{ key: pr_url }] }
+      - { slug: validation-pr-merged, title: PR merged, kind: wait, owner: github, within: 2d, after: [open-validation-pr] }
+      - { slug: changelog, title: Update the changelog, owner: claude, after: [validation-pr-merged] }
+`
+
+// Wrapping a run of steps a flat plan already has in a group: they keep
+// their slugs and after links; a step in the way is named.
+func TestGroupsWrap(t *testing.T) {
+	h := newHarness(t)
+	h.member("claude", domain.KindAgent, "work")
+	h.member("github", domain.KindAgent, "work")
+	h.okIn("victor", flatPlan, "task", "create", "-f", "-")
+	h.note("The steps to wrap sit together in one section.")
+	h.koll("claude", "group", "wrap", "fix-signup-form", "Validate the email", "--steps", "write-validation,validation-pr-merged", "--reason", "one change")
+	h.koll("claude", "group", "wrap", "fix-signup-form", "Validate the email", "--reason", "one change")
+	h.ok("claude", "group", "wrap", "fix-signup-form", "Validate the email on the server",
+		"--slug", "validation", "--steps", "write-validation,open-validation-pr,validation-pr-merged",
+		"--description", "Reject an empty or malformed email in the handler. Done when: the PR is merged.",
+		"--reason", "one change, three handoffs")
+	h.ok("claude", "show", "fix-signup-form")
+	h.ok("claude", "show", "fix-signup-form/write-validation")
+	h.note("Groups do not nest.")
+	h.koll("claude", "group", "wrap", "fix-signup-form", "Everything", "--steps", "open-validation-pr,changelog", "--reason", "r")
+	h.golden("groups-wrap")
+}

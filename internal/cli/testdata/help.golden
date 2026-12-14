@@ -45,7 +45,7 @@ Groups:
   decision                Record a task's lasting facts and choices
   driver                  Change who answers for a task as a whole
   field                   Fill a step's fields
-  group                   Change a group of steps
+  group                   Wrap steps in a group, and change a group
   plan                    Add sections and steps to a task from a plan document
   section                 Organize a task's plan into sections
   session                 Work on one task from this directory: start, show and end a task session
@@ -287,7 +287,7 @@ Groups:
   decision                Record a task's lasting facts and choices
   driver                  Change who answers for a task as a whole
   field                   Fill a step's fields
-  group                   Change a group of steps
+  group                   Wrap steps in a group, and change a group
   plan                    Add sections and steps to a task from a plan document
   section                 Organize a task's plan into sections
   session                 Work on one task from this directory: start, show and end a task session

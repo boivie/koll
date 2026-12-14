@@ -523,6 +523,15 @@ func (s *server) registerTasks(a huma.API) {
 			return s.group(ctx, in.ref(), nil)
 		})
 
+	huma.Register(a, created(taskOp("create-group", http.MethodPost, "/groups", "Wrap a run of a section's steps in a new group")),
+		func(ctx context.Context, in *taskInput[types.CreateGroup]) (*body[types.GroupDetail], error) {
+			b := in.Body
+			sl, err := s.svc.WrapGroup(ctx, actor(ctx), in.ref(), domain.NewGroup{
+				Title: b.Title, Slug: b.Slug, Description: b.Description, Steps: b.Steps, Reason: b.Reason,
+			})
+			return s.group(ctx, domain.SectionRef{Board: in.Board, Task: in.Task, Name: sl}, err)
+		})
+
 	huma.Register(a, taskOp("update-group", http.MethodPatch, "/groups/{group}", "Change a group's title or description"),
 		func(ctx context.Context, in *groupInput[types.UpdateGroup]) (*body[types.GroupDetail], error) {
 			b := in.Body

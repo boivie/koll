@@ -1,0 +1,52 @@
+victor$ koll task create -f -
+created work/fix-signup-form (active, driver victor, version 1)
+section work/fix-signup-form/work · Work
+  work/fix-signup-form/write-validation · Validate the email · open, ready · owner claude
+  work/fix-signup-form/open-validation-pr · Polish and open the PR · open · owner victor · after work/fix-signup-form/write-validation
+    to fill: pr_url
+  work/fix-signup-form/validation-pr-merged · PR merged · wait step · open · owner github · after work/fix-signup-form/open-validation-pr · within 2d
+  work/fix-signup-form/changelog · Update the changelog · open · owner claude · after work/fix-signup-form/validation-pr-merged
+
+# The steps to wrap sit together in one section.
+
+claude$ koll group wrap fix-signup-form "Validate the email" --steps write-validation,validation-pr-merged --reason "one change"
+stderr| error (invalid): work/fix-signup-form/open-validation-pr sits between the steps to wrap: a group's steps sit together, so wrap it too, or move it out of the run with koll step move
+[exit 2]
+
+claude$ koll group wrap fix-signup-form "Validate the email" --reason "one change"
+stderr| error: name the steps to wrap: --steps <step>,…
+[exit 2]
+
+claude$ koll group wrap fix-signup-form "Validate the email on the server" --slug validation --steps write-validation,open-validation-pr,validation-pr-merged --description "Reject an empty or malformed email in the handler. Done when: the PR is merged." --reason "one change, three handoffs"
+added group work/fix-signup-form/validation · Validate the email on the server, holding:
+  work/fix-signup-form/write-validation · Validate the email
+  work/fix-signup-form/open-validation-pr · Polish and open the PR
+  work/fix-signup-form/validation-pr-merged · PR merged
+
+claude$ koll show fix-signup-form
+work/fix-signup-form · Fix the signup form
+state active · driver victor · version 1
+summary: none
+section work/fix-signup-form/work · Work
+  group work/fix-signup-form/validation · Validate the email on the server · under way, 0 of 3
+    work/fix-signup-form/write-validation · Validate the email · open, ready · owner claude
+    work/fix-signup-form/open-validation-pr · Polish and open the PR · open · owner victor · after work/fix-signup-form/write-validation
+      to fill: pr_url
+    work/fix-signup-form/validation-pr-merged · PR merged · wait step · open · owner github · after work/fix-signup-form/open-validation-pr · within 2d
+  work/fix-signup-form/changelog · Update the changelog · open · owner claude · after work/fix-signup-form/validation-pr-merged
+
+claude$ koll show fix-signup-form/write-validation
+work/fix-signup-form/write-validation · Validate the email
+task work/fix-signup-form · Fix the signup form (active)
+group work/fix-signup-form/validation · Validate the email on the server
+state open, ready · section work · owner claude · version 1
+group description (work/fix-signup-form/validation):
+  Reject an empty or malformed email in the handler. Done when: the PR is merged.
+description: none
+
+# Groups do not nest.
+
+claude$ koll group wrap fix-signup-form Everything --steps open-validation-pr,changelog --reason r
+stderr| error (invalid): work/fix-signup-form/open-validation-pr is in group work/fix-signup-form/validation already, and groups do not nest
+[exit 2]
+

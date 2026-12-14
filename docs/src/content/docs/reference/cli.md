@@ -605,7 +605,7 @@ koll field set house/paint-the-house/call call_notes "Painter can start June 10"
 
 ## koll group
 
-Change a group of steps
+Wrap steps in a group, and change a group
 
 ### koll group edit
 
@@ -613,7 +613,7 @@ Change a group of steps
 koll group edit <group>
 ```
 
-Change a group of steps: its title, or its description, which is the spec its steps are worked from. `--description` needs `--version`, the group's version you last read (`koll show <group>` prints it), and is refused (conflict) if the group has changed since. Agents give `--reason`. A group is made in a plan document (`koll plan apply`); its steps are changed with `koll step edit`, and what it comes after with its first step's `--after`.
+Change a group of steps: its title, or its description, which is the spec its steps are worked from. `--description` needs `--version`, the group's version you last read (`koll show <group>` prints it), and is refused (conflict) if the group has changed since. Agents give `--reason`. A group is made in a plan document (`koll plan apply`), or wrapped around steps already in the plan (`koll group wrap`); its steps are changed with `koll step edit`, and what it comes after with its first step's `--after`.
 
 ```text
 koll group edit acme/login-fix/fix-form --version 2 --description "Validate the form on the server. Done when: the tests pass." --reason "the client check is not enough"
@@ -625,6 +625,27 @@ koll group edit acme/login-fix/fix-form --version 2 --description "Validate the 
 | `--reason string` | why (required from agents) |
 | `--title string` | the new title |
 | `--version int` | the group's version you last read (`koll show` prints it); required with `--description` |
+
+### koll group wrap
+
+```text
+koll group wrap <task> <title>
+```
+
+Wrap steps that are already in a task's plan in a new group: one thing that lands as one (a commit, a pull request, an order) but passes between members on the way. Name the steps with `--steps`; they must sit together in one section, with no other step between them, and be in no group, and a round's steps go with their gate. The steps keep their slugs (a wrapped step's slug does not take the group's in front) and their after links: nothing is chained or reordered. Give the group its spec with `--description`. Agents give `--reason`.
+
+To plan new steps as a group, write them in a plan document (`koll plan apply`) instead: there they chain and carry the group's slug.
+
+```text
+koll group wrap acme/login-fix "Validate the form on the server" --steps write-validation,open-validation-pr,validation-pr-merged --description "Reject an empty or malformed email on the server. Done when: the PR is merged." --reason "one change, three handoffs"
+```
+
+| Flag | Description |
+| ---- | ----------- |
+| `--description string` | the group's description: the spec of the whole |
+| `--reason string` | why (required from agents) |
+| `--slug string` | the group's slug; made from the title when left out |
+| `--steps list` | the steps to wrap, comma-separated or repeated: a run of one section, in no group |
 
 ## koll plan
 

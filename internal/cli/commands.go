@@ -823,7 +823,62 @@ func lastPart(s string) string {
 // group
 
 func (a *app) groupCmd() *cobra.Command {
-	return group("group", "Change a group of steps", a.groupEditCmd())
+	return group("group", "Wrap steps in a group, and change a group", a.groupWrapCmd(), a.groupEditCmd())
+}
+
+func (a *app) groupWrapCmd() *cobra.Command {
+	var in types.CreateGroup
+	cmd := &cobra.Command{
+		Use:   "wrap <task> <title>",
+		Short: "Wrap a run of steps in a new group, for a plan that started flat and grew",
+		Long: `Wrap steps that are already in a task's plan in a new group: one thing
+that lands as one (a commit, a pull request, an order) but passes between
+members on the way. Name the steps with --steps; they must sit together in
+one section, with no other step between them, and be in no group, and a
+round's steps go with their gate. The steps keep their slugs (a wrapped
+step's slug does not take the group's in front) and their after links:
+nothing is chained or reordered. Give the group its spec with
+--description. Agents give --reason.
+
+To plan new steps as a group, write them in a plan document (koll plan
+apply) instead: there they chain and carry the group's slug.`,
+		Example: `  koll group wrap acme/login-fix "Validate the form on the server" --steps write-validation,open-validation-pr,validation-pr-merged --description "Reject an empty or malformed email on the server. Done when: the PR is merged." --reason "one change, three handoffs"`,
+		Args:    exactArgs("<task>", "<title>"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			in.Title = args[1]
+			if len(in.Steps) == 0 {
+				return usagef("name the steps to wrap: --steps <step>,…")
+			}
+			for i := range in.Steps {
+				in.Steps[i] = lastPart(in.Steps[i])
+			}
+			c, err := a.client()
+			if err != nil {
+				return err
+			}
+			r, err := a.resolve(cmd, c, args[0], "task")
+			if err != nil {
+				return err
+			}
+			var g types.GroupDetail
+			raw, err := c.do(cmd.Context(), http.MethodPost, taskURL(r)+"/groups", nil, in, &g)
+			if err != nil {
+				return err
+			}
+			return a.emit(raw, func(w io.Writer) {
+				fmt.Fprintf(w, "added group %s · %s, holding:\n", g.Group.Path, g.Group.Title)
+				for _, st := range g.Steps {
+					fmt.Fprintf(w, "  %s · %s\n", st.Path, st.Title)
+				}
+			})
+		},
+	}
+	f := cmd.Flags()
+	f.StringSliceVar(&in.Steps, "steps", nil, "the steps to wrap, comma-separated or repeated: a run of one section, in no group")
+	f.StringVar(&in.Slug, "slug", "", "the group's slug; made from the title when left out")
+	f.StringVar(&in.Description, "description", "", "the group's description: the spec of the whole")
+	f.StringVar(&in.Reason, "reason", "", "why (required from agents)")
+	return cmd
 }
 
 func (a *app) groupEditCmd() *cobra.Command {
@@ -836,8 +891,9 @@ func (a *app) groupEditCmd() *cobra.Command {
 its steps are worked from. --description needs --version, the group's
 version you last read (koll show <group> prints it), and is refused
 (conflict) if the group has changed since. Agents give --reason. A group is
-made in a plan document (koll plan apply); its steps are changed with koll
-step edit, and what it comes after with its first step's --after.`,
+made in a plan document (koll plan apply), or wrapped around steps already
+in the plan (koll group wrap); its steps are changed with koll step edit,
+and what it comes after with its first step's --after.`,
 		Example: `  koll group edit acme/login-fix/fix-form --version 2 --description "Validate the form on the server. Done when: the tests pass." --reason "the client check is not enough"`,
 		Args:    exactArgs("<group>"),
 		RunE: func(cmd *cobra.Command, args []string) error {

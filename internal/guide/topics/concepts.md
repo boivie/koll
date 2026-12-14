@@ -147,7 +147,8 @@ error (not_found): work/fix-login-form/errors is a group, not a step; its turn i
 **Slugs.** A step in a group is stored with the group's slug and a dash in
 front of its own: `implement` in group `validate` is
 `validate-implement`, whether it is written in a plan document, added with
-`--before`, or added as rework (`validate-address-the-review`). Slugs stay
+`--before`, or added as rework (`validate-address-the-review`). Steps
+wrapped in a group after they were made keep the slugs they had. Slugs stay
 unique in the task, and paths keep three segments:
 `work/fix-login-form/validate` is the group,
 `work/fix-login-form/validate-implement` a step in it.
@@ -162,9 +163,12 @@ other step, and `koll show <step>` prints the links. To change what a
 group comes after, edit its first step's `after`.
 
 **Making and changing one.** Groups are made in plan documents (`koll
-task create -f`, `koll plan apply`; see `koll help plan-document`), and a
-group the task already has is never appended to. A step joins a group only
-by being put in front of a step in it: `koll step add <task> "<title>"
+task create -f`, `koll plan apply`; see `koll help plan-document`), or
+wrapped around steps the plan already has: `koll group wrap <task>
+"<title>" --steps <step>,… --description "…"` takes steps that sit together
+in one section and are in no group, and keeps their slugs and `after`
+links. A group the task already has is never appended to. A step joins a
+group only by being put in front of a step in it: `koll step add <task> "<title>"
 --before <step>`, the wait step `koll wait <step> --on …` adds, and the
 rework a pushback adds in front of a gate, so a no stays inside the group.
 A step in a group moves only within the group's run (`koll step move

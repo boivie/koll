@@ -38,6 +38,8 @@ into `backups/` in the data directory.
 - `koll session start <task> --url <link>` links a task session to the agent's own (a Claude Code or
   Antigravity session): every step claimed in it carries the link as its `session_url` param, kept
   after the session ends.
+- `koll group wrap <task> <title> --steps a,b,c` wraps a run of steps a plan already has in a new
+  group, for a plan that started flat and grew; the steps keep their slugs and `after` links.
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;

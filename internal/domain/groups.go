@@ -15,8 +15,10 @@ import (
 // pull request, an order), with the handoffs that get it there as ordinary
 // steps. It is not a step: it has a table of its own and is in no after
 // link, so nothing that reads steps or turns sees one. Its steps are in one
-// section with no other step between them, and carry its slug in front of
-// their own. A step's group is set when the step is made and never changes.
+// section with no other step between them, and those made in it carry its
+// slug in front of their own. A step's group is set when the step is made,
+// or when a run of steps in no group is wrapped in a new one (WrapGroup),
+// and never changes after that.
 
 func (pc *planCtx) group(sl string) (store.Group, bool) {
 	for _, g := range pc.groups {
@@ -291,6 +293,142 @@ func (s *Service) EditGroup(ctx context.Context, actor Actor, ref SectionRef, e 
 		return c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
 	})
 	return err
+}
+
+// NewGroup is what WrapGroup needs: the group, and the steps it wraps.
+type NewGroup struct {
+	Title       string
+	Slug        string // generated from the title when empty
+	Description string
+	Steps       []string // slugs (or paths) of steps that sit together in one section
+	Reason      string
+}
+
+// WrapGroup wraps a run of a section's steps in a new group, for a plan that
+// started flat and grew. The steps must sit together in one section, in no
+// group, and a round's steps go with their gate, so the group holds a run
+// as a plan document's would. The steps keep their slugs and their after
+// links: slugs never change, so a wrapped step's does not carry the group's
+// in front, and nothing is chained. Any member may; agents give a reason.
+func (s *Service) WrapGroup(ctx context.Context, actor Actor, ref TaskRef, ng NewGroup) (string, error) {
+	var sl string
+	_, err := s.run(ctx, actor, func(c *cmd) error {
+		pc, err := c.openPlan(ref.Board, ref.Task)
+		if err != nil {
+			return err
+		}
+		sl, err = c.wrapGroup(pc, ng)
+		return err
+	})
+	return sl, err
+}
+
+func (c *cmd) wrapGroup(pc *planCtx, ng NewGroup) (string, error) {
+	if err := needReason(pc.taskCtx, ng.Reason, "change the plan"); err != nil {
+		return "", err
+	}
+	title, err := cleanTitle("group title", ng.Title)
+	if err != nil {
+		return "", err
+	}
+	if err := checkText("description", ng.Description, maxTextLen); err != nil {
+		return "", err
+	}
+	if len(ng.Steps) == 0 {
+		return "", Errorf(CodeInvalid, "name the steps to wrap: a group holds at least one step")
+	}
+	wrapped := map[int64]bool{}
+	var steps []store.Step
+	for _, name := range ng.Steps {
+		name = strings.TrimSpace(name)
+		if i := strings.LastIndexByte(name, '/'); i >= 0 {
+			name = name[i+1:]
+		}
+		st, err := c.step(pc, name)
+		if err != nil {
+			return "", err
+		}
+		path := pc.itemPath(st.Slug)
+		if wrapped[st.ID] {
+			return "", Errorf(CodeInvalid, "%s is named twice", path)
+		}
+		if st.GroupID != 0 {
+			return "", Errorf(CodeInvalid, "%s is in group %s already, and groups do not nest", path, pc.itemPath(pc.groupByID(st.GroupID).Slug))
+		}
+		if len(steps) > 0 && st.SectionID != steps[0].SectionID {
+			return "", Errorf(CodeInvalid, "%s is in section %s and %s in section %s: a group's steps are in one section",
+				pc.itemPath(steps[0].Slug), sectionByID(pc.sections, steps[0].SectionID).Slug, path, sectionByID(pc.sections, st.SectionID).Slug)
+		}
+		wrapped[st.ID] = true
+		steps = append(steps, st)
+	}
+	// The steps sit together: nothing of the section between the first and
+	// the last of them, whatever order they were named in.
+	run := pc.inSection(steps[0].SectionID)
+	first, last := -1, -1
+	for i, st := range run {
+		if wrapped[st.ID] {
+			if first < 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	for _, st := range run[first : last+1] {
+		if !wrapped[st.ID] {
+			return "", Errorf(CodeInvalid, "%s sits between the steps to wrap: a group's steps sit together, so wrap it too, or move it out of the run with koll step move", pc.itemPath(st.Slug))
+		}
+	}
+	// A no stays inside the group: a round's steps go with their gate.
+	rs, err := loadRounds(c.ctx, c.tx.Reader, pc.task.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, st := range run[first : last+1] {
+		if p, ok := rs.inRound(st.ID); ok && !wrapped[p.GateID] {
+			return "", Errorf(CodeInvalid, "%s is in a round of %s, which is not wrapped: a round's steps are in their gate's group, so wrap both", pc.itemPath(st.Slug), pc.itemPath(pc.stepByID(p.GateID).Slug))
+		}
+		if _, ok := rs.latest[st.ID]; ok {
+			for _, p := range rs.byID {
+				if p.GateID != st.ID {
+					continue
+				}
+				for _, id := range rs.steps[p.ID] {
+					if !wrapped[id] {
+						return "", Errorf(CodeInvalid, "%s is in a round of %s, which is wrapped: a round's steps are in their gate's group, so wrap both", pc.itemPath(pc.stepByID(id).Slug), pc.itemPath(st.Slug))
+					}
+				}
+			}
+		}
+	}
+	given := ng.Slug
+	if given != "" && len(given) > maxGroupSlug {
+		return "", Errorf(CodeInvalid, "slug %q: a group's slug is at most %d characters, so the slugs of steps added to it have room after it", given, maxGroupSlug)
+	}
+	base := title
+	if given == "" {
+		base = slug.Cut(slug.Make(title), genGroupSlug)
+	}
+	sl, err := pickSlug(given, base, "group", "a section, group or step of "+pc.path(), c.nameTaken(pc.task.ID))
+	if err != nil {
+		return "", err
+	}
+	names := make([]string, 0, last-first+1)
+	for _, st := range run[first : last+1] {
+		names = append(names, st.Slug)
+	}
+	id, err := c.addGroup(pc, store.Group{Slug: sl, Title: title, Description: ng.Description}, names, ng.Reason)
+	if err != nil {
+		return "", err
+	}
+	for _, st := range run[first : last+1] {
+		if err := c.tx.SetStepGroup(c.ctx, st.ID, id); err != nil {
+			return "", err
+		}
+		st.GroupID = id
+		pc.put(st)
+	}
+	return sl, c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
 }
 
 // Group states, worked out from a group's steps when the plan is read and

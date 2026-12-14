@@ -445,6 +445,16 @@ type GroupDetail struct {
 	Turns     []TurnLine    `json:"turns" doc:"Its gates' ended turns, in plan order."`
 }
 
+// CreateGroup is POST /boards/{board}/tasks/{task}/groups: wrap a run of
+// steps that sit together in one section, in no group, in a new group.
+type CreateGroup struct {
+	Title       string   `json:"title"`
+	Slug        string   `json:"slug,omitempty" doc:"Generated from the title when left out."`
+	Description string   `json:"description,omitempty" doc:"The spec its steps are worked from."`
+	Steps       []string `json:"steps" doc:"The steps to wrap, by slug or path: they sit together in one section and are in no group; they keep their slugs and after links."`
+	Reason      string   `json:"reason,omitempty" doc:"Required from agents."`
+}
+
 // UpdateGroup is PATCH /boards/{board}/tasks/{task}/groups/{group}.
 type UpdateGroup struct {
 	Version     int     `json:"version,omitempty" doc:"The group's version you last read: required to change the description, checked whenever given."`

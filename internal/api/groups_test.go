@@ -94,3 +94,41 @@ sections:
 		t.Fatalf("edit: %d %s", r.status, r.body)
 	}
 }
+
+// POST /groups wraps a run of steps in a new group and answers it in full;
+// a run with a step in the way is refused, naming it.
+func TestGroups_Wrap(t *testing.T) {
+	f := newFixture(t)
+	victor := f.member("victor", "human")
+	f.admin("POST", "/api/v1/admin/boards", types.CreateBoard{Name: "Work"}, http.StatusCreated)
+	f.admin("PUT", "/api/v1/admin/boards/work/members/victor", nil, http.StatusNoContent)
+	doc := `title: Fix the typo
+sections:
+  - slug: work
+    title: Work
+    steps:
+      - { slug: implement, title: Implement it }
+      - { slug: open-the-pr, title: Open the PR, after: [implement] }
+      - { slug: deploy, title: Deploy, after: [open-the-pr] }
+`
+	if r := f.do("POST", "/api/v1/boards/work/tasks", req{token: victor, yaml: doc}); r.status != http.StatusCreated {
+		t.Fatalf("create: %d %s", r.status, r.body)
+	}
+	base := "/api/v1/boards/work/tasks/fix-the-typo"
+	r := f.do("POST", base+"/groups", req{token: victor, body: types.CreateGroup{Title: "Fix it", Steps: []string{"implement", "deploy"}}})
+	if r.status != http.StatusBadRequest {
+		t.Fatalf("a step in the way: %d %s", r.status, r.body)
+	}
+	r = f.do("POST", base+"/groups", req{token: victor, body: types.CreateGroup{Title: "Fix it", Slug: "fix", Description: "The spec.", Steps: []string{"implement", "open-the-pr"}}})
+	if r.status != http.StatusCreated {
+		t.Fatalf("wrap: %d %s", r.status, r.body)
+	}
+	d := decode[types.GroupDetail](t, r)
+	var steps []string
+	for _, s := range d.Steps {
+		steps = append(steps, s.Slug)
+	}
+	if d.Group.Path != "work/fix-the-typo/fix" || d.Group.Description != "The spec." || !slices.Equal(steps, []string{"implement", "open-the-pr"}) {
+		t.Fatalf("group: %s", r.body)
+	}
+}

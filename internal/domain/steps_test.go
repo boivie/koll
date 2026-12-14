@@ -556,7 +556,7 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 		}
 		var op string
 		var err error
-		switch rng.IntN(30) {
+		switch rng.IntN(31) {
 		case 0, 1:
 			op = "add step"
 			ns := NewStep{Title: fmt.Sprintf("Step %d", i), After: after, Reason: "r"}
@@ -744,6 +744,16 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 			op = "edit group"
 			title := fmt.Sprintf("G %d", i)
 			err = w.s.EditGroup(w.ctx, as, SectionRef{Board: ref.Board, Task: ref.Task, Name: pick(groups)}, GroupEdit{Title: &title, Reason: "r"})
+		case 30:
+			// A run of one to three steps in plan order: often across a
+			// section, into a group or around a round, which is refused.
+			op = "wrap steps in a group"
+			var run []string
+			if len(slugs) > 0 {
+				from := rng.IntN(len(slugs))
+				run = slugs[from:min(len(slugs), from+1+rng.IntN(3))]
+			}
+			_, err = w.s.WrapGroup(w.ctx, as, ref, NewGroup{Title: "W", Slug: fmt.Sprintf("w%d", i), Steps: run, Reason: "r"})
 		}
 		if err != nil {
 			var e *Error

@@ -776,3 +776,129 @@ func TestGroups_StateBeforeAnyTurn(t *testing.T) {
 	w.finish(w.pm, w.stepIn(ref, "setup"))
 	check("under_way 0/2 rounds=0 current=[fix-implement] after=[setup]")
 }
+
+// flatPlan is a plan that started flat: one commit's handoffs as plain
+// steps, before and after other work.
+const flatPlan = `
+title: Fix login
+sections:
+  - slug: work
+    title: Work
+    steps:
+      - { slug: setup, title: Set up, owner: pm }
+      - { slug: write, title: Write the fix, owner: pm, after: [setup] }
+      - { slug: open-pr, title: Open the PR, owner: victor, after: [write] }
+      - slug: pr-merged
+        title: PR merged
+        kind: wait
+        owner: victor
+        within: 2d
+        after: [open-pr]
+      - { slug: announce, title: Announce it, owner: pm, after: [pr-merged] }
+  - slug: later
+    title: Later
+    steps:
+      - { slug: tidy, title: Tidy up, owner: pm }
+`
+
+func TestGroups_Wrap(t *testing.T) {
+	w := newWorld(t)
+	ref, err := w.s.CreateTaskFromDocument(w.ctx, w.victor, "house", parse(t, flatPlan))
+	w.must(err)
+	wrap := func(as Actor, ng NewGroup) (string, error) { return w.s.WrapGroup(w.ctx, as, ref, ng) }
+	refused := func(code Code, msg string, ng NewGroup) {
+		t.Helper()
+		_, err := wrap(w.victor, ng)
+		if e := wantCode(t, err, code); msg != "" && e.Message != msg {
+			t.Fatalf("message %q\n want %q", e.Message, msg)
+		}
+	}
+	// Agents give a reason; a group holds at least one step.
+	_, err = wrap(w.pm, NewGroup{Title: "Fix", Steps: []string{"write"}})
+	wantCode(t, err, CodeReasonRequired)
+	refused(CodeInvalid, "", NewGroup{Title: "Fix"})
+	// The steps sit together in one section: the step in the way is named.
+	refused(CodeInvalid, "house/fix-login/write sits between the steps to wrap: a group's steps sit together, so wrap it too, or move it out of the run with koll step move",
+		NewGroup{Title: "Fix", Steps: []string{"setup", "open-pr"}})
+	refused(CodeInvalid, "house/fix-login/announce is in section work and house/fix-login/tidy in section later: a group's steps are in one section",
+		NewGroup{Title: "Fix", Steps: []string{"announce", "tidy"}})
+	refused(CodeInvalid, "house/fix-login/write is named twice", NewGroup{Title: "Fix", Steps: []string{"write", "write"}})
+	refused(CodeNotFound, "", NewGroup{Title: "Fix", Steps: []string{"nope"}})
+	refused(CodeConflict, "", NewGroup{Title: "Fix", Slug: "setup", Steps: []string{"write"}})
+
+	// Named in any order, by slug or path: the steps keep their slugs and
+	// their after links, and nothing is chained.
+	sl, err := wrap(w.pm, NewGroup{Title: "Fix the form", Slug: "fix", Description: "The spec.",
+		Steps: []string{"pr-merged", "house/fix-login/write", "open-pr"}, Reason: "one change, three handoffs"})
+	w.must(err)
+	if sl != "fix" {
+		t.Fatalf("slug %s", sl)
+	}
+	got, groups := w.groupRows(ref)
+	want := []string{"setup<", "write<setup[fix]", "open-pr<write[fix]", "pr-merged<open-pr[fix]", "announce<pr-merged", "tidy<"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("plan:\n got %v\nwant %v", got, want)
+	}
+	if len(groups) != 1 || groups[0].Title != "Fix the form" || groups[0].Description != "The spec." {
+		t.Fatalf("groups %+v", groups)
+	}
+	h := lastOf(w.history(ref), "group.added")
+	if fmt.Sprint(h.data["steps"]) != "[house/fix-login/write house/fix-login/open-pr house/fix-login/pr-merged]" || h.reason != "one change, three handoffs" {
+		t.Fatalf("group.added %v (%q)", h.data, h.reason)
+	}
+	if g := w.groupView(ref, "fix"); g.State != GroupNotReached || g.Progress.Total != 3 {
+		t.Fatalf("group %+v", g)
+	}
+	// A step in the group is not wrapped again: groups do not nest. A group
+	// named where a step is wanted is refused as everywhere.
+	refused(CodeInvalid, "house/fix-login/write is in group house/fix-login/fix already, and groups do not nest",
+		NewGroup{Title: "Again", Steps: []string{"setup", "write"}})
+	refused(CodeNotFound, "", NewGroup{Title: "Again", Steps: []string{"fix"}})
+	// A step put in front of a wrapped step joins the group and carries its
+	// slug, as in a group a plan document made.
+	added, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "Write the tests", Owner: "pm", Before: "open-pr"})
+	w.must(err)
+	if added != "fix-write-the-tests" || w.row(w.stepIn(ref, added)).GroupID != groups[0].ID {
+		t.Fatalf("added %s", added)
+	}
+	// A slug made from the title.
+	sl, err = wrap(w.victor, NewGroup{Title: "Tidy up after", Steps: []string{"tidy"}})
+	w.must(err)
+	if sl != "tidy-up-after" {
+		t.Fatalf("slug %s", sl)
+	}
+}
+
+func TestGroups_WrapKeepsRoundsWithTheirGate(t *testing.T) {
+	w := newWorld(t)
+	ref, err := w.s.CreateTaskFromDocument(w.ctx, w.victor, "house", parse(t, `
+title: Fix login
+sections:
+  - title: Work
+    steps:
+      - slug: pr-merged
+        title: PR merged
+        kind: wait
+        owner: victor
+        within: 2d
+        rework: [{ title: Address the review, owner: pm }]
+      - { slug: announce, title: Announce it, owner: pm, after: [pr-merged] }
+`))
+	w.must(err)
+	w.pushback(w.victor, w.stepIn(ref, "pr-merged"), PushbackSpec{Note: "changes requested"})
+	wrap := func(steps ...string) error {
+		_, err := w.s.WrapGroup(w.ctx, w.victor, ref, NewGroup{Title: "Fix", Slug: "fix", Steps: steps})
+		return err
+	}
+	if e := wantCode(t, wrap("pr-merged"), CodeInvalid); e.Message != "house/fix-login/address-the-review is in a round of house/fix-login/pr-merged, which is wrapped: a round's steps are in their gate's group, so wrap both" {
+		t.Fatalf("message %q", e.Message)
+	}
+	if e := wantCode(t, wrap("address-the-review"), CodeInvalid); e.Message != "house/fix-login/address-the-review is in a round of house/fix-login/pr-merged, which is not wrapped: a round's steps are in their gate's group, so wrap both" {
+		t.Fatalf("message %q", e.Message)
+	}
+	w.must(wrap("address-the-review", "pr-merged"))
+	got, _ := w.groupRows(ref)
+	if want := []string{"address-the-review<[fix]", "pr-merged<address-the-review[fix]", "announce<pr-merged"}; !slices.Equal(got, want) {
+		t.Fatalf("plan:\n got %v\nwant %v", got, want)
+	}
+}

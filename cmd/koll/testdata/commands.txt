@@ -28,6 +28,7 @@ koll field
 koll field set <step> <key> <value> [--version int]
 koll group
 koll group edit <group> [--description string, --reason string, --title string, --version int]
+koll group wrap <task> <title> [--description string, --reason string, --slug string, --steps stringSlice]
 koll log <task> [--before int64, --limit int]
 koll login <url> [--token string]
 koll needs

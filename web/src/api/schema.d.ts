@@ -628,6 +628,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/boards/{board}/tasks/{task}/groups': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Wrap a run of a section's steps in a new group */
+    post: operations['create-group'];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/boards/{board}/tasks/{task}/groups/{group}': {
     parameters: {
       query?: never;
@@ -1608,6 +1625,17 @@ export interface components {
       pause_as_ask?: boolean;
       /** @description The slug of the step it is about. */
       step?: string;
+    };
+    CreateGroup: {
+      /** @description The spec its steps are worked from. */
+      description?: string;
+      /** @description Required from agents. */
+      reason?: string;
+      /** @description Generated from the title when left out. */
+      slug?: string;
+      /** @description The steps to wrap, by slug or path: they sit together in one section and are in no group; they keep their slugs and after links. */
+      steps: string[] | null;
+      title: string;
     };
     CreateLink: {
       note?: string;
@@ -4776,6 +4804,44 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['Task'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'create-group': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+        /** @description The task's slug. */
+        task: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['CreateGroup'];
+      };
+    };
+    responses: {
+      /** @description Created */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupDetail'];
         };
       };
       /** @description Error */

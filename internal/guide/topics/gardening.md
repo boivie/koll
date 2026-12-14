@@ -97,6 +97,11 @@ still a step and the plan reads as one row per thing
   their end rather than every one up front: add the next commit with
   `koll plan apply <task> -f next.yaml --reason "…"`, written like the
   last one, with `after` the last group.
+- A plan that started flat and grew: when a run of steps already in it is
+  one such thing (a commit's write, open-the-PR and PR-merged steps),
+  wrap them with `koll group wrap <task> "<title>" --steps <step>,…
+  --description "<the spec>" --reason "…"`. They keep their slugs and
+  their order; move a step out of the run first if one sits between them.
 
 **Set owners.** Own a step yourself when you will do it, give it to `agent`
 when any agent may, to a person or `human` when it needs a human (a phone

@@ -321,6 +321,12 @@ func (tx *Tx) UpdateGroup(ctx context.Context, g Group) error {
 		g.Title, g.Description, g.Version, T(g.UpdatedAt), g.ID)
 }
 
+// SetStepGroup puts a step in a group: wrapping a run of steps in a new
+// group is the one change of a step's group after it is made.
+func (tx *Tx) SetStepGroup(ctx context.Context, stepID, groupID int64) error {
+	return tx.exec(ctx, "set step group", `UPDATE steps SET group_id = ? WHERE id = ?`, nullInt(groupID), stepID)
+}
+
 // Steps
 
 const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.description, s.state,
