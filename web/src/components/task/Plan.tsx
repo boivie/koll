@@ -64,6 +64,7 @@ import { readyWords } from '../../task/strip';
 import {
   groupMeta,
   groupWords,
+  moveSpots,
   openGroups,
   ringArc,
   runs,
@@ -1341,15 +1342,25 @@ function EditSection({
       <ErrorLine error={rename.error ?? move.error ?? del.error} />
       {section.steps.length > 0 && (
         <ul>
-          {section.steps.map((s, i) => (
-            <EditStepRow
-              key={s.slug}
-              task={task}
-              step={s}
-              index={i}
-              count={section.steps.length}
-            />
-          ))}
+          {runs(section.steps).map((run) => {
+            const rows = run.steps.map((s) => (
+              <EditStepRow
+                key={s.slug}
+                task={task}
+                step={s}
+                spots={moveSpots(section.steps, section.steps.indexOf(s))}
+              />
+            ));
+            const g = run.group
+              ? section.groups.find((g) => g.slug === run.group)
+              : undefined;
+            if (!g) return rows;
+            return (
+              <EditGroupRun key={`group-${g.slug}`} task={task} group={g}>
+                {rows}
+              </EditGroupRun>
+            );
+          })}
         </ul>
       )}
       <AddStep
@@ -1362,16 +1373,134 @@ function EditSection({
   );
 }
 
+// EditGroupRun is a group in the plan editor: its title over its steps,
+// with a button to change the title and the spec. Its steps move within it
+// (see moveSpots); a group is made, and steps join one, from the CLI.
+function EditGroupRun({
+  task,
+  group,
+  children,
+}: {
+  task: Task;
+  group: Group;
+  children: ReactNode;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [title, setTitle] = useState(group.title);
+  const [description, setDescription] = useState(group.description);
+  const afterWrite = useAfterWrite(task.board, task.slug);
+  const steps = task.sections.flatMap((s) => s.steps);
+  const save = $api.useMutation(
+    'patch',
+    '/api/v1/boards/{board}/tasks/{task}/groups/{group}',
+    { onSuccess: () => setEditing(false), onSettled: () => afterWrite() }
+  );
+  const open = () => {
+    setTitle(group.title);
+    setDescription(group.description);
+    setEditing(!editing);
+  };
+  return (
+    <li
+      data-open={editing || undefined}
+      className={editing ? openCls : 'rounded-xl'}
+    >
+      <div className="flex items-center gap-0.5 rounded-xl pl-2.5 hover:bg-sunken">
+        <GroupRing
+          state={group.state}
+          arc={ringArc(group.progress)}
+          tone="waiting"
+          label={groupWords(group, steps)}
+        />
+        <span className="ml-2 min-w-0 flex-1 truncate text-[15px] font-medium">
+          {group.title}
+        </span>
+        <IconButton
+          label={`Edit ${group.title}`}
+          pressed={editing}
+          onClick={open}
+        >
+          <IconPencil size={17} />
+        </IconButton>
+      </div>
+      {editing && (
+        <form
+          className={`${threadCls} space-y-2`}
+          onSubmit={(e) => {
+            e.preventDefault();
+            const t = title.trim();
+            if (!t) return;
+            const body: {
+              version: number;
+              title?: string;
+              description?: string;
+            } = { version: group.version };
+            if (t !== group.title) body.title = t;
+            if (description !== group.description)
+              body.description = description;
+            if (!body.title && body.description === undefined) {
+              setEditing(false);
+              return;
+            }
+            save.mutate({
+              params: {
+                path: { board: task.board, task: task.slug, group: group.slug },
+              },
+              body,
+            });
+          }}
+        >
+          <label className="block">
+            <span className="text-sm font-medium text-ink-2">Title</span>
+            <input
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              className={`${inputCls} mt-1`}
+              autoFocus
+            />
+          </label>
+          <label className="block">
+            <span className="text-sm font-medium text-ink-2">Spec</span>
+            <span className="block text-[13px] text-ink-3">
+              Markdown. What the whole thing is; its steps say only their part.
+            </span>
+            <textarea
+              rows={6}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              className={`${inputCls} mt-1 resize-y`}
+            />
+          </label>
+          <div className="flex gap-2">
+            <Button
+              type="submit"
+              tone="primary"
+              disabled={!title.trim() || save.isPending}
+            >
+              Save
+            </Button>
+            <Button tone="ghost" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+          </div>
+          <ErrorLine error={save.error} />
+        </form>
+      )}
+      <ul aria-label={group.title} className="pl-7">
+        {children}
+      </ul>
+    </li>
+  );
+}
+
 function EditStepRow({
   task,
   step,
-  index,
-  count,
+  spots,
 }: {
   task: Task;
   step: StepSummary;
-  index: number;
-  count: number;
+  spots: { up?: number; down?: number };
 }) {
   const [editing, setEditing] = useState(false);
   const afterWrite = useAfterWrite(task.board, task.slug);
@@ -1395,18 +1524,18 @@ function EditStepRow({
         </span>
         <IconButton
           label={`Move ${step.title} up`}
-          disabled={index === 0 || move.isPending}
+          disabled={spots.up === undefined || move.isPending}
           onClick={() =>
-            move.mutate({ params: { path }, body: { position: index } })
+            move.mutate({ params: { path }, body: { position: spots.up! } })
           }
         >
           <IconArrowUp size={17} />
         </IconButton>
         <IconButton
           label={`Move ${step.title} down`}
-          disabled={index === count - 1 || move.isPending}
+          disabled={spots.down === undefined || move.isPending}
           onClick={() =>
-            move.mutate({ params: { path }, body: { position: index + 2 } })
+            move.mutate({ params: { path }, body: { position: spots.down! } })
           }
         >
           <IconArrowDown size={17} />

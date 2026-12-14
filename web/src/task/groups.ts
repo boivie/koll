@@ -154,3 +154,33 @@ export function groupMeta(
   if (g.rounds) parts.push(`round ${g.rounds}`);
   return parts.join(' · ');
 }
+
+// moveSpots are where the plan editor's up and down buttons put a section's
+// step i, as the 1-based positions a move takes, or undefined where it
+// cannot go. A group's steps sit together, so a step in one moves only
+// within its run, and a step in none steps over a whole group's run at once
+// (one place at a time would put it inside the group, which is refused).
+export function moveSpots(
+  steps: { group?: string }[],
+  i: number
+): { up?: number; down?: number } {
+  const g = steps[i].group || undefined;
+  const at = (j: number) => steps[j].group || undefined;
+  if (g) {
+    return {
+      up: i > 0 && at(i - 1) === g ? i : undefined,
+      down: i < steps.length - 1 && at(i + 1) === g ? i + 2 : undefined,
+    };
+  }
+  const span = (from: number, dir: 1 | -1) => {
+    const h = at(from);
+    if (!h) return 1;
+    let n = 0;
+    for (let j = from; j >= 0 && j < steps.length && at(j) === h; j += dir) n++;
+    return n;
+  };
+  return {
+    up: i > 0 ? i + 1 - span(i - 1, -1) : undefined,
+    down: i < steps.length - 1 ? i + 1 + span(i + 1, 1) : undefined,
+  };
+}

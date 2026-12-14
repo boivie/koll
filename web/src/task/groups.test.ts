@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   groupMeta,
   groupWords,
+  moveSpots,
   openGroups,
   ringArc,
   runs,
@@ -211,4 +212,17 @@ test('a group row names its current step, or how many steps it holds', () => {
     ),
     '1 step'
   );
+});
+
+test('the editor moves a step within its group, or over a whole group', () => {
+  // a, then group g (b, c, d), then e
+  const steps = [{}, { group: 'g' }, { group: 'g' }, { group: 'g' }, {}];
+  assert.deepEqual(moveSpots(steps, 0), { up: undefined, down: 4 });
+  assert.deepEqual(moveSpots(steps, 1), { up: undefined, down: 3 });
+  assert.deepEqual(moveSpots(steps, 2), { up: 2, down: 4 });
+  assert.deepEqual(moveSpots(steps, 3), { up: 3, down: undefined });
+  assert.deepEqual(moveSpots(steps, 4), { up: 2, down: undefined });
+  // two steps in no group swap as before
+  assert.deepEqual(moveSpots([{}, {}], 1), { up: 1, down: undefined });
+  assert.deepEqual(moveSpots([{}, {}], 0), { up: undefined, down: 2 });
 });

@@ -10,6 +10,11 @@ into `backups/` in the data directory.
 
 ## [Unreleased]
 
+### Added
+
+- The plan editor shows groups over their steps: the pencil on a group changes its title and spec,
+  and a step's arrows keep a group's steps together. The user docs cover groups of steps.
+
 ## [0.5.3] - 2026-12-14
 
 ### Added

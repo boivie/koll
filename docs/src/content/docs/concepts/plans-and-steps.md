@@ -1,9 +1,9 @@
 ---
 title: Plans and Steps
 description:
-  Sections and steps, step kinds, the five step states, readiness and after,
-  claims, fields and completing, pushback and rounds, and who may change
-  what.
+  Sections, groups of steps and steps, step kinds, the five step states,
+  readiness and after, claims, fields and completing, pushback and rounds,
+  and who may change what.
 ---
 
 A task's **plan** is an ordered list of **steps**, grouped into
@@ -26,6 +26,40 @@ and the headers appear.
   (`koll section delete <section> --move-steps-to <other>`), so no step is
   ever lost with it.
 - A task keeps at least one section.
+
+## Groups of steps
+
+A **group** holds a run of a section's steps for one thing that lands as
+one but passes between members on the way: a commit that an agent writes,
+you polish and open as a pull request, and a review approves; or an order
+that is placed, delivered and paid. Its title says what the thing is, and
+its description is the **spec** of the whole, so each step says only its
+part.
+
+A group is not a step. It has no owner, turn, due or fields; its steps
+have those, and its state is read from them:
+
+| State           | When                                              |
+| --------------- | ------------------------------------------------- |
+| **Not reached** | No step in it has had its turn                    |
+| **Under way**   | One has had its turn, and one is still unfinished |
+| **Done**        | Every step is finished, and at least one is done  |
+| **Dropped**     | Every step is dropped                             |
+
+- **Order.** A group's steps come one after another unless a step says
+  otherwise. A step that comes after a group waits for the group's last
+  step, so the next commit starts once the last one's pull request is
+  merged.
+- **Slugs.** A step in a group carries the group's slug in front of its
+  own: `implement` in the group `validate` is `validate-implement`.
+- **Joining.** A step joins a group only when it is put in front of a step
+  in it, such as the rework a review's no adds before _PR merged_, so a no
+  stays inside the change. A group's steps sit together and move only
+  within it.
+- **Making one.** Groups are written in a plan document (`steps:` inside a
+  step; see the [plan document](/reference/plan-document/)), or wrapped
+  around steps the plan already has with `koll group wrap`. Groups go one
+  level deep.
 
 ## Steps
 

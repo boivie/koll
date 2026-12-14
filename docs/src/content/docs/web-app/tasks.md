@@ -47,7 +47,7 @@ what is read now and then below them.
 | **The summary**         | Where things stand, in a sentence or three, under the title      |
 | Questions for you       | Anything on this task waiting on your answer                     |
 | **For you**             | Why you are asked to look at the task                            |
-| **Plan**                | The steps, under their sections                                  |
+| **Plan**                | The steps, under their sections and groups                       |
 | **Comments**            | The conversation: the newest comment, earlier ones on request    |
 | **People**              | Who is involved in the task, and which of them are online        |
 | **Decisions**           | Lasting facts, as a key and a value                              |
@@ -173,6 +173,10 @@ is not active, the page says so: the step is in nobody's queue.
 
 **Copy a link to it**, in a step's **⋯** menu, copies a link to the task
 page that opens straight at that step.
+
+A step in a [group](/concepts/plans-and-steps/#groups-of-steps) also shows
+the group's spec and what its other steps have filled in, such as the pull
+request's link.
 
 ### What you can do to a step
 
@@ -353,6 +357,13 @@ The plan reads as a list. A plan in sections shows each section with its
 progress (_3/5_), and a section whose steps are all finished starts folded. A
 plan that is one plain list folds its finished steps under **N finished**.
 
+A [group](/concepts/plans-and-steps/#groups-of-steps) is a row over its
+steps, which sit indented under it. Its ring fills as its steps finish, in
+the colour of whose turn it is, and the row says where it stands (_Under
+way, 2 of 3_, _Done · 3 steps_). A group folds as a section does: it starts
+open while it is under way, when it is next, or when it holds your turn,
+and a link to one of its steps opens it. Hover the row, or open a step in it, to read its spec.
+
 ### Adding steps
 
 Press **Edit** on the **Plan** heading (or **Add steps** on a task with
@@ -378,10 +389,14 @@ In edit mode:
 - On a section: rename it (pencil), move it up or down (arrows), or delete
   it (bin). Deleting a section with steps asks which section they move to.
   A task's last section cannot be deleted.
+- On a group: change its title or its spec (pencil). Groups are made, and
+  steps wrapped in one, from the CLI.
 - On a step: move it up or down within its section (arrows), or edit it
   (pencil).
 
-Moves are one place at a time.
+Moves are one place at a time, but a group's steps sit together: a step in
+a group moves only within it, and a step in none moves past a whole group
+at once.
 
 ### Editing a step
 
