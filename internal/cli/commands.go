@@ -40,7 +40,7 @@ func (a *app) resolve(cmd *cobra.Command, c *client, ref, kind string) (types.Re
 	switch {
 	case kind == "task" && len(parts) == 2:
 		return types.Resolved{Kind: kind, Path: strings.Join(parts, "/"), Board: parts[0], Task: parts[1]}, nil
-	case (kind == "step" || kind == "section") && len(parts) == 3:
+	case (kind == "step" || kind == "section" || kind == "group") && len(parts) == 3:
 		return types.Resolved{Kind: kind, Path: strings.Join(parts, "/"), Board: parts[0], Task: parts[1], Name: parts[2]}, nil
 	}
 	var r types.Resolved
@@ -55,6 +55,8 @@ func taskURL(r types.Resolved) string {
 func stepURL(r types.Resolved) string { return taskURL(r) + "/steps/" + esc(r.Name) }
 
 func sectionURL(r types.Resolved) string { return taskURL(r) + "/sections/" + esc(r.Name) }
+
+func groupURL(r types.Resolved) string { return taskURL(r) + "/groups/" + esc(r.Name) }
 
 // Account commands
 
@@ -222,32 +224,40 @@ func (a *app) showCmd() *cobra.Command {
 	var rounds bool
 	cmd := &cobra.Command{
 		Use:   "show <task-or-step>",
-		Short: "Show a task (its brief and plan) or a step (in full)",
+		Short: "Show a task (its brief and plan), a step (in full) or a group of steps",
 		Long: `Show a task: its brief (summary, Decisions, description) and a compact plan
 without step descriptions. Or show a step in full: its description, fields
 and the outcomes of the steps it comes after, past asks with their answers,
-and for a wait step its looks. Both print the version an edit takes
+and for a wait step its looks. Each prints the version an edit takes
 (--version). References are board/task and board/task/step; the board can be
 left out when the rest is unambiguous. Read a task and its step before you
 work on it: the description holds the task's working rules.
+
+A group of steps is one thing that lands as one, such as a commit. In a
+task's plan, a group under way shows its steps; one that is done, dropped
+or not reached is one line. A step in a group shows the group first, and
+before its own description the group's, which is the spec of the whole,
+and the fields its other steps have filled. Show a group (board/task/group)
+for its description, what it comes after, and every step in it.
 
 A step that came back no (koll pushback) shows each turn that ended in no
 as a line where it happened, before the work it led to. Rounds that are
 over fold into one line; --rounds shows them. A step in a round shows the
 round and what came back; a gate its prepared rework and its pushbacks.`,
 		Example: `  koll show house/paint-the-house
-  koll show house/paint-the-house/call-painters`,
+  koll show house/paint-the-house/call-painters
+  # A group of steps, and a step in it
+  koll show acme/login-fix/fix-form
+  koll show acme/login-fix/fix-form-open-the-pr`,
 		Args: exactArgs("<task-or-step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			c, err := a.client()
 			if err != nil {
 				return err
 			}
-			kind := "any"
-			if strings.Count(strings.Trim(args[0], "/"), "/") == 2 {
-				kind = "step"
-			}
-			r, err := a.resolve(cmd, c, args[0], kind)
+			// A full path names a step or a group alike, so the server
+			// says which.
+			r, err := a.resolve(cmd, c, args[0], "any")
 			if err != nil {
 				return err
 			}
@@ -266,6 +276,13 @@ round and what came back; a gate its prepared rework and its pushbacks.`,
 					return err
 				}
 				return a.emit(raw, func(w io.Writer) { printStep(w, s) })
+			case "group":
+				var g types.GroupDetail
+				raw, err := c.do(cmd.Context(), http.MethodGet, groupURL(r), nil, nil, &g)
+				if err != nil {
+					return err
+				}
+				return a.emit(raw, func(w io.Writer) { printGroup(w, g) })
 			}
 			return usagef("%s is a section; show its task, %s/%s", r.Path, r.Board, r.Task)
 		},
@@ -506,8 +523,11 @@ func (a *app) taskStateCmd(use, state, short string, withReason bool) *cobra.Com
 }
 
 func stateWords(s string) string {
-	if s == "on_hold" {
+	switch s {
+	case "on_hold":
 		return "on hold"
+	case "not_reached":
+		return "not reached"
 	}
 	return s
 }
@@ -793,6 +813,63 @@ func lastPart(s string) string {
 		return s[i+1:]
 	}
 	return s
+}
+
+// group
+
+func (a *app) groupCmd() *cobra.Command {
+	return group("group", "Change a group of steps", a.groupEditCmd())
+}
+
+func (a *app) groupEditCmd() *cobra.Command {
+	var in types.UpdateGroup
+	var title, desc string
+	cmd := &cobra.Command{
+		Use:   "edit <group>",
+		Short: "Change a group's title or description; flags left out leave it as it is",
+		Long: `Change a group of steps: its title, or its description, which is the spec
+its steps are worked from. --description needs --version, the group's
+version you last read (koll show <group> prints it), and is refused
+(conflict) if the group has changed since. Agents give --reason. A group is
+made in a plan document (koll plan apply); its steps are changed with koll
+step edit, and what it comes after with its first step's --after.`,
+		Example: `  koll group edit acme/login-fix/fix-form --version 2 --description "Validate the form on the server. Done when: the tests pass." --reason "the client check is not enough"`,
+		Args:    exactArgs("<group>"),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			f := cmd.Flags()
+			if f.Changed("title") {
+				in.Title = &title
+			}
+			if f.Changed("description") {
+				in.Description = &desc
+			}
+			if in.Title == nil && in.Description == nil {
+				return usagef("say what to change: --title, --description")
+			}
+			c, err := a.client()
+			if err != nil {
+				return err
+			}
+			r, err := a.resolve(cmd, c, args[0], "group")
+			if err != nil {
+				return err
+			}
+			var g types.GroupDetail
+			raw, err := c.do(cmd.Context(), http.MethodPatch, groupURL(r), nil, in, &g)
+			if err != nil {
+				return err
+			}
+			return a.emit(raw, func(w io.Writer) {
+				fmt.Fprintf(w, "edited group %s (version %d)\n", g.Group.Path, g.Group.Version)
+			})
+		},
+	}
+	f := cmd.Flags()
+	f.IntVar(&in.Version, "version", 0, "the group's version you last read (koll show prints it); required with --description")
+	f.StringVar(&title, "title", "", "the new title")
+	f.StringVar(&desc, "description", "", "the new description: the spec of the whole")
+	f.StringVar(&in.Reason, "reason", "", "why (required from agents)")
+	return cmd
 }
 
 // step

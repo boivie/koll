@@ -423,7 +423,8 @@ pm$ koll show paint-the-house --json
             "due_moved": "2027-03-05T11:00:00Z"
           }
         }
-      ]
+      ],
+      "groups": []
     }
   ],
   "unattended": false,

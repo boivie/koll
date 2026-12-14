@@ -1,0 +1,211 @@
+victor$ koll task create -f -
+created work/fix-login-form (active, driver victor, version 1)
+section work/fix-login-form/commits · Commits
+  group work/fix-login-form/validate · Validate the form on the server · under way, 0 of 3
+    work/fix-login-form/validate-implement · Implement it · open, ready · owner claude
+    work/fix-login-form/validate-open-the-pr · Polish and open the PR · open · owner victor · after work/fix-login-form/validate-implement
+      to fill: pr_url
+    work/fix-login-form/validate-pr-merged · PR merged · wait step · open · owner github · after work/fix-login-form/validate-open-the-pr · within 2d · on no: Address the review (claude)
+  group work/fix-login-form/errors · Show the errors next to the fields · not reached · 3 steps
+  group work/fix-login-form/tests · Browser tests for the form · not reached · 3 steps
+
+# The first commit is under way; the other two are not reached.
+
+claude$ koll show fix-login-form
+work/fix-login-form · Fix the login form
+state active · driver victor · version 1
+summary: none
+section work/fix-login-form/commits · Commits
+  group work/fix-login-form/validate · Validate the form on the server · under way, 0 of 3
+    work/fix-login-form/validate-implement · Implement it · open, ready · owner claude
+    work/fix-login-form/validate-open-the-pr · Polish and open the PR · open · owner victor · after work/fix-login-form/validate-implement
+      to fill: pr_url
+    work/fix-login-form/validate-pr-merged · PR merged · wait step · open · owner github · after work/fix-login-form/validate-open-the-pr · within 2d · on no: Address the review (claude)
+  group work/fix-login-form/errors · Show the errors next to the fields · not reached · 3 steps
+  group work/fix-login-form/tests · Browser tests for the form · not reached · 3 steps
+
+claude$ koll next
+work/fix-login-form/validate-implement · Implement it · ready, yours; in validate (Validate the form on the server)
+
+claude$ koll show fix-login-form/validate-implement
+work/fix-login-form/validate-implement · Implement it
+task work/fix-login-form · Fix the login form (active)
+group work/fix-login-form/validate · Validate the form on the server
+state open, ready · section commits · owner claude · version 1
+group description (work/fix-login-form/validate):
+  Check the email and password in the handler before the session is
+  made; model it on the signup handler. Gate: go test ./auth green.
+description:
+  Done when: the gate is green and the change is one commit.
+
+claude$ koll complete fix-login-form/validate-implement
+completed work/fix-login-form/validate-implement
+
+victor$ koll complete fix-login-form/validate-open-the-pr --field pr_url=https://github.com/acme/app/pull/212
+completed work/fix-login-form/validate-open-the-pr
+
+# The review asks for changes: the rework joins the group, in front of its gate.
+
+# 4h later (the review comes), now 2027-03-01T13:00:00Z: the scheduler ended 0 wait(s)
+
+github$ koll pushback work/fix-login-form/validate-pr-merged --note "Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881" --key 881
+pushed back work/fix-login-form/validate-pr-merged: turn 1 ended in no
+round 2, in front of it:
+  work/fix-login-form/validate-address-the-review
+its turn comes again when they are done
+
+claude$ koll next
+work/fix-login-form/validate-address-the-review · Address the review · ready, yours; in validate (Validate the form on the server); round 2 after validate-pr-merged came back no: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+
+# A step in a group shows the group, what its other steps filled, and the group's spec before its own.
+
+claude$ koll show fix-login-form/validate-address-the-review
+work/fix-login-form/validate-address-the-review · Address the review
+task work/fix-login-form · Fix the login form (active)
+group work/fix-login-form/validate · Validate the form on the server
+state open, ready · section commits · owner claude · version 1
+round 2 of work/fix-login-form/validate-pr-merged: it came back no from github at 2027-03-01T13:00:00Z:
+  Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+fields of validate's other steps:
+  pr_url (on work/fix-login-form/validate-open-the-pr, filled by victor at 2027-03-01T09:00:00Z):
+    https://github.com/acme/app/pull/212
+group description (work/fix-login-form/validate):
+  Check the email and password in the handler before the session is
+  made; model it on the signup handler. Gate: go test ./auth green.
+description: none
+
+claude$ koll show fix-login-form
+work/fix-login-form · Fix the login form
+state active · driver victor · version 1
+summary: none
+comments:
+  #1 github at 2027-03-01T13:00:00Z on work/fix-login-form/validate-pr-merged:
+    Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+section work/fix-login-form/commits · Commits
+  group work/fix-login-form/validate · Validate the form on the server · under way, 2 of 4 · round 2
+    work/fix-login-form/validate-implement · Implement it · done · owner claude
+    work/fix-login-form/validate-open-the-pr · Polish and open the PR · done · owner victor · after work/fix-login-form/validate-implement
+      pr_url: https://github.com/acme/app/pull/212
+    turn 1 of work/fix-login-form/validate-pr-merged (PR merged): no from github at 2027-03-01T13:00:00Z: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+    work/fix-login-form/validate-address-the-review · Address the review · open, ready · owner claude · round 2
+    work/fix-login-form/validate-pr-merged · PR merged · wait step · open · owner github · after work/fix-login-form/validate-open-the-pr, work/fix-login-form/validate-address-the-review · within 2d · round 2 · on no: Address the review (claude)
+  group work/fix-login-form/errors · Show the errors next to the fields · not reached · 3 steps
+  group work/fix-login-form/tests · Browser tests for the form · not reached · 3 steps
+
+claude$ koll complete fix-login-form/validate-address-the-review
+completed work/fix-login-form/validate-address-the-review
+
+github$ koll complete fix-login-form/validate-pr-merged
+completed work/fix-login-form/validate-pr-merged
+
+# The first commit is done, after two rounds, and folds to one line; the second is under way.
+
+claude$ koll claim fix-login-form/errors-implement
+work/fix-login-form/errors-implement is running, claimed by claude since 2027-03-01T13:00:00Z
+
+claude$ koll show fix-login-form
+work/fix-login-form · Fix the login form
+state active · driver victor · version 1
+summary: none
+comments:
+  #1 github at 2027-03-01T13:00:00Z on work/fix-login-form/validate-pr-merged:
+    Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+section work/fix-login-form/commits · Commits
+  group work/fix-login-form/validate · Validate the form on the server · done · 3 steps · 2 rounds
+  group work/fix-login-form/errors · Show the errors next to the fields · under way, 0 of 3
+    work/fix-login-form/errors-implement · Implement it · running · owner claude · claimed by claude · after work/fix-login-form/validate-pr-merged
+    work/fix-login-form/errors-open-the-pr · Polish and open the PR · open · owner victor · after work/fix-login-form/errors-implement
+      to fill: pr_url
+    work/fix-login-form/errors-pr-merged · PR merged · wait step · open · owner github · after work/fix-login-form/errors-open-the-pr · within 2d · on no: Address the review (claude)
+  group work/fix-login-form/tests · Browser tests for the form · not reached · 3 steps
+
+victor$ koll show fix-login-form/validate
+work/fix-login-form/validate · Validate the form on the server
+task work/fix-login-form · Fix the login form (active)
+group of steps · done · 3 steps · 2 rounds · section commits · version 1
+description:
+  Check the email and password in the handler before the session is
+  made; model it on the signup handler. Gate: go test ./auth green.
+steps:
+  work/fix-login-form/validate-implement · Implement it · done · owner claude
+  work/fix-login-form/validate-open-the-pr · Polish and open the PR · done · owner victor · after work/fix-login-form/validate-implement
+    pr_url: https://github.com/acme/app/pull/212
+  turn 1 of work/fix-login-form/validate-pr-merged (PR merged): no from github at 2027-03-01T13:00:00Z: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestreview-881
+  work/fix-login-form/validate-address-the-review · Address the review · done · owner claude · round 2
+  work/fix-login-form/validate-pr-merged · PR merged · wait step · done · owner github · after work/fix-login-form/validate-open-the-pr, work/fix-login-form/validate-address-the-review · due 2027-03-03T13:00:00Z · on no: Address the review (claude)
+
+# A group is not a step: a step command names where its turn is.
+
+claude$ koll claim fix-login-form/errors
+stderr| error (not_found): work/fix-login-form/errors is a group, not a step; its turn is at work/fix-login-form/errors-implement
+[exit 2]
+
+claude$ koll complete work/fix-login-form/errors
+stderr| error (not_found): work/fix-login-form/errors is a group, not a step; its turn is at work/fix-login-form/errors-implement
+[exit 2]
+
+# Its spec is changed with group edit, as a step's description is.
+
+claude$ koll group edit fix-login-form/errors --title "Errors by the fields"
+stderr| error (reason_required): agents must give a reason when they change the plan (--reason)
+[exit 3]
+
+claude$ koll group edit fix-login-form/errors --description "Show each error under its field." --reason r
+stderr| error (invalid): give the version of group work/fix-login-form/errors you last read (--version; koll show prints it)
+[exit 2]
+
+claude$ koll group edit fix-login-form/errors --version 1 --description "Show each error under its field, in red." --reason "victor wants them to stand out"
+edited group work/fix-login-form/errors (version 2)
+
+claude$ koll group edit fix-login-form/errors-implement --title X --reason r
+stderr| error (not_found): no group "fix-login-form/errors-implement" on your boards
+[exit 2]
+
+claude$ koll show fix-login-form/errors
+work/fix-login-form/errors · Show the errors next to the fields
+task work/fix-login-form · Fix the login form (active)
+group of steps · under way, 0 of 3 · section commits · version 2
+its turn is at: work/fix-login-form/errors-implement
+after:
+  work/fix-login-form/validate-pr-merged · PR merged · wait step · done · owner github · after work/fix-login-form/validate-open-the-pr, work/fix-login-form/validate-address-the-review · due 2027-03-03T13:00:00Z · on no: Address the review (claude)
+description:
+  Show each error under its field, in red.
+steps:
+  work/fix-login-form/errors-implement · Implement it · running · owner claude · claimed by claude · after work/fix-login-form/validate-pr-merged
+  work/fix-login-form/errors-open-the-pr · Polish and open the PR · open · owner victor · after work/fix-login-form/errors-implement
+    to fill: pr_url
+  work/fix-login-form/errors-pr-merged · PR merged · wait step · open · owner github · after work/fix-login-form/errors-open-the-pr · within 2d · on no: Address the review (claude)
+
+victor$ koll log fix-login-form
+work/fix-login-form · Fix the login form
+#1 2027-03-01T09:00:00Z victor: created the task (active, driver victor)
+#2 2027-03-01T09:00:00Z victor: added group work/fix-login-form/validate (3 steps)
+#3 2027-03-01T09:00:00Z victor: added group work/fix-login-form/errors (3 steps)
+#4 2027-03-01T09:00:00Z victor: added group work/fix-login-form/tests (3 steps)
+#5 2027-03-01T09:00:00Z victor: added step work/fix-login-form/validate-implement (owner claude)
+#6 2027-03-01T09:00:00Z victor: added step work/fix-login-form/validate-open-the-pr (owner victor)
+#7 2027-03-01T09:00:00Z victor: added step work/fix-login-form/validate-pr-merged (owner github)
+#8 2027-03-01T09:00:00Z victor: added step work/fix-login-form/errors-implement (owner claude)
+#9 2027-03-01T09:00:00Z victor: added step work/fix-login-form/errors-open-the-pr (owner victor)
+#10 2027-03-01T09:00:00Z victor: added step work/fix-login-form/errors-pr-merged (owner github)
+#11 2027-03-01T09:00:00Z victor: added step work/fix-login-form/tests-implement (owner claude)
+#12 2027-03-01T09:00:00Z victor: added step work/fix-login-form/tests-open-the-pr (owner victor)
+#13 2027-03-01T09:00:00Z victor: added step work/fix-login-form/tests-pr-merged (owner github)
+#14 2027-03-01T09:00:00Z victor: work/fix-login-form/validate-implement became ready (owner claude)
+#15 2027-03-01T09:00:00Z claude: completed work/fix-login-form/validate-implement
+#16 2027-03-01T09:00:00Z claude: work/fix-login-form/validate-open-the-pr became ready (owner victor)
+#17 2027-03-01T09:00:00Z victor: completed work/fix-login-form/validate-open-the-pr
+#18 2027-03-01T09:00:00Z clock: work/fix-login-form/validate-pr-merged started waiting: next look 2027-03-03T09:00:00Z, due 2027-03-03T09:00:00Z
+#19 2027-03-01T13:00:00Z github: pushed back work/fix-login-form/validate-pr-merged (turn 1): Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestrevi…; round 2: work/fix-login-form/validate-address-the-review
+#20 2027-03-01T13:00:00Z github: commented on work/fix-login-form/validate-pr-merged: Changes requested by anna: https://github.com/acme/app/pull/212#pullrequestrevi…
+#21 2027-03-01T13:00:00Z github: added step work/fix-login-form/validate-address-the-review before work/fix-login-form/validate-pr-merged (owner claude), round 2
+#22 2027-03-01T13:00:00Z github: edited step work/fix-login-form/validate-pr-merged: after
+#23 2027-03-01T13:00:00Z github: work/fix-login-form/validate-address-the-review became ready (owner claude)
+#24 2027-03-01T13:00:00Z claude: completed work/fix-login-form/validate-address-the-review
+#25 2027-03-01T13:00:00Z clock: work/fix-login-form/validate-pr-merged started waiting: next look 2027-03-03T13:00:00Z, due 2027-03-03T13:00:00Z
+#26 2027-03-01T13:00:00Z github: completed work/fix-login-form/validate-pr-merged
+#27 2027-03-01T13:00:00Z github: work/fix-login-form/errors-implement became ready (owner claude)
+#28 2027-03-01T13:00:00Z claude: claimed work/fix-login-form/errors-implement
+#29 2027-03-01T13:00:00Z claude: edited group work/fix-login-form/errors: description
+  reason: victor wants them to stand out
+

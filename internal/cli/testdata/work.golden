@@ -114,6 +114,7 @@ pm$ koll claim paint-the-house/call --json
   "params": [],
   "past_waits": [],
   "artifacts": [],
+  "group_fields": [],
   "version": 3,
   "created_by": "victor",
   "created_at": "2027-03-01T09:00:00Z",

@@ -1,4 +1,4 @@
-min_client_version 0.5.1
+min_client_version 0.5.2
 koll [--json bool]
 koll ack <task>
 koll answer <step> <answer>
@@ -26,6 +26,8 @@ koll driver set <task> <handle> [--reason string]
 koll drop <step> [--instead stringSlice, --reason string]
 koll field
 koll field set <step> <key> <value> [--version int]
+koll group
+koll group edit <group> [--description string, --reason string, --title string, --version int]
 koll log <task> [--before int64, --limit int]
 koll login <url> [--token string]
 koll needs

@@ -102,7 +102,7 @@ func (a *app) artifactTarget(cmd *cobra.Command, c *client, ref string) (string,
 	case "step":
 		return taskURL(r), r.Name, nil
 	}
-	return "", "", usagef("%s is a section: put the artifact on its task or on one of its steps", r.Path)
+	return "", "", usagef("%s is a %s: put the artifact on its task or on one of its steps", r.Path, r.Kind)
 }
 
 // readInput reads a file, or stdin for -.

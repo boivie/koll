@@ -76,6 +76,7 @@ victor$ koll show paint-the-house/pick --json
   "params": [],
   "past_waits": [],
   "artifacts": [],
+  "group_fields": [],
   "version": 1,
   "created_by": "victor",
   "created_at": "2027-03-01T09:00:00Z",

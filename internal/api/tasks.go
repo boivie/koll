@@ -60,6 +60,27 @@ func (p *sectionInput[T]) ref() domain.SectionRef {
 	return domain.SectionRef{Board: p.Board, Task: p.Task, Name: p.Section}
 }
 
+type groupPath struct {
+	Board string `path:"board" doc:"The board's slug."`
+	Task  string `path:"task" doc:"The task's slug."`
+	Group string `path:"group" doc:"The group's slug."`
+}
+
+func (p *groupPath) ref() domain.SectionRef {
+	return domain.SectionRef{Board: p.Board, Task: p.Task, Name: p.Group}
+}
+
+type groupInput[T any] struct {
+	Board string `path:"board" doc:"The board's slug."`
+	Task  string `path:"task" doc:"The task's slug."`
+	Group string `path:"group" doc:"The group's slug."`
+	Body  T
+}
+
+func (p *groupInput[T]) ref() domain.SectionRef {
+	return domain.SectionRef{Board: p.Board, Task: p.Task, Name: p.Group}
+}
+
 const taskBase = Prefix + "/boards/{board}/tasks/{task}"
 
 func taskOp(id, method, path, summary string) huma.Operation {
@@ -91,23 +112,66 @@ func toTask(v domain.TaskView) types.Task {
 	}
 	out.Turns = []types.TurnLine{}
 	for _, tl := range v.Turns {
-		out.Turns = append(out.Turns, types.TurnLine{Gate: path + "/" + tl.Gate, GateTitle: tl.GateTitle, Number: tl.Number,
-			By: tl.By, At: tl.At, Note: tl.Note, CommentID: tl.CommentID, Before: path + "/" + tl.Before})
+		out.Turns = append(out.Turns, toTurnLine(path, tl))
 	}
 	for _, x := range v.Sections {
-		sec := types.Section{Path: path + "/" + x.Slug, Slug: x.Slug, Title: x.Title, Steps: []types.StepSummary{}}
+		sec := types.Section{Path: path + "/" + x.Slug, Slug: x.Slug, Title: x.Title, Steps: []types.StepSummary{}, Groups: []types.Group{}}
 		for _, st := range x.Steps {
 			sec.Steps = append(sec.Steps, toStepSummary(path, st))
+		}
+		for _, g := range x.Groups {
+			sec.Groups = append(sec.Groups, toGroup(path, g))
 		}
 		out.Sections = append(out.Sections, sec)
 	}
 	return out
 }
 
+// paths turns slugs of a task's steps into their paths.
+func paths(taskPath string, slugs []string) []string {
+	out := []string{}
+	for _, sl := range slugs {
+		out = append(out, taskPath+"/"+sl)
+	}
+	return out
+}
+
+func toGroup(taskPath string, g domain.GroupView) types.Group {
+	return types.Group{
+		Path: taskPath + "/" + g.Group.Slug, Slug: g.Group.Slug, Title: g.Group.Title, Description: g.Group.Description,
+		Section: g.Section, State: g.State, Progress: types.Progress{Done: g.Progress.Done, Total: g.Progress.Total},
+		Steps: paths(taskPath, g.Steps), Current: paths(taskPath, g.Current), Rounds: g.Rounds,
+		After: paths(taskPath, g.After), Version: g.Group.Version,
+	}
+}
+
+func toGroupDetail(d domain.GroupDetail) types.GroupDetail {
+	taskPath := d.Board.Slug + "/" + d.Task.Slug
+	out := types.GroupDetail{
+		Group: toGroup(taskPath, d.Group), Task: taskPath, TaskTitle: d.Task.Title, TaskState: d.Task.State,
+		After: []types.StepSummary{}, Steps: []types.StepSummary{}, Turns: []types.TurnLine{},
+	}
+	for _, a := range d.After {
+		out.After = append(out.After, toStepSummary(taskPath, a))
+	}
+	for _, st := range d.Steps {
+		out.Steps = append(out.Steps, toStepSummary(taskPath, st))
+	}
+	for _, tl := range d.Turns {
+		out.Turns = append(out.Turns, toTurnLine(taskPath, tl))
+	}
+	return out
+}
+
+func toTurnLine(path string, tl domain.TurnView) types.TurnLine {
+	return types.TurnLine{Gate: path + "/" + tl.Gate, GateTitle: tl.GateTitle, Number: tl.Number,
+		By: tl.By, At: tl.At, Note: tl.Note, CommentID: tl.CommentID, Before: path + "/" + tl.Before}
+}
+
 func toStepSummary(taskPath string, v domain.StepView) types.StepSummary {
 	st := v.Step
 	out := types.StepSummary{
-		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Section: v.Section, Kind: st.Kind, State: st.State,
+		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Section: v.Section, Group: v.Group, Kind: st.Kind, State: st.State,
 		Ready: st.Ready, Owner: v.Owner, Due: st.Due, Overdue: v.Overdue, Timing: toTiming(v), ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt,
 		FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt, After: []string{}, Fields: toFields(v.Fields), Params: toParamTypes(v.Params),
 		Version: st.Version,
@@ -179,6 +243,15 @@ func toStep(d domain.StepDetail) types.Step {
 		DropReason: st.DropReason, Description: st.Description,
 		After: []types.StepSummary{}, Fields: toFields(v.Fields), Params: toParamTypes(v.Params), Version: st.Version, CreatedBy: v.CreatedBy,
 		CreatedAt: st.CreatedAt, UpdatedAt: st.UpdatedAt, PastWaits: []types.Wait{}, Artifacts: toArtifacts(d.Artifacts),
+		GroupFields: []types.GroupField{},
+	}
+	if d.Group != nil {
+		g := toGroup(taskPath, *d.Group)
+		out.Group = &g
+	}
+	for _, f := range d.GroupFields {
+		out.GroupFields = append(out.GroupFields, types.GroupField{Step: taskPath + "/" + f.Step, Key: f.Key, Label: f.Label,
+			Value: *f.Value, FilledBy: f.FilledBy, FilledAt: f.FilledAt})
 	}
 	for _, w := range d.Waits {
 		tw := toWait(w)
@@ -330,6 +403,18 @@ func (s *server) section(ctx context.Context, ref domain.SectionRef, err error) 
 	return nil, s.fail(domain.Errorf(domain.CodeNotFound, "task %s/%s has no section %q", ref.Board, ref.Task, ref.Name))
 }
 
+// group answers a group, after a command on it or on its own.
+func (s *server) group(ctx context.Context, ref domain.SectionRef, err error) (*body[types.GroupDetail], error) {
+	if err != nil {
+		return nil, s.fail(err)
+	}
+	d, err := s.svc.GroupDetail(ctx, actor(ctx), ref)
+	if err != nil {
+		return nil, s.fail(err)
+	}
+	return out(toGroupDetail(d)), nil
+}
+
 func (s *server) step(ctx context.Context, ref domain.SectionRef, err error) (*body[types.Step], error) {
 	if err != nil {
 		return nil, s.fail(err)
@@ -347,7 +432,7 @@ func (s *server) registerTasks(a huma.API) {
 		Summary: "Turn a reference, full or without the board, into its full path", Tags: []string{"tasks"},
 	}, func(ctx context.Context, in *struct {
 		Ref  string `query:"ref" required:"true" doc:"board/task, board/task/step, or the same without the board."`
-		Kind string `query:"kind" enum:"task,step,section,any" default:"any"`
+		Kind string `query:"kind" enum:"task,step,section,group,any" default:"any"`
 	}) (*body[types.Resolved], error) {
 		r, err := s.svc.Resolve(ctx, actor(ctx), in.Ref, in.Kind)
 		if err != nil {
@@ -429,6 +514,20 @@ func (s *server) registerTasks(a huma.API) {
 		}) (*body[types.Task], error) {
 			ref := domain.SectionRef{Board: in.Board, Task: in.Task, Name: in.Section}
 			return s.task(ctx, domain.TaskRef{Board: ref.Board, Task: ref.Task}, s.svc.DeleteSection(ctx, actor(ctx), ref, in.MoveStepsTo, in.Reason))
+		})
+
+	// Groups
+
+	huma.Register(a, taskOp("get-group", http.MethodGet, "/groups/{group}", "Group-level inspect: the group's description, what it comes after, and its steps in full"),
+		func(ctx context.Context, in *groupPath) (*body[types.GroupDetail], error) {
+			return s.group(ctx, in.ref(), nil)
+		})
+
+	huma.Register(a, taskOp("update-group", http.MethodPatch, "/groups/{group}", "Change a group's title or description"),
+		func(ctx context.Context, in *groupInput[types.UpdateGroup]) (*body[types.GroupDetail], error) {
+			b := in.Body
+			ref := in.ref()
+			return s.group(ctx, ref, s.svc.EditGroup(ctx, actor(ctx), ref, domain.GroupEdit{Version: b.Version, Title: b.Title, Description: b.Description, Reason: b.Reason}))
 		})
 
 	// Steps

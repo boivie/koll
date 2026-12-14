@@ -20,6 +20,9 @@ into `backups/` in the data directory.
   a step command given a group names the step whose turn it is.
 - A group's state is read from its steps (not reached, under way, done, dropped), with its current
   steps, its count and its gate's rounds; `koll next` says which group a step is in.
+- `koll show` prints a group under way with its steps and any other as one line; `koll show <group>`
+  its spec and every step; a step in a group, the group's spec and its other steps' fields.
+  `koll group edit` changes a group's title or spec. The CLI needs 0.5.2 or newer.
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;

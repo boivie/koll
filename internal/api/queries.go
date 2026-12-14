@@ -36,8 +36,11 @@ func toQueue(items []domain.QueueItem) types.Queue {
 			TaskTitle: it.TaskTitle, Title: title, Reason: it.Reason, Due: it.Due, Overdue: it.Overdue, Since: it.Since,
 			StepKind: it.StepKind, Owner: it.Owner, AskedBy: it.AskedBy, Prompt: it.Prompt, WaitID: it.WaitID,
 			AttentionID: it.AttentionID, AttentionKind: it.AttentionKind, AttentionText: it.AttentionText,
-			Session: it.Session, ThisSession: it.ThisSession,
+			Session: it.Session, ThisSession: it.ThisSession, GroupTitle: it.GroupTitle,
 		})
+		if it.Group != "" {
+			out.Items[len(out.Items)-1].Group = itemPath(it.Board, it.Task, it.Group)
+		}
 		if r := it.Round; r != nil {
 			last := &out.Items[len(out.Items)-1]
 			last.Round = &types.Round{Gate: itemPath(it.Board, it.Task, r.Gate), Number: r.Number}

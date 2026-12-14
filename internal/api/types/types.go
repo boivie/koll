@@ -391,10 +391,61 @@ type Decision struct {
 
 // Section is a section of a task's plan, with its steps in order.
 type Section struct {
-	Path  string        `json:"path" doc:"board/task/section."`
-	Slug  string        `json:"slug"`
-	Title string        `json:"title"`
-	Steps []StepSummary `json:"steps"`
+	Path   string        `json:"path" doc:"board/task/section."`
+	Slug   string        `json:"slug"`
+	Title  string        `json:"title"`
+	Steps  []StepSummary `json:"steps" doc:"Every step in order, those in groups among them: a step's group says which."`
+	Groups []Group       `json:"groups" doc:"Its groups of steps, in plan order: each sits where its first step does, and its steps run on from there."`
+}
+
+// Group is a group of steps: a run of a section's steps that lands as one,
+// such as a commit, with a description that is its spec. It is not a step:
+// it has no owner, turn or state of its own, and where it stands is worked
+// out from its steps.
+type Group struct {
+	Path        string   `json:"path" doc:"board/task/group: how to refer to the group."`
+	Slug        string   `json:"slug" doc:"Its steps' slugs start with it and a dash."`
+	Title       string   `json:"title"`
+	Description string   `json:"description" doc:"The spec: what the whole thing is. Its steps say only their part."`
+	Section     string   `json:"section" doc:"The slug of its section."`
+	State       string   `json:"state" enum:"not_reached,under_way,done,dropped" doc:"not_reached: no step has had its turn. under_way: one has, and one is unfinished. done: every step is done or dropped, and one is done. dropped: every step is dropped."`
+	Progress    Progress `json:"progress" doc:"Its steps, counted as a task's progress is, leaving out the rework of rounds that are over."`
+	Steps       []string `json:"steps" doc:"The paths of its steps, in plan order."`
+	Current     []string `json:"current" doc:"The paths of its steps whose turn it is: running, waiting, ready or held."`
+	Rounds      int      `json:"rounds,omitempty" doc:"How far its gate went round: while it is under way the round in progress (2 after the first no), once it is finished how many rounds it took. Absent before any no."`
+	After       []string `json:"after" doc:"The paths of the steps outside it that its first steps come after. To change them, edit its first step's after."`
+	Version     int      `json:"version" doc:"Send this back to change the description."`
+}
+
+// GroupField is a filled field of a step in a group: what the whole thing
+// has so far, whichever of its steps filled it.
+type GroupField struct {
+	Step     string     `json:"step" doc:"The path of the step that has the field."`
+	Key      string     `json:"key"`
+	Label    string     `json:"label,omitempty"`
+	Value    string     `json:"value"`
+	FilledBy string     `json:"filled_by,omitempty"`
+	FilledAt *time.Time `json:"filled_at,omitempty"`
+}
+
+// GroupDetail is group-level inspect: the group with its spec, what it
+// comes after, and its steps in full with their rounds.
+type GroupDetail struct {
+	Group     Group         `json:"group"`
+	Task      string        `json:"task" doc:"The task's path, board/task."`
+	TaskTitle string        `json:"task_title"`
+	TaskState string        `json:"task_state" enum:"active,on_hold,done,abandoned"`
+	After     []StepSummary `json:"after" doc:"The steps outside it that its first steps come after, with their state and fields."`
+	Steps     []StepSummary `json:"steps" doc:"Its steps, in plan order, with every round."`
+	Turns     []TurnLine    `json:"turns" doc:"Its gates' ended turns, in plan order."`
+}
+
+// UpdateGroup is PATCH /boards/{board}/tasks/{task}/groups/{group}.
+type UpdateGroup struct {
+	Version     int     `json:"version,omitempty" doc:"The group's version you last read: required to change the description, checked whenever given."`
+	Title       *string `json:"title,omitempty"`
+	Description *string `json:"description,omitempty" doc:"The spec its steps are worked from."`
+	Reason      string  `json:"reason,omitempty" doc:"Required from agents."`
 }
 
 // StepSummary is a step as task-level inspect lists it: no description.
@@ -403,6 +454,7 @@ type StepSummary struct {
 	Slug    string     `json:"slug"`
 	Title   string     `json:"title"`
 	Section string     `json:"section" doc:"The slug of the step's section."`
+	Group   string     `json:"group,omitempty" doc:"The slug of the group the step is in; absent when it is in none."`
 	Kind    string     `json:"kind" enum:"work,wait,timer" doc:"work: something a member does. wait: something outside Koll happens; its owner completes it. timer: time passes; the clock completes it."`
 	State   string     `json:"state" enum:"open,running,waiting,done,dropped"`
 	Ready   bool       `json:"ready" doc:"Open, on an active task, and every step it comes after is done or dropped."`
@@ -462,6 +514,8 @@ type Step struct {
 	PushedBack  *PushedBack   `json:"pushed_back,omitempty" doc:"A step in a round: the pushback that opened it."`
 	Held        bool          `json:"held,omitempty" doc:"A gate that came back no with nothing put in front of it: open, neither ready nor waiting, and its driver's turn to say what follows."`
 	Pushbacks   []Pushback    `json:"pushbacks,omitempty" doc:"A gate's: each time it came back no, oldest first."`
+	Group       *Group        `json:"group,omitempty" doc:"The group the step is in, with its description, the spec of the whole; absent when it is in none."`
+	GroupFields []GroupField  `json:"group_fields" doc:"The filled fields of the group's other steps, in plan order: what the whole has so far."`
 	Version     int           `json:"version" doc:"Send this back to change the description."`
 	CreatedBy   string        `json:"created_by"`
 	CreatedAt   time.Time     `json:"created_at"`
@@ -713,11 +767,11 @@ type SetDriver struct {
 
 // Resolved is GET /resolve: a reference turned into its full path.
 type Resolved struct {
-	Kind  string `json:"kind" enum:"task,step,section"`
+	Kind  string `json:"kind" enum:"task,step,section,group"`
 	Path  string `json:"path"`
 	Board string `json:"board"`
 	Task  string `json:"task"`
-	Name  string `json:"name,omitempty" doc:"The step's or section's slug."`
+	Name  string `json:"name,omitempty" doc:"The step's, section's or group's slug."`
 }
 
 // QueueItem is one thing that is your turn: a step you hold, a ready step
@@ -744,6 +798,8 @@ type QueueItem struct {
 	ThisSession   bool        `json:"this_session,omitempty" doc:"running: the step is held in the session the queue was read in."`
 	Round         *Round      `json:"round,omitempty" doc:"running and ready: the round the step is in, if any."`
 	PushedBack    *PushedBack `json:"pushed_back,omitempty" doc:"running and ready: the pushback that opened the step's round: what came back."`
+	Group         string      `json:"group,omitempty" doc:"The path of the group the step is in, if any: read its description before working the step."`
+	GroupTitle    string      `json:"group_title,omitempty"`
 }
 
 // Queue is GET /me/next (and /me/needs): what is your turn now, across your

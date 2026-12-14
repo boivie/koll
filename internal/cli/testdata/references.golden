@@ -40,7 +40,7 @@ stderr| error (not_found): no task or step "nope" on your boards
 [exit 2]
 
 victor$ koll show house/paint/nope
-stderr| error (not_found): task house/paint has no step "nope"
+stderr| error (not_found): no step or group "house/paint/nope" on your boards
 [exit 2]
 
 victor$ koll show "Not A Ref"

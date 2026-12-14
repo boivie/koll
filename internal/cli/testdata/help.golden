@@ -33,7 +33,7 @@ Commands:
   release <step>          Give up a claim: the step is open again for anyone
   reopen <step>           Put a done step (humans only) or a dropped step back to open
   resume <step>           End a step's wait early (an ask too, unanswered); on a wait step, look now
-  show <task-or-step>     Show a task (its brief and plan) or a step (in full)
+  show <task-or-step>     Show a task (its brief and plan), a step (in full) or a group of steps
   skill                   Print an agent skill that teaches an AI agent to work in Koll
   wait <step>             Not yet, on a wait step; on a work step, add a wait step in front of it
   waiting                 What is in flight outside your hands: wait steps and timers, asks for others, steps others hold
@@ -45,6 +45,7 @@ Groups:
   decision                Record a task's lasting facts and choices
   driver                  Change who answers for a task as a whole
   field                   Fill a step's fields
+  group                   Change a group of steps
   plan                    Add sections and steps to a task from a plan document
   section                 Organize a task's plan into sections
   session                 Work on one task from this directory: start, show and end a task session
@@ -84,7 +85,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.5.1. An older koll is
+- The oldest koll it accepts: 0.5.2. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -213,7 +214,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.5.1. An older koll is
+- The oldest koll it accepts: 0.5.2. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -242,7 +243,7 @@ koll login $URL
 `KOLL_URL` and `KOLL_TOKEN` win over the saved file.
 
 pm$ koll --help
-stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.5.1 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
+stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.5.2 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
 [exit 1]
 
 -$ koll --help
@@ -272,7 +273,7 @@ Commands:
   release <step>          Give up a claim: the step is open again for anyone
   reopen <step>           Put a done step (humans only) or a dropped step back to open
   resume <step>           End a step's wait early (an ask too, unanswered); on a wait step, look now
-  show <task-or-step>     Show a task (its brief and plan) or a step (in full)
+  show <task-or-step>     Show a task (its brief and plan), a step (in full) or a group of steps
   skill                   Print an agent skill that teaches an AI agent to work in Koll
   wait <step>             Not yet, on a wait step; on a work step, add a wait step in front of it
   waiting                 What is in flight outside your hands: wait steps and timers, asks for others, steps others hold
@@ -284,6 +285,7 @@ Groups:
   decision                Record a task's lasting facts and choices
   driver                  Change who answers for a task as a whole
   field                   Fill a step's fields
+  group                   Change a group of steps
   plan                    Add sections and steps to a task from a plan document
   section                 Organize a task's plan into sections
   session                 Work on one task from this directory: start, show and end a task session

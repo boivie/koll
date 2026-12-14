@@ -592,6 +592,13 @@ func TestGroups_StepCommandsRefuseAGroup(t *testing.T) {
 	if r, err := w.s.Resolve(w.ctx, w.pm, "fix-login/fix-implement", RefStep); err != nil || r.Path() != "house/fix-login/fix-implement" {
 		t.Fatalf("resolve %v %v", r, err)
 	}
+	// Where anything is wanted, or a group, a group resolves as one.
+	for _, want := range []string{RefAny, RefGroup} {
+		if r, err := w.s.Resolve(w.ctx, w.pm, "fix-login/fix", want); err != nil || r.Kind != RefGroup || r.Path() != "house/fix-login/fix" {
+			t.Fatalf("resolve %s: %v %v", want, r, err)
+		}
+	}
+	wantCode(t, func() error { _, err := w.s.Resolve(w.ctx, w.pm, "fix-login/fix-implement", RefGroup); return err }(), CodeNotFound)
 	// A section is still not a step, as before.
 	wantCode(t, w.s.ClaimStep(w.ctx, w.pm, w.stepIn(ref, "work")), CodeNotFound)
 }

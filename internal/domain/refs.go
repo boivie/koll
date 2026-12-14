@@ -17,16 +17,16 @@ const (
 	// RefGroup is a group of steps. Where a step is wanted, one is refused,
 	// naming where its turn is.
 	RefGroup = "group"
-	// RefAny accepts a task, a step or a section.
+	// RefAny accepts a task, a step, a section or a group.
 	RefAny = "any"
 )
 
 // Ref is a resolved reference: a task, or a step or section of it.
 type Ref struct {
-	Kind  string // RefTask, RefStep or RefSection
+	Kind  string // RefTask, RefStep, RefSection or RefGroup
 	Board string
 	Task  string
-	Name  string // the step's or section's slug; "" for a task
+	Name  string // the step's, section's or group's slug; "" for a task
 }
 
 // Path is the reference's full slug path.
@@ -42,16 +42,17 @@ func (r Ref) Path() string {
 // board/task and board/task/name. A short one leaves out the board (task, or
 // task/name) and resolves when exactly one thing on the caller's boards
 // matches; more than one is refused with every candidate listed. want is
-// RefTask, RefStep, RefSection or RefAny.
+// RefTask, RefStep, RefSection, RefGroup or RefAny. A group named where a
+// step is wanted is refused, naming where its turn is.
 func (s *Service) Resolve(ctx context.Context, actor Actor, ref, want string) (Ref, error) {
 	id, ok := actor.MemberID()
 	if !ok {
 		return Ref{}, Errorf(CodeUnauthenticated, "not signed in")
 	}
 	switch want {
-	case RefTask, RefStep, RefSection, RefAny:
+	case RefTask, RefStep, RefSection, RefGroup, RefAny:
 	default:
-		return Ref{}, Errorf(CodeInvalid, "kind %q: want task, step, section or any", want)
+		return Ref{}, Errorf(CodeInvalid, "kind %q: want task, step, section, group or any", want)
 	}
 	parts := strings.Split(strings.Trim(strings.TrimSpace(ref), "/"), "/")
 	for _, p := range parts {
@@ -79,10 +80,8 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, ref, want string) (R
 		if err != nil || kind == "" {
 			return err
 		}
-		if kind == RefGroup {
-			if want == RefStep || want == RefAny {
-				notStep, err = s.groupNotAStep(ctx, b, t, name)
-			}
+		if kind == RefGroup && want == RefStep {
+			notStep, err = s.groupNotAStep(ctx, b, t, name)
 			return err
 		}
 		if want == RefAny || want == kind {
@@ -150,7 +149,10 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, ref, want string) (R
 		if notStep != nil {
 			return Ref{}, notStep
 		}
-		what := map[string]string{RefTask: "task", RefStep: "step", RefSection: "section", RefAny: "task or step"}[want]
+		what := map[string]string{RefTask: "task", RefStep: "step", RefSection: "section", RefGroup: "group", RefAny: "task or step"}[want]
+		if want == RefAny && len(parts) == 3 {
+			what = "step or group"
+		}
 		return Ref{}, Errorf(CodeNotFound, "no %s %q on your boards", what, ref)
 	case 1:
 		return found[0], nil

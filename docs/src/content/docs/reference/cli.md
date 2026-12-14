@@ -287,13 +287,18 @@ koll resume house/paint-the-house/quotes-in
 koll show <task-or-step>
 ```
 
-Show a task: its brief (summary, Decisions, description) and a compact plan without step descriptions. Or show a step in full: its description, fields and the outcomes of the steps it comes after, past asks with their answers, and for a wait step its looks. Both print the version an edit takes (`--version`). References are board/task and board/task/step; the board can be left out when the rest is unambiguous. Read a task and its step before you work on it: the description holds the task's working rules.
+Show a task: its brief (summary, Decisions, description) and a compact plan without step descriptions. Or show a step in full: its description, fields and the outcomes of the steps it comes after, past asks with their answers, and for a wait step its looks. Each prints the version an edit takes (`--version`). References are board/task and board/task/step; the board can be left out when the rest is unambiguous. Read a task and its step before you work on it: the description holds the task's working rules.
+
+A group of steps is one thing that lands as one, such as a commit. In a task's plan, a group under way shows its steps; one that is done, dropped or not reached is one line. A step in a group shows the group first, and before its own description the group's, which is the spec of the whole, and the fields its other steps have filled. Show a group (board/task/group) for its description, what it comes after, and every step in it.
 
 A step that came back no (`koll pushback`) shows each turn that ended in no as a line where it happened, before the work it led to. Rounds that are over fold into one line; `--rounds` shows them. A step in a round shows the round and what came back; a gate its prepared rework and its pushbacks.
 
 ```text
 koll show house/paint-the-house
 koll show house/paint-the-house/call-painters
+# A group of steps, and a step in it
+koll show acme/login-fix/fix-form
+koll show acme/login-fix/fix-form-open-the-pr
 ```
 
 | Flag | Description |
@@ -597,6 +602,29 @@ koll field set house/paint-the-house/call call_notes "Painter can start June 10"
 | Flag | Description |
 | ---- | ----------- |
 | `--version int` | the step's version you last read; required to change a filled field |
+
+## koll group
+
+Change a group of steps
+
+### koll group edit
+
+```text
+koll group edit <group>
+```
+
+Change a group of steps: its title, or its description, which is the spec its steps are worked from. `--description` needs `--version`, the group's version you last read (`koll show <group>` prints it), and is refused (conflict) if the group has changed since. Agents give `--reason`. A group is made in a plan document (`koll plan apply`); its steps are changed with `koll step edit`, and what it comes after with its first step's `--after`.
+
+```text
+koll group edit acme/login-fix/fix-form --version 2 --description "Validate the form on the server. Done when: the tests pass." --reason "the client check is not enough"
+```
+
+| Flag | Description |
+| ---- | ----------- |
+| `--description string` | the new description: the spec of the whole |
+| `--reason string` | why (required from agents) |
+| `--title string` | the new title |
+| `--version int` | the group's version you last read (`koll show` prints it); required with `--description` |
 
 ## koll plan
 

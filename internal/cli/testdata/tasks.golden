@@ -59,7 +59,8 @@ pm$ koll show paint-the-house --json
       "path": "house/paint-the-house/steps",
       "slug": "steps",
       "title": "Steps",
-      "steps": []
+      "steps": [],
+      "groups": []
     }
   ],
   "unattended": true,

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -19,8 +20,21 @@ const SchemaPath = Prefix + "/schema/plan.json"
 // handler reads the body itself, YAML or JSON, and the domain checks it
 // against the schema, so Huma is told not to (it reads only JSON).
 func documentBody() *huma.RequestBody {
+	var doc map[string]any
+	if err := json.Unmarshal(domain.PlanSchema(), &doc); err != nil {
+		panic(fmt.Sprintf("plan schema: %v", err))
+	}
+	// The schema's own refs (#/$defs/…) mean nothing inside the OpenAPI
+	// document, so they are written out in place; none of them is
+	// recursive.
+	defs, _ := doc["$defs"].(map[string]any)
+	delete(doc, "$defs")
+	raw, err := json.Marshal(inlineDefs(doc, defs))
+	if err != nil {
+		panic(fmt.Sprintf("plan schema: %v", err))
+	}
 	var sch huma.Schema
-	if err := json.Unmarshal(domain.PlanSchema(), &sch); err != nil {
+	if err := json.Unmarshal(raw, &sch); err != nil {
 		panic(fmt.Sprintf("plan schema: %v", err))
 	}
 	return &huma.RequestBody{
@@ -31,6 +45,32 @@ func documentBody() *huma.RequestBody {
 			"application/yaml": {Schema: &huma.Schema{Type: "string", Description: "The same document as YAML."}},
 		},
 	}
+}
+
+// inlineDefs replaces each {"$ref": "#/$defs/name"} in v with that def.
+func inlineDefs(v any, defs map[string]any) any {
+	switch x := v.(type) {
+	case map[string]any:
+		if ref, ok := x["$ref"].(string); ok && strings.HasPrefix(ref, "#/$defs/") {
+			def, ok := defs[strings.TrimPrefix(ref, "#/$defs/")]
+			if !ok {
+				panic("plan schema: no def for " + ref)
+			}
+			return inlineDefs(def, defs)
+		}
+		out := map[string]any{}
+		for k, e := range x {
+			out[k] = inlineDefs(e, defs)
+		}
+		return out
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			out[i] = inlineDefs(e, defs)
+		}
+		return out
+	}
+	return v
 }
 
 type schemaOutput struct {

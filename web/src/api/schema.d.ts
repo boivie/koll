@@ -628,6 +628,24 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/boards/{board}/tasks/{task}/groups/{group}': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Group-level inspect: the group's description, what it comes after, and its steps in full */
+    get: operations['get-group'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    /** Change a group's title or description */
+    patch: operations['update-group'];
+    trace?: never;
+  };
   '/api/v1/boards/{board}/tasks/{task}/history': {
     parameters: {
       query?: never;
@@ -1733,6 +1751,64 @@ export interface components {
       location?: string;
       message: string;
     };
+    Group: {
+      /** @description The paths of the steps outside it that its first steps come after. To change them, edit its first step's after. */
+      after: string[] | null;
+      /** @description The paths of its steps whose turn it is: running, waiting, ready or held. */
+      current: string[] | null;
+      /** @description The spec: what the whole thing is. Its steps say only their part. */
+      description: string;
+      /** @description board/task/group: how to refer to the group. */
+      path: string;
+      /** @description Its steps, counted as a task's progress is, leaving out the rework of rounds that are over. */
+      progress: components['schemas']['Progress'];
+      /**
+       * Format: int64
+       * @description How far its gate went round: while it is under way the round in progress (2 after the first no), once it is finished how many rounds it took. Absent before any no.
+       */
+      rounds?: number;
+      /** @description The slug of its section. */
+      section: string;
+      /** @description Its steps' slugs start with it and a dash. */
+      slug: string;
+      /**
+       * @description not_reached: no step has had its turn. under_way: one has, and one is unfinished. done: every step is done or dropped, and one is done. dropped: every step is dropped.
+       * @enum {string}
+       */
+      state: 'not_reached' | 'under_way' | 'done' | 'dropped';
+      /** @description The paths of its steps, in plan order. */
+      steps: string[] | null;
+      title: string;
+      /**
+       * Format: int64
+       * @description Send this back to change the description.
+       */
+      version: number;
+    };
+    GroupDetail: {
+      /** @description The steps outside it that its first steps come after, with their state and fields. */
+      after: components['schemas']['StepSummary'][] | null;
+      group: components['schemas']['Group'];
+      /** @description Its steps, in plan order, with every round. */
+      steps: components['schemas']['StepSummary'][] | null;
+      /** @description The task's path, board/task. */
+      task: string;
+      /** @enum {string} */
+      task_state: 'active' | 'on_hold' | 'done' | 'abandoned';
+      task_title: string;
+      /** @description Its gates' ended turns, in plan order. */
+      turns: components['schemas']['TurnLine'][] | null;
+    };
+    GroupField: {
+      /** Format: date-time */
+      filled_at?: string;
+      filled_by?: string;
+      key: string;
+      label?: string;
+      /** @description The path of the step that has the field. */
+      step: string;
+      value: string;
+    };
     HistoryEntry: {
       /** @description Who made it; absent when the clock did. */
       actor?: string;
@@ -2014,6 +2090,9 @@ export interface components {
        * @description An ask's due; else the step's, else the task's.
        */
       due?: string;
+      /** @description The path of the group the step is in, if any: read its description before working the step. */
+      group?: string;
+      group_title?: string;
       /**
        * @description running: you hold the step; ready: a ready step for you; ask: a question for you; attention: you are asked to look at the task.
        * @enum {string}
@@ -2066,8 +2145,8 @@ export interface components {
     Resolved: {
       board: string;
       /** @enum {string} */
-      kind: 'task' | 'step' | 'section';
-      /** @description The step's or section's slug. */
+      kind: 'task' | 'step' | 'section' | 'group';
+      /** @description The step's, section's or group's slug. */
       name?: string;
       path: string;
       task: string;
@@ -2106,9 +2185,12 @@ export interface components {
       over?: boolean;
     };
     Section: {
+      /** @description Its groups of steps, in plan order: each sits where its first step does, and its steps run on from there. */
+      groups: components['schemas']['Group'][] | null;
       /** @description board/task/section. */
       path: string;
       slug: string;
+      /** @description Every step in order, those in groups among them: a step's group says which. */
       steps: components['schemas']['StepSummary'][] | null;
       title: string;
     };
@@ -2241,6 +2323,10 @@ export interface components {
       finished_by?: string;
       /** @description How long a timer waits from its turn, such as 2d. */
       for?: string;
+      /** @description The group the step is in, with its description, the spec of the whole; absent when it is in none. */
+      group?: components['schemas']['Group'];
+      /** @description The filled fields of the group's other steps, in plan order: what the whole has so far. */
+      group_fields: components['schemas']['GroupField'][] | null;
       /** @description A gate that came back no with nothing put in front of it: open, neither ready nor waiting, and its driver's turn to say what follows. */
       held?: boolean;
       /** @description While the step is dropped with instead: the paths of the steps that replaced it. */
@@ -2315,6 +2401,8 @@ export interface components {
       finished_by?: string;
       /** @description How long a timer waits from its turn, such as 2d. */
       for?: string;
+      /** @description The slug of the group the step is in; absent when it is in none. */
+      group?: string;
       /** @description A gate that came back no with nothing put in front of it: open, neither ready nor waiting, and its driver's turn to say what follows. */
       held?: boolean;
       /** @description While the step is dropped with instead: the paths of the steps that replaced it. */
@@ -2604,6 +2692,18 @@ export interface components {
     UpdateBoard: {
       /** @description Archive the board, or bring it back. */
       archived: boolean;
+    };
+    UpdateGroup: {
+      /** @description The spec its steps are worked from. */
+      description?: string;
+      /** @description Required from agents. */
+      reason?: string;
+      title?: string;
+      /**
+       * Format: int64
+       * @description The group's version you last read: required to change the description, checked whenever given.
+       */
+      version?: number;
     };
     UpdateMe: {
       /** @description An IANA time zone such as Europe/Stockholm; empty goes back to the instance default. */
@@ -4017,80 +4117,163 @@ export interface operations {
           on_hold?: boolean;
           /** @description The plan, in order. Creating a task, the sections replace the default section (steps). In plan apply, a section whose slug the task already has is appended to; any other is added after the task's sections. */
           sections?: {
-            /** @description Unique among the task's sections and steps. Generated from the title when left out. */
+            /** @description Unique among the task's sections, groups and steps. Generated from the title when left out. */
             slug?: string;
-            /** @description The section's steps, in order. */
-            steps?: {
-              /** @description Slugs of the steps it comes after: steps in this document, or steps the task has. */
-              after?: string[];
-              /** @description Markdown: what to do and, by convention, when it is done (Done when: …). */
-              description?: string;
-              /** @description Such as 2027-06-01, fri 09:00 or +3d. A wait step's due, when within is left out. */
-              due?: string;
-              /** @description A wait step's owner looks this often until its due, such as 2d. */
-              every?: string;
-              /** @description Structured outputs filled when the step is completed. A timer has none. */
-              fields?: {
-                /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
-                key: string;
-                label?: string;
-                /** @description Fields are required unless optional. */
-                optional?: boolean;
-              }[];
-              /** @description A timer waits this long from its turn, such as 2d. */
-              for?: string;
-              /**
-               * @description work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until. Plan a wait as a step of its own, named by what happens (PR merged), not as text in another step.
-               * @enum {string}
-               */
-              kind?: 'work' | 'wait' | 'timer';
-              /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
-              owner?: string;
-              /** @description Inputs set when the step is planned, read by whoever works or watches it, such as pr_url for the watcher of a wait step: what a machine needs to know goes here, not in the description. Keys are snake_case (one ending in _url holds one full http or https URL); values are one line of text (a number or a boolean is kept as its text). Koll never reads them. A timer has none. */
-              params?: {
-                [key: string]: string | number | boolean;
-              };
-              /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
-              rework?: {
-                /** @description Markdown: what to do. */
-                description?: string;
-                /** @description A wait step's owner looks this often until its due, such as 1d. */
-                every?: string;
-                /** @description Structured outputs filled when the step is completed. A timer has none. */
-                fields?: {
-                  /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
-                  key: string;
-                  label?: string;
-                  /** @description Fields are required unless optional. */
-                  optional?: boolean;
-                }[];
-                /** @description A timer waits this long from its turn, such as 1d. */
-                for?: string;
-                /**
-                 * @description work (the default), wait (needs within) or timer (needs for).
-                 * @enum {string}
-                 */
-                kind?: 'work' | 'wait' | 'timer';
-                /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
-                owner?: string;
-                /** @description Inputs the step is added with at each pushback, as a step's params. */
-                params?: {
-                  [key: string]: string | number | boolean;
-                };
-                /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
-                slug?: string;
-                title: string;
-                /** @description A wait step's due, counted from its turn, such as 2d. */
-                within?: string;
-              }[];
-              /** @description Unique among the task's sections and steps; give one to name the step in after. Generated from the title when left out. */
-              slug?: string;
-              title: string;
-              /** @description A timer waits until this time, such as 2027-05-01. */
-              until?: string;
-              /** @description A wait step's due, counted from its turn (when the steps it comes after are finished), such as 5d. Required on a wait step without due. */
-              within?: string;
-            }[];
+            /** @description The section's steps, in order. An entry with steps of its own is a group: a run of steps that lands as one (a commit, a pull request, an order) but passes between members on the way. Anything else is a step. */
+            steps?: (
+              | {
+                  /** @description Slugs of the steps it comes after: steps in this document, or steps the task has. A group named here stands for its last steps. In a group, a step without after comes after the step before it; after: [] says it does not, and it comes after what the group comes after. */
+                  after?: string[];
+                  /** @description Markdown: what to do and, by convention, when it is done (Done when: …). */
+                  description?: string;
+                  /** @description Such as 2027-06-01, fri 09:00 or +3d. A wait step's due, when within is left out. */
+                  due?: string;
+                  /** @description A wait step's owner looks this often until its due, such as 2d. */
+                  every?: string;
+                  /** @description Structured outputs filled when the step is completed. A timer has none. */
+                  fields?: {
+                    /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                    key: string;
+                    label?: string;
+                    /** @description Fields are required unless optional. */
+                    optional?: boolean;
+                  }[];
+                  /** @description A timer waits this long from its turn, such as 2d. */
+                  for?: string;
+                  /**
+                   * @description work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until. Plan a wait as a step of its own, named by what happens (PR merged), not as text in another step.
+                   * @enum {string}
+                   */
+                  kind?: 'work' | 'wait' | 'timer';
+                  /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                  owner?: string;
+                  /** @description Inputs set when the step is planned, read by whoever works or watches it, such as pr_url for the watcher of a wait step: what a machine needs to know goes here, not in the description. Keys are snake_case (one ending in _url holds one full http or https URL); values are one line of text (a number or a boolean is kept as its text). Koll never reads them. A timer has none. */
+                  params?: {
+                    [key: string]: string | number | boolean;
+                  };
+                  /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
+                  rework?: {
+                    /** @description Markdown: what to do. */
+                    description?: string;
+                    /** @description A wait step's owner looks this often until its due, such as 1d. */
+                    every?: string;
+                    /** @description Structured outputs filled when the step is completed. A timer has none. */
+                    fields?: {
+                      /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                      key: string;
+                      label?: string;
+                      /** @description Fields are required unless optional. */
+                      optional?: boolean;
+                    }[];
+                    /** @description A timer waits this long from its turn, such as 1d. */
+                    for?: string;
+                    /**
+                     * @description work (the default), wait (needs within) or timer (needs for).
+                     * @enum {string}
+                     */
+                    kind?: 'work' | 'wait' | 'timer';
+                    /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                    owner?: string;
+                    /** @description Inputs the step is added with at each pushback, as a step's params. */
+                    params?: {
+                      [key: string]: string | number | boolean;
+                    };
+                    /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
+                    slug?: string;
+                    title: string;
+                    /** @description A wait step's due, counted from its turn, such as 2d. */
+                    within?: string;
+                  }[];
+                  /** @description Unique among the task's sections, groups and steps; give one to name the step in after. Generated from the title when left out. A step in a group is stored with the group's slug and a dash in front: implement in group parser is parser-implement. */
+                  slug?: string;
+                  title: string;
+                  /** @description A timer waits until this time, such as 2027-05-01. */
+                  until?: string;
+                  /** @description A wait step's due, counted from its turn (when the steps it comes after are finished), such as 5d. Required on a wait step without due. */
+                  within?: string;
+                }
+              | {
+                  /** @description Slugs of the steps or groups it comes after; its first steps are stored after them. */
+                  after?: string[];
+                  /** @description Markdown: the spec of the whole thing, which an agent working any of its steps reads. Its steps say only their part. */
+                  description?: string;
+                  /** @description Unique among the task's sections, groups and steps, at most 46 characters. Its steps' slugs start with it. Generated from the title when left out. */
+                  slug?: string;
+                  /** @description Its steps, in order: at least one, each a step, never a group. A step without after comes after the one before it. */
+                  steps: {
+                    /** @description Slugs of the steps it comes after: steps in this document, or steps the task has. A group named here stands for its last steps. In a group, a step without after comes after the step before it; after: [] says it does not, and it comes after what the group comes after. */
+                    after?: string[];
+                    /** @description Markdown: what to do and, by convention, when it is done (Done when: …). */
+                    description?: string;
+                    /** @description Such as 2027-06-01, fri 09:00 or +3d. A wait step's due, when within is left out. */
+                    due?: string;
+                    /** @description A wait step's owner looks this often until its due, such as 2d. */
+                    every?: string;
+                    /** @description Structured outputs filled when the step is completed. A timer has none. */
+                    fields?: {
+                      /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                      key: string;
+                      label?: string;
+                      /** @description Fields are required unless optional. */
+                      optional?: boolean;
+                    }[];
+                    /** @description A timer waits this long from its turn, such as 2d. */
+                    for?: string;
+                    /**
+                     * @description work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until. Plan a wait as a step of its own, named by what happens (PR merged), not as text in another step.
+                     * @enum {string}
+                     */
+                    kind?: 'work' | 'wait' | 'timer';
+                    /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                    owner?: string;
+                    /** @description Inputs set when the step is planned, read by whoever works or watches it, such as pr_url for the watcher of a wait step: what a machine needs to know goes here, not in the description. Keys are snake_case (one ending in _url holds one full http or https URL); values are one line of text (a number or a boolean is kept as its text). Koll never reads them. A timer has none. */
+                    params?: {
+                      [key: string]: string | number | boolean;
+                    };
+                    /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
+                    rework?: {
+                      /** @description Markdown: what to do. */
+                      description?: string;
+                      /** @description A wait step's owner looks this often until its due, such as 1d. */
+                      every?: string;
+                      /** @description Structured outputs filled when the step is completed. A timer has none. */
+                      fields?: {
+                        /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                        key: string;
+                        label?: string;
+                        /** @description Fields are required unless optional. */
+                        optional?: boolean;
+                      }[];
+                      /** @description A timer waits this long from its turn, such as 1d. */
+                      for?: string;
+                      /**
+                       * @description work (the default), wait (needs within) or timer (needs for).
+                       * @enum {string}
+                       */
+                      kind?: 'work' | 'wait' | 'timer';
+                      /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                      owner?: string;
+                      /** @description Inputs the step is added with at each pushback, as a step's params. */
+                      params?: {
+                        [key: string]: string | number | boolean;
+                      };
+                      /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
+                      slug?: string;
+                      title: string;
+                      /** @description A wait step's due, counted from its turn, such as 2d. */
+                      within?: string;
+                    }[];
+                    /** @description Unique among the task's sections, groups and steps; give one to name the step in after. Generated from the title when left out. A step in a group is stored with the group's slug and a dash in front: implement in group parser is parser-implement. */
+                    slug?: string;
+                    title: string;
+                    /** @description A timer waits until this time, such as 2027-05-01. */
+                    until?: string;
+                    /** @description A wait step's due, counted from its turn (when the steps it comes after are finished), such as 5d. Required on a wait step without due. */
+                    within?: string;
+                  }[];
+                  title: string;
+                }
+            )[];
             /** @description Required for a new section; may be left out when appending to a section the task has. */
             title?: string;
           }[];
@@ -4579,6 +4762,82 @@ export interface operations {
       };
     };
   };
+  'get-group': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+        /** @description The task's slug. */
+        task: string;
+        /** @description The group's slug. */
+        group: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupDetail'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'update-group': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The board's slug. */
+        board: string;
+        /** @description The task's slug. */
+        task: string;
+        /** @description The group's slug. */
+        group: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        'application/json': components['schemas']['UpdateGroup'];
+      };
+    };
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['GroupDetail'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
   'get-task-history': {
     parameters: {
       query?: {
@@ -4683,80 +4942,163 @@ export interface operations {
           on_hold?: boolean;
           /** @description The plan, in order. Creating a task, the sections replace the default section (steps). In plan apply, a section whose slug the task already has is appended to; any other is added after the task's sections. */
           sections?: {
-            /** @description Unique among the task's sections and steps. Generated from the title when left out. */
+            /** @description Unique among the task's sections, groups and steps. Generated from the title when left out. */
             slug?: string;
-            /** @description The section's steps, in order. */
-            steps?: {
-              /** @description Slugs of the steps it comes after: steps in this document, or steps the task has. */
-              after?: string[];
-              /** @description Markdown: what to do and, by convention, when it is done (Done when: …). */
-              description?: string;
-              /** @description Such as 2027-06-01, fri 09:00 or +3d. A wait step's due, when within is left out. */
-              due?: string;
-              /** @description A wait step's owner looks this often until its due, such as 2d. */
-              every?: string;
-              /** @description Structured outputs filled when the step is completed. A timer has none. */
-              fields?: {
-                /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
-                key: string;
-                label?: string;
-                /** @description Fields are required unless optional. */
-                optional?: boolean;
-              }[];
-              /** @description A timer waits this long from its turn, such as 2d. */
-              for?: string;
-              /**
-               * @description work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until. Plan a wait as a step of its own, named by what happens (PR merged), not as text in another step.
-               * @enum {string}
-               */
-              kind?: 'work' | 'wait' | 'timer';
-              /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
-              owner?: string;
-              /** @description Inputs set when the step is planned, read by whoever works or watches it, such as pr_url for the watcher of a wait step: what a machine needs to know goes here, not in the description. Keys are snake_case (one ending in _url holds one full http or https URL); values are one line of text (a number or a boolean is kept as its text). Koll never reads them. A timer has none. */
-              params?: {
-                [key: string]: string | number | boolean;
-              };
-              /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
-              rework?: {
-                /** @description Markdown: what to do. */
-                description?: string;
-                /** @description A wait step's owner looks this often until its due, such as 1d. */
-                every?: string;
-                /** @description Structured outputs filled when the step is completed. A timer has none. */
-                fields?: {
-                  /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
-                  key: string;
-                  label?: string;
-                  /** @description Fields are required unless optional. */
-                  optional?: boolean;
-                }[];
-                /** @description A timer waits this long from its turn, such as 1d. */
-                for?: string;
-                /**
-                 * @description work (the default), wait (needs within) or timer (needs for).
-                 * @enum {string}
-                 */
-                kind?: 'work' | 'wait' | 'timer';
-                /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
-                owner?: string;
-                /** @description Inputs the step is added with at each pushback, as a step's params. */
-                params?: {
-                  [key: string]: string | number | boolean;
-                };
-                /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
-                slug?: string;
-                title: string;
-                /** @description A wait step's due, counted from its turn, such as 2d. */
-                within?: string;
-              }[];
-              /** @description Unique among the task's sections and steps; give one to name the step in after. Generated from the title when left out. */
-              slug?: string;
-              title: string;
-              /** @description A timer waits until this time, such as 2027-05-01. */
-              until?: string;
-              /** @description A wait step's due, counted from its turn (when the steps it comes after are finished), such as 5d. Required on a wait step without due. */
-              within?: string;
-            }[];
+            /** @description The section's steps, in order. An entry with steps of its own is a group: a run of steps that lands as one (a commit, a pull request, an order) but passes between members on the way. Anything else is a step. */
+            steps?: (
+              | {
+                  /** @description Slugs of the steps it comes after: steps in this document, or steps the task has. A group named here stands for its last steps. In a group, a step without after comes after the step before it; after: [] says it does not, and it comes after what the group comes after. */
+                  after?: string[];
+                  /** @description Markdown: what to do and, by convention, when it is done (Done when: …). */
+                  description?: string;
+                  /** @description Such as 2027-06-01, fri 09:00 or +3d. A wait step's due, when within is left out. */
+                  due?: string;
+                  /** @description A wait step's owner looks this often until its due, such as 2d. */
+                  every?: string;
+                  /** @description Structured outputs filled when the step is completed. A timer has none. */
+                  fields?: {
+                    /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                    key: string;
+                    label?: string;
+                    /** @description Fields are required unless optional. */
+                    optional?: boolean;
+                  }[];
+                  /** @description A timer waits this long from its turn, such as 2d. */
+                  for?: string;
+                  /**
+                   * @description work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until. Plan a wait as a step of its own, named by what happens (PR merged), not as text in another step.
+                   * @enum {string}
+                   */
+                  kind?: 'work' | 'wait' | 'timer';
+                  /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                  owner?: string;
+                  /** @description Inputs set when the step is planned, read by whoever works or watches it, such as pr_url for the watcher of a wait step: what a machine needs to know goes here, not in the description. Keys are snake_case (one ending in _url holds one full http or https URL); values are one line of text (a number or a boolean is kept as its text). Koll never reads them. A timer has none. */
+                  params?: {
+                    [key: string]: string | number | boolean;
+                  };
+                  /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
+                  rework?: {
+                    /** @description Markdown: what to do. */
+                    description?: string;
+                    /** @description A wait step's owner looks this often until its due, such as 1d. */
+                    every?: string;
+                    /** @description Structured outputs filled when the step is completed. A timer has none. */
+                    fields?: {
+                      /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                      key: string;
+                      label?: string;
+                      /** @description Fields are required unless optional. */
+                      optional?: boolean;
+                    }[];
+                    /** @description A timer waits this long from its turn, such as 1d. */
+                    for?: string;
+                    /**
+                     * @description work (the default), wait (needs within) or timer (needs for).
+                     * @enum {string}
+                     */
+                    kind?: 'work' | 'wait' | 'timer';
+                    /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                    owner?: string;
+                    /** @description Inputs the step is added with at each pushback, as a step's params. */
+                    params?: {
+                      [key: string]: string | number | boolean;
+                    };
+                    /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
+                    slug?: string;
+                    title: string;
+                    /** @description A wait step's due, counted from its turn, such as 2d. */
+                    within?: string;
+                  }[];
+                  /** @description Unique among the task's sections, groups and steps; give one to name the step in after. Generated from the title when left out. A step in a group is stored with the group's slug and a dash in front: implement in group parser is parser-implement. */
+                  slug?: string;
+                  title: string;
+                  /** @description A timer waits until this time, such as 2027-05-01. */
+                  until?: string;
+                  /** @description A wait step's due, counted from its turn (when the steps it comes after are finished), such as 5d. Required on a wait step without due. */
+                  within?: string;
+                }
+              | {
+                  /** @description Slugs of the steps or groups it comes after; its first steps are stored after them. */
+                  after?: string[];
+                  /** @description Markdown: the spec of the whole thing, which an agent working any of its steps reads. Its steps say only their part. */
+                  description?: string;
+                  /** @description Unique among the task's sections, groups and steps, at most 46 characters. Its steps' slugs start with it. Generated from the title when left out. */
+                  slug?: string;
+                  /** @description Its steps, in order: at least one, each a step, never a group. A step without after comes after the one before it. */
+                  steps: {
+                    /** @description Slugs of the steps it comes after: steps in this document, or steps the task has. A group named here stands for its last steps. In a group, a step without after comes after the step before it; after: [] says it does not, and it comes after what the group comes after. */
+                    after?: string[];
+                    /** @description Markdown: what to do and, by convention, when it is done (Done when: …). */
+                    description?: string;
+                    /** @description Such as 2027-06-01, fri 09:00 or +3d. A wait step's due, when within is left out. */
+                    due?: string;
+                    /** @description A wait step's owner looks this often until its due, such as 2d. */
+                    every?: string;
+                    /** @description Structured outputs filled when the step is completed. A timer has none. */
+                    fields?: {
+                      /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                      key: string;
+                      label?: string;
+                      /** @description Fields are required unless optional. */
+                      optional?: boolean;
+                    }[];
+                    /** @description A timer waits this long from its turn, such as 2d. */
+                    for?: string;
+                    /**
+                     * @description work (the default): something a member does. wait: something outside Koll happens, and its owner (whoever will say it happened) completes it; it needs due or within. timer: time passes, and the clock completes it; it has no owner or fields, and needs for or until. Plan a wait as a step of its own, named by what happens (PR merged), not as text in another step.
+                     * @enum {string}
+                     */
+                    kind?: 'work' | 'wait' | 'timer';
+                    /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                    owner?: string;
+                    /** @description Inputs set when the step is planned, read by whoever works or watches it, such as pr_url for the watcher of a wait step: what a machine needs to know goes here, not in the description. Keys are snake_case (one ending in _url holds one full http or https URL); values are one line of text (a number or a boolean is kept as its text). Koll never reads them. A timer has none. */
+                    params?: {
+                      [key: string]: string | number | boolean;
+                    };
+                    /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
+                    rework?: {
+                      /** @description Markdown: what to do. */
+                      description?: string;
+                      /** @description A wait step's owner looks this often until its due, such as 1d. */
+                      every?: string;
+                      /** @description Structured outputs filled when the step is completed. A timer has none. */
+                      fields?: {
+                        /** @description snake_case, such as call_notes. A key ending in _url holds a link: its value is one full http or https URL, such as pr_url. */
+                        key: string;
+                        label?: string;
+                        /** @description Fields are required unless optional. */
+                        optional?: boolean;
+                      }[];
+                      /** @description A timer waits this long from its turn, such as 1d. */
+                      for?: string;
+                      /**
+                       * @description work (the default), wait (needs within) or timer (needs for).
+                       * @enum {string}
+                       */
+                      kind?: 'work' | 'wait' | 'timer';
+                      /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
+                      owner?: string;
+                      /** @description Inputs the step is added with at each pushback, as a step's params. */
+                      params?: {
+                        [key: string]: string | number | boolean;
+                      };
+                      /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
+                      slug?: string;
+                      title: string;
+                      /** @description A wait step's due, counted from its turn, such as 2d. */
+                      within?: string;
+                    }[];
+                    /** @description Unique among the task's sections, groups and steps; give one to name the step in after. Generated from the title when left out. A step in a group is stored with the group's slug and a dash in front: implement in group parser is parser-implement. */
+                    slug?: string;
+                    title: string;
+                    /** @description A timer waits until this time, such as 2027-05-01. */
+                    until?: string;
+                    /** @description A wait step's due, counted from its turn (when the steps it comes after are finished), such as 5d. Required on a wait step without due. */
+                    within?: string;
+                  }[];
+                  title: string;
+                }
+            )[];
             /** @description Required for a new section; may be left out when appending to a section the task has. */
             title?: string;
           }[];
@@ -6149,7 +6491,7 @@ export interface operations {
       query: {
         /** @description board/task, board/task/step, or the same without the board. */
         ref: string;
-        kind?: 'task' | 'step' | 'section' | 'any';
+        kind?: 'task' | 'step' | 'section' | 'group' | 'any';
       };
       header?: never;
       path?: never;

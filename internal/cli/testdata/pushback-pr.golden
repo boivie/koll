@@ -383,7 +383,8 @@ victor$ koll show work/fix-login --json
           "params": [],
           "version": 1
         }
-      ]
+      ],
+      "groups": []
     }
   ],
   "unattended": false,

@@ -64,6 +64,7 @@ pm$ koll show fix-the-fence/paint-delivered --json
       "owner": "victor"
     }
   ],
+  "group_fields": [],
   "version": 2,
   "created_by": "victor",
   "created_at": "2027-03-01T09:00:00Z",

@@ -187,19 +187,20 @@ func printTask(w io.Writer, t types.Task, unfold bool) {
 // line where they stood, with the turns between them, unless unfold: the
 // turn that ended round 1 never folds, nor does a round with work left.
 func printPlan(w io.Writer, t types.Task, unfold bool) {
-	pl := newPlanLines(t, unfold)
+	var steps []types.StepSummary
+	for _, sec := range t.Sections {
+		steps = append(steps, sec.Steps...)
+	}
+	pl := newPlanLines(steps, t.Turns, unfold)
 	// A plan with only the default section shows no section header, as in
 	// the web UI.
 	if len(t.Sections) == 1 && t.Sections[0].Slug == "steps" && t.Sections[0].Title == "Steps" {
-		steps := t.Sections[0].Steps
 		if len(steps) == 0 {
 			fmt.Fprintln(w, "steps: none")
 			return
 		}
 		fmt.Fprintln(w, "steps:")
-		for _, s := range steps {
-			pl.print(w, s)
-		}
+		pl.printSection(w, t.Sections[0])
 		return
 	}
 	for _, sec := range t.Sections {
@@ -207,9 +208,85 @@ func printPlan(w io.Writer, t types.Task, unfold bool) {
 		if len(sec.Steps) == 0 {
 			fmt.Fprintln(w, "  no steps")
 		}
-		for _, s := range sec.Steps {
-			pl.print(w, s)
+		pl.printSection(w, sec)
+	}
+}
+
+// printSection is a section's steps. A group stands where its first step
+// does: under way it shows its steps under it; done, dropped or not reached
+// it is one line, which koll show <group> unfolds.
+func (pl *planLines) printSection(w io.Writer, sec types.Section) {
+	groups := map[string]types.Group{}
+	for _, g := range sec.Groups {
+		groups[g.Slug] = g
+	}
+	headed := map[string]bool{}
+	for _, s := range sec.Steps {
+		g, ok := groups[s.Group]
+		if !ok {
+			pl.print(w, s, "  ")
+			continue
 		}
+		if !headed[g.Slug] {
+			headed[g.Slug] = true
+			fmt.Fprintf(w, "  group %s · %s · %s\n", g.Path, g.Title, groupWords(g, sec.Steps))
+		}
+		if g.State == "under_way" {
+			pl.print(w, s, "    ")
+		}
+	}
+}
+
+// groupWords say where a group stands: "under way, 2 of 3 · round 2",
+// "done · 3 steps · 2 rounds", "not reached · 3 steps". The count leaves
+// out the rework of rounds that are over, which fold away.
+func groupWords(g types.Group, steps []types.StepSummary) string {
+	if g.State == "under_way" {
+		out := fmt.Sprintf("under way, %d of %d", g.Progress.Done, g.Progress.Total)
+		if g.Rounds > 0 {
+			out += fmt.Sprintf(" · round %d", g.Rounds)
+		}
+		return out
+	}
+	n := 0
+	for _, s := range steps {
+		if s.Group == g.Slug && (s.Round == nil || !s.Round.Over) {
+			n++
+		}
+	}
+	out := stateWords(g.State) + " · " + plural(n, "step")
+	if g.Rounds > 0 {
+		out += fmt.Sprintf(" · %d rounds", g.Rounds)
+	}
+	return out
+}
+
+// printGroup is group-level inspect: the group, its description, what it
+// comes after, and every step in it with every round.
+func printGroup(w io.Writer, d types.GroupDetail) {
+	g := d.Group
+	fmt.Fprintf(w, "%s · %s\n", g.Path, g.Title)
+	fmt.Fprintf(w, "task %s · %s (%s)\n", d.Task, d.TaskTitle, stateWords(d.TaskState))
+	fmt.Fprintf(w, "group of steps · %s · section %s · version %d\n", groupWords(g, d.Steps), g.Section, g.Version)
+	if len(g.Current) > 0 {
+		fmt.Fprintf(w, "its turn is at: %s\n", strings.Join(g.Current, ", "))
+	}
+	if len(d.After) > 0 {
+		fmt.Fprintln(w, "after:")
+		for _, a := range d.After {
+			printStepLine(w, a, "  ")
+		}
+	}
+	if g.Description != "" {
+		fmt.Fprintln(w, "description:")
+		indent(w, g.Description, "  ")
+	} else {
+		fmt.Fprintln(w, "description: none")
+	}
+	fmt.Fprintln(w, "steps:")
+	pl := newPlanLines(d.Steps, d.Turns, true)
+	for _, s := range d.Steps {
+		pl.print(w, s, "  ")
 	}
 }
 
@@ -224,10 +301,10 @@ type planLines struct {
 	counts  map[string][2]int // by gate: steps and turns folded
 }
 
-func newPlanLines(t types.Task, unfold bool) *planLines {
+func newPlanLines(steps []types.StepSummary, turns []types.TurnLine, unfold bool) *planLines {
 	pl := &planLines{before: map[string][]types.TurnLine{}, onRow: map[string][]types.TurnLine{},
 		folded: map[string]map[int]bool{}, printed: map[string]bool{}, counts: map[string][2]int{}}
-	for _, tl := range t.Turns {
+	for _, tl := range turns {
 		if tl.Before == tl.Gate {
 			pl.onRow[tl.Gate] = append(pl.onRow[tl.Gate], tl)
 		} else {
@@ -239,31 +316,27 @@ func newPlanLines(t types.Task, unfold bool) *planLines {
 	}
 	// A round folds when it is over and none of its steps is still to do.
 	open := map[string]map[int]bool{}
-	for _, sec := range t.Sections {
-		for _, s := range sec.Steps {
-			r := s.Round
-			if r == nil {
-				continue
-			}
-			if open[r.Gate] == nil {
-				open[r.Gate], pl.folded[r.Gate] = map[int]bool{}, map[int]bool{}
-			}
-			if !r.Over || (s.State != "done" && s.State != "dropped") {
-				open[r.Gate][r.Number] = true
-			}
+	for _, s := range steps {
+		r := s.Round
+		if r == nil {
+			continue
+		}
+		if open[r.Gate] == nil {
+			open[r.Gate], pl.folded[r.Gate] = map[int]bool{}, map[int]bool{}
+		}
+		if !r.Over || (s.State != "done" && s.State != "dropped") {
+			open[r.Gate][r.Number] = true
 		}
 	}
-	for _, sec := range t.Sections {
-		for _, s := range sec.Steps {
-			if r := s.Round; r != nil && !open[r.Gate][r.Number] {
-				pl.folded[r.Gate][r.Number] = true
-				c := pl.counts[r.Gate]
-				c[0]++
-				pl.counts[r.Gate] = c
-			}
+	for _, s := range steps {
+		if r := s.Round; r != nil && !open[r.Gate][r.Number] {
+			pl.folded[r.Gate][r.Number] = true
+			c := pl.counts[r.Gate]
+			c[0]++
+			pl.counts[r.Gate] = c
 		}
 	}
-	for _, tl := range t.Turns {
+	for _, tl := range turns {
 		// Turn n ends round n: it folds with it, and turn 1 never does.
 		if tl.Number >= 2 && pl.folded[tl.Gate][tl.Number] {
 			c := pl.counts[tl.Gate]
@@ -278,7 +351,7 @@ func (pl *planLines) folds(gate string, round int) bool { return pl.folded[gate]
 
 // fold prints a gate's fold line, the first time one of its folded parts
 // comes.
-func (pl *planLines) fold(w io.Writer, gate string) {
+func (pl *planLines) fold(w io.Writer, gate, prefix string) {
 	if pl.printed[gate] {
 		return
 	}
@@ -293,7 +366,7 @@ func (pl *planLines) fold(w io.Writer, gate string) {
 		what = fmt.Sprintf("rounds %d-%d of %s are over", rounds[0], rounds[len(rounds)-1], gate)
 	}
 	c := pl.counts[gate]
-	fmt.Fprintf(w, "  %s: %s and %s folded (koll show --rounds shows them)\n", what, plural(c[0], "step"), plural(c[1], "turn"))
+	fmt.Fprintf(w, "%s%s: %s and %s folded (koll show --rounds shows them)\n", prefix, what, plural(c[0], "step"), plural(c[1], "turn"))
 }
 
 func plural(n int, word string) string {
@@ -303,19 +376,19 @@ func plural(n int, word string) string {
 	return fmt.Sprintf("%d %ss", n, word)
 }
 
-func (pl *planLines) print(w io.Writer, s types.StepSummary) {
+func (pl *planLines) print(w io.Writer, s types.StepSummary, prefix string) {
 	for _, tl := range pl.before[s.Path] {
 		if tl.Number >= 2 && pl.folds(tl.Gate, tl.Number) {
-			pl.fold(w, tl.Gate)
+			pl.fold(w, tl.Gate, prefix)
 			continue
 		}
-		fmt.Fprintf(w, "  turn %d of %s (%s): no from %s at %s: %s\n", tl.Number, tl.Gate, tl.GateTitle, tl.By, fmtTime(tl.At), noteLine(tl.Note))
+		fmt.Fprintf(w, "%sturn %d of %s (%s): no from %s at %s: %s\n", prefix, tl.Number, tl.Gate, tl.GateTitle, tl.By, fmtTime(tl.At), noteLine(tl.Note))
 	}
 	if r := s.Round; r != nil && pl.folds(r.Gate, r.Number) {
-		pl.fold(w, r.Gate)
+		pl.fold(w, r.Gate, prefix)
 		return
 	}
-	printStepLine(w, s, "  ", pl.onRow[s.Path]...)
+	printStepLine(w, s, prefix, pl.onRow[s.Path]...)
 }
 
 // printStepLine is a step in a task's compact plan: one line, then its
@@ -436,6 +509,9 @@ func printStep(w io.Writer, s types.Step) {
 	}
 	fmt.Fprintln(w, title)
 	fmt.Fprintf(w, "task %s · %s (%s)\n", s.Task, s.TaskTitle, stateWords(s.TaskState))
+	if g := s.Group; g != nil {
+		fmt.Fprintf(w, "group %s · %s\n", g.Path, g.Title)
+	}
 	state := kindState(s.Kind, s.State, s.Ready, s.StartedAt)
 	if s.Held {
 		state += ", held"
@@ -518,6 +594,7 @@ func printStep(w io.Writer, s types.Step) {
 			indent(w, *f.Value, "    ")
 		}
 	}
+	printGroupOfStep(w, s)
 	if s.Description != "" {
 		fmt.Fprintln(w, "description:")
 		indent(w, s.Description, "  ")
@@ -548,6 +625,35 @@ func printStep(w io.Writer, s types.Step) {
 				indent(w, *wt.Answer, "      ")
 			}
 		}
+	}
+}
+
+// printGroupOfStep is, for a step in a group, what the whole has so far
+// (the fields its other steps filled) and the group's description, the
+// spec of the whole, which comes before the step's own.
+func printGroupOfStep(w io.Writer, s types.Step) {
+	g := s.Group
+	if g == nil {
+		return
+	}
+	if len(s.GroupFields) > 0 {
+		fmt.Fprintf(w, "fields of %s's other steps:\n", g.Slug)
+		for _, f := range s.GroupFields {
+			name := f.Key
+			if f.Label != "" {
+				name += fmt.Sprintf(" (%s)", f.Label)
+			}
+			by := ""
+			if f.FilledBy != "" && f.FilledAt != nil {
+				by = fmt.Sprintf(", filled by %s at %s", f.FilledBy, fmtTime(*f.FilledAt))
+			}
+			fmt.Fprintf(w, "  %s (on %s%s):\n", name, f.Step, by)
+			indent(w, f.Value, "    ")
+		}
+	}
+	if g.Description != "" {
+		fmt.Fprintf(w, "group description (%s):\n", g.Path)
+		indent(w, g.Description, "  ")
 	}
 }
 
