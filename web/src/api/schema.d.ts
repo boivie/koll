@@ -1398,6 +1398,8 @@ export interface components {
        * @description The session the directory was in, if any: one on another task ends (refused while it holds running steps); one on this task is taken over like any other.
        */
       replaces?: number;
+      /** @description A link to the agent's own session (an absolute http or https URL), such as its Claude Code or Antigravity session: the steps it claims carry it as their session_url param. */
+      url?: string;
     };
     Activated: {
       /** Format: date-time */
@@ -1433,6 +1435,8 @@ export interface components {
       task_title: string;
       /** @description Your live session on the task that this one took over, as it ended. */
       took_over?: components['schemas']['TaskSession'];
+      /** @description A link to the agent's own session, such as its Claude Code session; the steps it claims carry it as their session_url param. */
+      url?: string;
     };
     AddAttention: {
       /** @description A board member's handle; yourself, to keep something open for later. */
@@ -2586,6 +2590,8 @@ export interface components {
       /** @description The task's path. */
       task: string;
       task_title: string;
+      /** @description A link to the agent's own session, such as its Claude Code session; the steps it claims carry it as their session_url param. */
+      url?: string;
     };
     TaskSessions: {
       sessions: components['schemas']['TaskSession'][] | null;

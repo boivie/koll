@@ -34,7 +34,7 @@ func newSessionWorld(t *testing.T) *sessionWorld {
 
 func (w *sessionWorld) activate(as Actor, ref TaskRef, label string) TaskSession {
 	w.t.Helper()
-	v, _, err := w.s.Activate(w.ctx, as, ref, label, 0)
+	v, _, err := w.s.Activate(w.ctx, as, ref, label, "", 0)
 	w.must(err)
 	return v
 }
@@ -71,7 +71,7 @@ func TestActivate_TakesOverTheLiveSessionOnTheTask(t *testing.T) {
 	a := w.activate(w.only, w.paint, "wt-a")
 	other := w.activate(w.only, w.fence, "wt-c")
 	w.clock.Advance(5 * time.Minute)
-	b, took, err := w.s.Activate(w.ctx, w.only, w.paint, "wt-b", 0)
+	b, took, err := w.s.Activate(w.ctx, w.only, w.paint, "wt-b", "", 0)
 	w.must(err)
 	if took == nil || took.ID != a.ID || took.EndedReason != SessionTakenOver || took.ReplacedBy != b.ID ||
 		took.ReplacedByLabel != "wt-b" || !took.LastSeenAt.Equal(a.LastSeenAt) {
@@ -223,11 +223,11 @@ func TestDeactivate_RefusedWhileRunning(t *testing.T) {
 		t.Errorf("message: %s", e.Message)
 	}
 	// Switching this directory to another task is refused alike.
-	_, _, err = w.s.Activate(w.ctx, w.only, w.fence, "wt-a", a.ID)
+	_, _, err = w.s.Activate(w.ctx, w.only, w.fence, "wt-a", "", a.ID)
 	wantCode(t, err, CodeConflict)
 
 	w.must(w.s.CompleteStep(w.ctx, in, buy, nil))
-	b, _, err := w.s.Activate(w.ctx, w.only, w.fence, "wt-a", a.ID)
+	b, _, err := w.s.Activate(w.ctx, w.only, w.fence, "wt-a", "", a.ID)
 	w.must(err)
 	pmID, _ := w.pm.MemberID()
 	_, err = w.s.ResolveSession(w.ctx, pmID, a.ID)
@@ -270,5 +270,57 @@ func TestEndTaskSession_ByAHumanOrByRevokingItsToken(t *testing.T) {
 	_, err = w.s.ResolveSession(w.ctx, pmID, b.ID)
 	if e := wantCode(t, err, CodeSessionEnded); !strings.Contains(e.Message, "token that started it was revoked") {
 		t.Errorf("message: %s", e.Message)
+	}
+}
+
+func TestActivate_URLGoesOnTheStepsItClaims(t *testing.T) {
+	w := newSessionWorld(t)
+	_, _, err := w.s.Activate(w.ctx, w.full, w.paint, "wt-a", "not a link", 0)
+	wantCode(t, err, CodeInvalid)
+	const first, second = "https://claude.ai/code/session_01abc", "https://claude.ai/code/session_02def"
+	a, _, err := w.s.Activate(w.ctx, w.full, w.paint, "wt-a", first, 0)
+	w.must(err)
+	if a.URL != first {
+		t.Fatalf("session %+v", a)
+	}
+	buy := SectionRef{Board: "house", Task: "paint", Name: "buy-paint"}
+	params := func() Params {
+		t.Helper()
+		v := w.view(w.paint)
+		st, err := w.st.StepBySlug(w.ctx, v.Task.ID, buy.Name)
+		w.must(err)
+		ps, err := paramsOf(st)
+		w.must(err)
+		return ps
+	}
+	w.must(w.s.ClaimStep(w.ctx, w.full.InSession(a.ID), buy))
+	if v, _ := params().get(SessionURLParam); v != first {
+		t.Fatalf("params %v", params())
+	}
+	// A run that takes the task over with a session of its own brings the
+	// step into it on its claim, and the step points at that run now.
+	b, _, err := w.s.Activate(w.ctx, w.full, w.paint, "wt-b", second, 0)
+	w.must(err)
+	w.must(w.s.ClaimStep(w.ctx, w.full.InSession(b.ID), buy))
+	if v, _ := params().get(SessionURLParam); v != second {
+		t.Fatalf("params after the takeover %v", params())
+	}
+	// It stays when the step is done and the session ends.
+	w.must(w.s.CompleteStep(w.ctx, w.full.InSession(b.ID), buy, nil))
+	_, err = w.s.Deactivate(w.ctx, w.full, b.ID)
+	w.must(err)
+	if v, _ := params().get(SessionURLParam); v != second {
+		t.Fatalf("params after the session ended %v", params())
+	}
+	// A session without one sets nothing.
+	c, _, err := w.s.Activate(w.ctx, w.full, w.paint, "wt-c", "", 0)
+	w.must(err)
+	prime := SectionRef{Board: "house", Task: "paint", Name: "prime"}
+	w.must(w.s.ClaimStep(w.ctx, w.full.InSession(c.ID), prime))
+	v := w.view(w.paint)
+	st, err := w.st.StepBySlug(w.ctx, v.Task.ID, "prime")
+	w.must(err)
+	if st.Params != "" {
+		t.Fatalf("prime's params %q", st.Params)
 	}
 }

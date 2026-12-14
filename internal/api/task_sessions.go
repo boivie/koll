@@ -11,7 +11,7 @@ import (
 )
 
 func toTaskSession(v domain.TaskSession) types.TaskSession {
-	return types.TaskSession{ID: v.ID, Member: v.Member, Task: v.Path(), TaskTitle: v.TaskTitle, Label: v.Label,
+	return types.TaskSession{ID: v.ID, Member: v.Member, Task: v.Path(), TaskTitle: v.TaskTitle, Label: v.Label, URL: v.URL,
 		CreatedAt: v.CreatedAt, LastSeenAt: v.LastSeenAt, EndedAt: v.EndedAt, EndedReason: v.EndedReason,
 		EndedBy: v.EndedBy, ReplacedBy: v.ReplacedBy, ReplacedByLabel: v.ReplacedByLabel, Running: v.Running}
 }
@@ -34,7 +34,7 @@ func (s *server) registerTaskSessions(a huma.API) {
 	huma.Register(a, created(taskOp("activate-task-session", http.MethodPost, "/sessions",
 		"Start a task session on the task (koll session start); your live session on it, if any, is taken over")),
 		func(ctx context.Context, in *taskInput[types.Activate]) (*body[types.Activated], error) {
-			v, took, err := s.svc.Activate(ctx, actor(ctx), in.ref(), in.Body.Label, in.Body.Replaces)
+			v, took, err := s.svc.Activate(ctx, actor(ctx), in.ref(), in.Body.Label, in.Body.URL, in.Body.Replaces)
 			if err != nil {
 				return nil, s.fail(err)
 			}

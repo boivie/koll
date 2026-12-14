@@ -36,12 +36,15 @@ const (
 
 // TaskSession is a task session as a reader sees it.
 type TaskSession struct {
-	ID          int64
-	Member      string
-	Board       string
-	Task        string // the task's slug
-	TaskTitle   string
-	Label       string
+	ID        int64
+	Member    string
+	Board     string
+	Task      string // the task's slug
+	TaskTitle string
+	Label     string
+	// URL is the agent's own session, such as its Claude Code session's
+	// link; a step claimed in the session gets it as its session_url param.
+	URL         string
 	CreatedAt   time.Time
 	LastSeenAt  time.Time
 	EndedAt     *time.Time
@@ -86,7 +89,7 @@ func taskSessionView(ctx context.Context, r store.Reader, x store.TaskSession) (
 	if err != nil {
 		return TaskSession{}, err
 	}
-	v := TaskSession{ID: x.ID, Member: x.MemberHandle, Board: b.Slug, Task: t.Slug, TaskTitle: t.Title, Label: x.Label,
+	v := TaskSession{ID: x.ID, Member: x.MemberHandle, Board: b.Slug, Task: t.Slug, TaskTitle: t.Title, Label: x.Label, URL: x.URL,
 		CreatedAt: x.CreatedAt, LastSeenAt: x.LastSeenAt, EndedAt: x.EndedAt, EndedReason: x.EndedReason, ReplacedBy: x.ReplacedBy}
 	if x.EndedBy != 0 {
 		m, err := r.MemberByID(ctx, x.EndedBy)
@@ -208,9 +211,12 @@ func (c *cmd) bindSession(tc *taskCtx) error {
 // everything sent in it is refused from then on. replaces is the session
 // the caller's directory was in (0 for none); one on another task ends too,
 // as switched from, unless it holds running steps, which refuses the
-// switch. label names the session to people, such as its directory. The
-// session taken over, if any, is answered too, as it ended.
-func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label string, replaces int64) (TaskSession, *TaskSession, error) {
+// switch. label names the session to people, such as its directory, and
+// sessionURL, when not empty, links to the agent's own session (a Claude
+// Code or Antigravity session), which the steps it claims carry as their
+// session_url param. The session taken over, if any, is answered too, as
+// it ended.
+func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label, sessionURL string, replaces int64) (TaskSession, *TaskSession, error) {
 	var v TaskSession
 	var tookOver *TaskSession
 	_, err := s.run(ctx, actor, func(c *cmd) error {
@@ -221,6 +227,11 @@ func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label 
 		label = strings.TrimSpace(label)
 		if err := checkText("label", label, maxNameLen); err != nil {
 			return err
+		}
+		if given := strings.TrimSpace(sessionURL); given != "" {
+			if sessionURL, err = checkParamValue(SessionURLParam, given); err != nil {
+				return Errorf(CodeInvalid, "the session's url is one absolute http or https URL, such as https://claude.ai/code/session_01abc, not %q", given)
+			}
 		}
 		var ended []int64
 		if replaces != 0 {
@@ -250,7 +261,7 @@ func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label 
 			return err
 		}
 		x := store.TaskSession{MemberID: tc.me.ID, MemberHandle: tc.me.Handle, TaskID: tc.task.ID, TokenID: c.actor.token,
-			Label: label, CreatedAt: c.now, LastSeenAt: c.now}
+			Label: label, URL: sessionURL, CreatedAt: c.now, LastSeenAt: c.now}
 		if x.ID, err = c.tx.InsertTaskSession(c.ctx, x); err != nil {
 			return err
 		}
@@ -450,6 +461,41 @@ func (c *cmd) endSession(id int64, at time.Time, reason string, by, replacedBy i
 	}
 	c.endedSessions = append(c.endedSessions, id)
 	return nil
+}
+
+// SessionURLParam is the param a step claimed in a task session with a URL
+// carries: the link to the agent's own session that worked it. It stays
+// after the session ends.
+const SessionURLParam = "session_url"
+
+// sessionURLParam sets the session_url param on a step claimed in a task
+// session that has a URL, and answers the URL; "" when it changed nothing.
+// The step is written by the caller.
+func (c *cmd) sessionURLParam(session int64, st *store.Step) (string, error) {
+	if session == 0 {
+		return "", nil
+	}
+	x, err := c.tx.TaskSessionByID(c.ctx, session)
+	if err != nil || x.URL == "" {
+		return "", err
+	}
+	ps, err := paramsOf(*st)
+	if err != nil {
+		return "", err
+	}
+	if v, ok := ps.get(SessionURLParam); ok && v == x.URL {
+		return "", nil
+	}
+	ps, _, err = editParams(ps, []Param{{Key: SessionURLParam, Value: x.URL}})
+	if err != nil {
+		// A step with every param slot taken keeps its params: the
+		// session's link is a convenience, never a reason to refuse.
+		return "", nil
+	}
+	if st.Params, err = encodeParams(ps); err != nil {
+		return "", err
+	}
+	return x.URL, nil
 }
 
 // MemberSessions lists the caller's live task sessions across every task,

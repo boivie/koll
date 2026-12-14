@@ -381,9 +381,9 @@ INSERT INTO sessions (id, member_id, token_hash, created_at, last_seen_at, revok
 INSERT INTO tasks (id, board_id, slug, title, description, summary, state, state_reason, driver_id, due, unattended, version, created_by, created_at, updated_at) VALUES
   (1, 1, 'fix-the-gate', 'Fix the gate', 'It sticks when it rains.', 'Hinges bought; asking about a painter.', 'active', '', 1,
    '2027-02-01T17:00:00.000000000Z', 0, 2, 1, '2027-01-04T09:00:00.000000000Z', '2027-01-05T10:00:00.000000000Z');
-INSERT INTO task_sessions (id, member_id, task_id, token_id, label, created_at, last_seen_at, ended_at, ended_reason, ended_by, replaced_by) VALUES
-  (1, 2, 1, 1, 'gate-a', '2027-01-05T08:00:00.000000000Z', '2027-01-05T08:30:00.000000000Z', '2027-01-05T08:55:00.000000000Z', 'taken_over', 2, 2),
-  (2, 2, 1, 1, 'gate-b', '2027-01-05T08:55:00.000000000Z', '2027-01-05T10:00:00.000000000Z', NULL, NULL, NULL, NULL);
+INSERT INTO task_sessions (id, member_id, task_id, token_id, label, created_at, last_seen_at, ended_at, ended_reason, ended_by, replaced_by, url) VALUES
+  (1, 2, 1, 1, 'gate-a', '2027-01-05T08:00:00.000000000Z', '2027-01-05T08:30:00.000000000Z', '2027-01-05T08:55:00.000000000Z', 'taken_over', 2, 2, ''),
+  (2, 2, 1, 1, 'gate-b', '2027-01-05T08:55:00.000000000Z', '2027-01-05T10:00:00.000000000Z', NULL, NULL, NULL, NULL, 'https://claude.ai/code/session_01abc');
 INSERT INTO decisions (task_id, key, value, updated_by, updated_at) VALUES
   (1, 'paint', 'green', 1, '2027-01-04T09:30:00.000000000Z');
 INSERT INTO sections (id, task_id, slug, title, position) VALUES

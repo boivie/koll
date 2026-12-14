@@ -784,7 +784,10 @@ A task session ties the workspace you are in (the nearest directory up holding .
 Start one when you were given one task to work on in this run, or when a command fails with no_session:
 
 ```text
-koll session start <task>   in the directory you work from
+koll session start <task>   in the directory you work from; add --url
+                            <link> when your harness gives this run a
+                            URL (a Claude Code or Antigravity session),
+                            and the steps you claim keep it
 koll next                   then work the loop as always
 koll session end            when you are done; refused while the session
                             holds running steps: complete, ask or release
@@ -845,13 +848,18 @@ koll session start <task>
 
 Start a task session on a task for the workspace you are in (the nearest directory up holding .jj or .git, else this one). From then on every koll command run in it is sent in the session: `koll next` lists that task's work alone, and writes to other tasks are refused. Your live session on the task, if one runs elsewhere, is taken over: commands there fail from now on, saying so. A subagent working in another directory needs no session: its writes to this task land in yours. Starting a session on another task from here switches this directory to it, refused while this session holds running steps. The session's label is the workspace's name unless `--label` says.
 
+`--url` links the session to your own: if your harness gives this run a URL (a Claude Code or Antigravity session's link), pass it, and every step you claim in the session carries it as its session_url param, so whoever reads the step later can open the run that worked it. It stays on the step after the session ends.
+
 ```text
 koll session start house/paint-the-house
+# Link the session to the agent's own, when the harness gives it a URL
+koll session start house/paint-the-house --url https://claude.ai/code/session_01abc
 ```
 
 | Flag | Description |
 | ---- | ----------- |
 | `--label string` | what the session is called (default: the workspace directory's name) |
+| `--url string` | a link to your own session (Claude Code, Antigravity), set as session_url on the steps you claim in it |
 
 ## koll step
 

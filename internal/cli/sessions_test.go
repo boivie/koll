@@ -81,7 +81,8 @@ func TestTaskSessions(t *testing.T) {
 
 	// Another run takes the task over from wt-b; wt-a fails loudly.
 	h.clock.Advance(10 * time.Minute)
-	want(in(wtB, "pm-wt", "session", "start", "house/paint", "--label", "rerun"), 0)
+	want(in(wtB, "pm-wt", "session", "start", "house/paint", "--label", "rerun", "--url", "ftp://nope"), cli.ExitUsage)
+	want(in(wtB, "pm-wt", "session", "start", "house/paint", "--label", "rerun", "--url", "https://claude.ai/code/session_01abc"), 0)
 	want(in(wtA, "pm-wt", "next"), cli.ExitError)
 	want(in(wtASub, "pm-wt", "complete", "house/paint/buy-paint"), cli.ExitError)
 	want(in(wtA, "pm-wt", "session", "list"), 0)
@@ -102,6 +103,9 @@ func TestTaskSessions(t *testing.T) {
 	}
 	in(wtB, "pm-wt", "next")
 	want(in(wtB, "pm-wt", "claim", "house/paint/buy-paint"), 0)
+	// The step claimed in a session with a URL keeps the link to the run.
+	want(in(wtB, "pm-wt", "show", "house/paint/buy-paint"), 0)
+	want(in(wtB, "pm-wt", "session", "show"), 0)
 	want(in(wtB, "pm-wt", "complete", "house/paint/buy-paint"), 0)
 	want(in(wtB, "pm-wt", "complete", "house/paint/prime-the-walls"), 0)
 	in(wtB, "pm-wt", "next")

@@ -20,10 +20,11 @@ type TaskSession struct {
 	EndedReason  string // "" while it is live
 	EndedBy      int64  // who ended it, when a member did
 	ReplacedBy   int64  // the session that took it over or was switched to
+	URL          string // the agent's own session, such as a Claude Code session's link; "" for none
 }
 
 const taskSessionCols = `x.id, x.member_id, m.handle, x.task_id, COALESCE(x.token_id, 0), x.label, x.created_at,
-	x.last_seen_at, x.ended_at, COALESCE(x.ended_reason, ''), COALESCE(x.ended_by, 0), COALESCE(x.replaced_by, 0)`
+	x.last_seen_at, x.ended_at, COALESCE(x.ended_reason, ''), COALESCE(x.ended_by, 0), COALESCE(x.replaced_by, 0), x.url`
 
 const taskSessionFrom = ` FROM task_sessions x JOIN members m ON m.id = x.member_id`
 
@@ -32,7 +33,7 @@ func scanTaskSession(sc scanner) (TaskSession, error) {
 	var created, seen Time
 	var ended NullTime
 	err := sc.Scan(&s.ID, &s.MemberID, &s.MemberHandle, &s.TaskID, &s.TokenID, &s.Label, &created,
-		&seen, &ended, &s.EndedReason, &s.EndedBy, &s.ReplacedBy)
+		&seen, &ended, &s.EndedReason, &s.EndedBy, &s.ReplacedBy, &s.URL)
 	s.CreatedAt, s.LastSeenAt, s.EndedAt = created.Time, seen.Time, ptr(ended)
 	return s, err
 }
@@ -86,9 +87,9 @@ func (r Reader) SessionRunningSteps(ctx context.Context, sessionID int64) ([]Ste
 // InsertTaskSession adds a live session and answers its id.
 func (tx *Tx) InsertTaskSession(ctx context.Context, s TaskSession) (int64, error) {
 	res, err := tx.tx.ExecContext(ctx, `
-		INSERT INTO task_sessions (member_id, task_id, token_id, label, created_at, last_seen_at)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		s.MemberID, s.TaskID, nullInt(s.TokenID), s.Label, T(s.CreatedAt), T(s.LastSeenAt))
+		INSERT INTO task_sessions (member_id, task_id, token_id, label, created_at, last_seen_at, url)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		s.MemberID, s.TaskID, nullInt(s.TokenID), s.Label, T(s.CreatedAt), T(s.LastSeenAt), s.URL)
 	if err != nil {
 		return 0, fmt.Errorf("insert task session: %w", err)
 	}

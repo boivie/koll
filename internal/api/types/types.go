@@ -239,6 +239,7 @@ type TaskSession struct {
 	Task        string     `json:"task" doc:"The task's path."`
 	TaskTitle   string     `json:"task_title"`
 	Label       string     `json:"label,omitempty" doc:"What the session is, such as its directory's name."`
+	URL         string     `json:"url,omitempty" doc:"A link to the agent's own session, such as its Claude Code session; the steps it claims carry it as their session_url param."`
 	CreatedAt   time.Time  `json:"created_at"`
 	LastSeenAt  time.Time  `json:"last_seen_at" doc:"When a request was last made in it, to the minute."`
 	EndedAt     *time.Time `json:"ended_at,omitempty"`
@@ -266,6 +267,7 @@ type TaskSessions struct {
 // Activate is POST .../sessions: start a task session.
 type Activate struct {
 	Label    string `json:"label,omitempty" doc:"What the session is, such as its directory's name."`
+	URL      string `json:"url,omitempty" doc:"A link to the agent's own session (an absolute http or https URL), such as its Claude Code or Antigravity session: the steps it claims carry it as their session_url param."`
 	Replaces int64  `json:"replaces,omitempty" doc:"The session the directory was in, if any: one on another task ends (refused while it holds running steps); one on this task is taken over like any other."`
 }
 

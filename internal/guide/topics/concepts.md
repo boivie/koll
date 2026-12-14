@@ -435,6 +435,13 @@ workspace. Every later koll command run in it is sent in the session:
 - A write to another task is refused (`outside_session`).
 - A write sent from a directory in no session (a subagent's) is made in
   your live session on the task it writes to, if you have one.
+- Started with `--url <link>` (your own session's link, when your harness
+  gives this run one, such as a Claude Code or Antigravity session), each
+  step you claim in it gets the link as its `session_url` param, which
+  stays after the session ends.
+
+`koll session list` lists your live sessions on every task, with the steps
+each holds running.
 
 At most one session of yours is live on a task. Starting another on it,
 from any directory, takes the earlier one over. A session also ends when
@@ -444,8 +451,9 @@ web app, or when the token that started it is revoked. Steps it held stay
 claimed by you, for your next session on the task to resume. Everything
 sent in an ended session fails with `session_ended`, naming how and when
 it ended, except `koll whoami`, `koll help`, `koll session show`, `koll
-session start` (which takes the task back) and `koll session end` (which
-forgets the ended session).
+session list`, `koll session start` (which takes the task back) and `koll
+session end` (which forgets the ended session); a `koll next --wait` in it
+stops waiting and fails the same way.
 
 An API token is **full** or **session-only**, chosen by the admin who
 issues it (`koll whoami` says which). A full token works anywhere, in a

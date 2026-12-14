@@ -50,7 +50,7 @@ koll session
 koll session end
 koll session list
 koll session show
-koll session start <task> [--label string]
+koll session start <task> [--label string, --url string]
 koll show <task-or-step> [--rounds bool]
 koll skill
 koll step

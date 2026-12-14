@@ -35,6 +35,9 @@ into `backups/` in the data directory.
   in an ended session stops waiting.
 - `koll session list` (`GET /api/v1/me/sessions`) lists your live task sessions on every task, with
   the steps each holds running. The CLI needs 0.5.3 or newer.
+- `koll session start <task> --url <link>` links a task session to the agent's own (a Claude Code or
+  Antigravity session): every step claimed in it carries the link as its `session_url` param, kept
+  after the session ends.
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;

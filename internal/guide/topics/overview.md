@@ -196,7 +196,10 @@ the errors included; in short:
    ```
 
    A `took over` line means an earlier run of yours was on this task: its
-   session has ended, and the steps it held are yours to resume.
+   session has ended, and the steps it held are yours to resume. If your
+   harness gives this run a URL (a Claude Code or Antigravity session's
+   link), add `--url <link>`: the steps you claim keep it as their
+   `session_url` param, so people can open the run that worked them.
 2. **Work the loop from there.** `koll next` lists this task's work alone,
    under `in session wt-a (#4) on house/paint-the-house: its work alone`.
    `nothing needs you now` there means the task has nothing for you now,

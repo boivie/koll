@@ -231,7 +231,10 @@ other tasks at the same time, each from a workspace and session of its own.
 Start one when you were given one task to work on in this run, or when a
 command fails with no_session:
 
-  koll session start <task>   in the directory you work from
+  koll session start <task>   in the directory you work from; add --url
+                              <link> when your harness gives this run a
+                              URL (a Claude Code or Antigravity session),
+                              and the steps you claim keep it
   koll next                   then work the loop as always
   koll session end            when you are done; refused while the session
                               holds running steps: complete, ask or release
@@ -268,7 +271,7 @@ func (a *app) sessionCmd() *cobra.Command {
 }
 
 func (a *app) sessionStartCmd() *cobra.Command {
-	var label string
+	var label, sessionURL string
 	cmd := &cobra.Command{
 		Use:   "start <task>",
 		Short: "Start a task session for this directory: work on one task from here",
@@ -281,9 +284,17 @@ on, saying so. A subagent working in another directory needs no session:
 its writes to this task land in yours. Starting a session on another task
 from here switches this directory to it, refused while this session holds
 running steps. The session's label is the workspace's name unless --label
-says.`,
-		Example: `  koll session start house/paint-the-house`,
-		Args:    exactArgs("<task>"),
+says.
+
+--url links the session to your own: if your harness gives this run a URL
+(a Claude Code or Antigravity session's link), pass it, and every step you
+claim in the session carries it as its session_url param, so whoever reads
+the step later can open the run that worked it. It stays on the step after
+the session ends.`,
+		Example: `  koll session start house/paint-the-house
+  # Link the session to the agent's own, when the harness gives it a URL
+  koll session start house/paint-the-house --url https://claude.ai/code/session_01abc`,
+		Args: exactArgs("<task>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			cfg, err := a.config()
 			if err != nil {
@@ -309,7 +320,7 @@ says.`,
 			if err != nil {
 				return err
 			}
-			in := types.Activate{Label: label}
+			in := types.Activate{Label: label, URL: sessionURL}
 			var old sessionEntry
 			var had bool
 			for _, e := range es {
@@ -345,6 +356,7 @@ says.`,
 		},
 	}
 	cmd.Flags().StringVar(&label, "label", "", "what the session is called (default: the workspace directory's name)")
+	cmd.Flags().StringVar(&sessionURL, "url", "", "a link to your own session (Claude Code, Antigravity), set as session_url on the steps you claim in it")
 	return cmd
 }
 
@@ -444,6 +456,9 @@ session, so it works also in a directory whose session has ended.`,
 				for _, s := range list.Sessions {
 					line := fmt.Sprintf("%s on %s · since %s · last seen %s", sessionWords(s.ID, s.Label), s.Task,
 						fmtTime(s.CreatedAt), fmtTime(s.LastSeenAt))
+					if s.URL != "" {
+						line += " · " + s.URL
+					}
 					if here && e.ID == s.ID {
 						line += " · this directory"
 					}

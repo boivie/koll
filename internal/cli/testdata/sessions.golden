@@ -78,7 +78,11 @@ pm-wt:$WORK/wt-a$ koll session start house/fence
 stderr| error (conflict): cannot switch this directory to house/fence: session "wt-a" holds running steps (house/paint/buy-paint, house/paint/prime-the-walls); complete or release them first
 [exit 3]
 
-pm-wt:$WORK/wt-b$ koll session start house/paint --label rerun
+pm-wt:$WORK/wt-b$ koll session start house/paint --label rerun --url ftp://nope
+stderr| error (invalid): the session's url is one absolute http or https URL, such as https://claude.ai/code/session_01abc, not "ftp://nope"
+[exit 2]
+
+pm-wt:$WORK/wt-b$ koll session start house/paint --label rerun --url https://claude.ai/code/session_01abc
 started session rerun (#2) on house/paint · for $WORK/wt-b and below
 took over session wt-a (#1), last seen 2027-03-01T09:00:00Z
 
@@ -91,7 +95,7 @@ stderr| error (session_ended): this directory's session "wt-a" on house/paint wa
 [exit 1]
 
 pm-wt:$WORK/wt-a$ koll session list
-rerun (#2) on house/paint · since 2027-03-01T09:10:00Z · last seen 2027-03-01T09:10:00Z
+rerun (#2) on house/paint · since 2027-03-01T09:10:00Z · last seen 2027-03-01T09:10:00Z · https://claude.ai/code/session_01abc
 
 pm-wt:$WORK/wt-a/src/pkg$ koll whoami
 pm (agent) · time zone UTC
@@ -115,7 +119,10 @@ other tasks at the same time, each from a workspace and session of its own.
 Start one when you were given one task to work on in this run, or when a
 command fails with no_session:
 
-  koll session start <task>   in the directory you work from
+  koll session start <task>   in the directory you work from; add --url
+                              <link> when your harness gives this run a
+                              URL (a Claude Code or Antigravity session),
+                              and the steps you claim keep it
   koll next                   then work the loop as always
   koll session end            when you are done; refused while the session
                               holds running steps: complete, ask or release
@@ -164,6 +171,19 @@ house/paint/prime-the-walls · Prime the walls · running, claimed by you since 
 
 pm-wt:$WORK/wt-b$ koll claim house/paint/buy-paint
 house/paint/buy-paint is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm-wt:$WORK/wt-b$ koll show house/paint/buy-paint
+house/paint/buy-paint · Buy paint
+task house/paint · Paint (active)
+state running · section steps · owner none · claimed by pm at 2027-03-01T09:00:00Z · version 1
+params:
+  session_url: https://claude.ai/code/session_01abc
+description: none
+
+pm-wt:$WORK/wt-b$ koll session show
+workspace: $WORK/wt-b and below
+session: rerun (#2) on house/paint, since 2027-03-01T09:10:00Z
+session url: https://claude.ai/code/session_01abc
 
 pm-wt:$WORK/wt-b$ koll complete house/paint/buy-paint
 completed house/paint/buy-paint

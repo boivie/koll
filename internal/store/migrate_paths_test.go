@@ -824,3 +824,29 @@ UPDATE steps SET group_id = 1 WHERE id = 2;`); err != nil {
 		t.Error("a task took a group slug twice")
 	}
 }
+
+// Migration 11 gives a task session a URL: the sessions from before have
+// none, live or ended.
+func TestMigration11_SessionURL(t *testing.T) {
+	const at = "2027-01-04T09:00:00.000000000Z"
+	db := migrateFrom(t, migrations, 10, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`
+INSERT INTO members (id, handle, display_name, kind, created_at) VALUES (1, 'pm', 'PM', 'agent', '` + at + `');
+INSERT INTO boards (id, slug, name, created_at) VALUES (1, 'home', 'Home', '` + at + `');
+INSERT INTO tasks (id, board_id, slug, title, state, driver_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'paint', 'Paint the house', 'active', 1, 1, '` + at + `', '` + at + `');
+INSERT INTO task_sessions (id, member_id, task_id, label, created_at, last_seen_at, ended_at, ended_reason) VALUES
+  (1, 1, 1, 'wt-a', '` + at + `', '` + at + `', '` + at + `', 'deactivated'),
+  (2, 1, 1, 'wt-b', '` + at + `', '` + at + `', NULL, NULL);
+`); err != nil {
+			t.Fatal(err)
+		}
+	}, 11)
+	r := Reader{q: db}
+	for _, id := range []int64{1, 2} {
+		x, err := r.TaskSessionByID(context.Background(), id)
+		if err != nil || x.URL != "" || x.Label == "" {
+			t.Errorf("session %d: %+v, %v", id, x, err)
+		}
+	}
+}

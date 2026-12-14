@@ -199,6 +199,9 @@ CREATE TABLE step_groups (
 ALTER TABLE steps ADD COLUMN group_id INTEGER REFERENCES step_groups(id);
 CREATE INDEX steps_group ON steps(group_id) WHERE group_id IS NOT NULL;
 `},
+	{Version: 11, Name: "a task session's URL", SQL: `
+ALTER TABLE task_sessions ADD COLUMN url TEXT NOT NULL DEFAULT '';
+`},
 }
 
 // asksHaveDues is migration 6: asks get a due, reported once when it

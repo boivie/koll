@@ -158,6 +158,9 @@ func printSession(w io.Writer, s types.TaskSession) {
 	name := sessionWords(s.ID, s.Label)
 	if s.EndedAt == nil {
 		fmt.Fprintf(w, "session: %s on %s, since %s\n", name, s.Task, fmtTime(s.CreatedAt))
+		if s.URL != "" {
+			fmt.Fprintf(w, "session url: %s\n", s.URL)
+		}
 		return
 	}
 	at := fmtTime(*s.EndedAt)

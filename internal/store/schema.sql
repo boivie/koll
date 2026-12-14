@@ -95,6 +95,7 @@ CREATE TABLE task_sessions (
     ended_reason TEXT    CHECK (ended_reason IN ('taken_over', 'switched', 'deactivated', 'ended', 'token_revoked')),
     ended_by     INTEGER REFERENCES members(id),
     replaced_by  INTEGER REFERENCES task_sessions(id),
+    url          TEXT    NOT NULL DEFAULT '',  -- the agent's own session, such as its Claude Code session's link
     CHECK ((ended_at IS NULL) = (ended_reason IS NULL))
 ) STRICT;
 CREATE UNIQUE INDEX task_sessions_live ON task_sessions(member_id, task_id) WHERE ended_at IS NULL;

@@ -115,6 +115,9 @@ func (s *Service) claimStep(ctx context.Context, actor Actor, ref SectionRef, en
 				return nil
 			}
 			st.SessionID = pc.session
+			if _, err := c.sessionURLParam(pc.session, &st); err != nil {
+				return err
+			}
 			return c.tx.UpdateStep(c.ctx, st)
 		case StepOpen:
 		default:
@@ -142,9 +145,26 @@ func (s *Service) claimStep(ctx context.Context, actor Actor, ref SectionRef, en
 			}
 			return stateError(pc, st, "claim")
 		}
+		// Claimed in a session with a link to the agent's own session, the
+		// step keeps the link, so whoever reads it later finds the run.
+		if st, err = c.tx.StepByID(c.ctx, st.ID); err != nil {
+			return err
+		}
+		sessionURL, err := c.sessionURLParam(pc.session, &st)
+		if err != nil {
+			return err
+		}
+		if sessionURL != "" {
+			if err := c.tx.UpdateStep(c.ctx, st); err != nil {
+				return err
+			}
+		}
 		data, err := c.stepData(pc.taskCtx, st)
 		if err != nil {
 			return err
+		}
+		if sessionURL != "" {
+			data[SessionURLParam] = sessionURL
 		}
 		c.recordTask(pc.taskCtx, st.ID, "step.claimed", "", data)
 		return c.reconcile(pc.taskCtx)

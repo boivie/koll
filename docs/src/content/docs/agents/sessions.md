@@ -59,6 +59,17 @@ $ koll session start house/paint-the-house
 started session app-paint (#4) on house/paint-the-house · for /home/me/app-paint and below
 ```
 
+With `--url`, the session links to the agent's own: a Claude Code or
+Antigravity session's URL, when the harness gives the run one. Every step
+the session claims then carries it as its `session_url` param, shown with
+the step's other params in `koll show` and the web app, and it stays after
+the session ends, so a person reading the step can open the run that
+worked it:
+
+```
+$ koll session start house/paint-the-house --url https://claude.ai/code/session_01abc
+```
+
 The session covers the workspace the command ran in: the nearest directory
 up holding `.jj` or `.git`, else the current one, and everything below it.
 Koll records it in its config directory (`sessions.json` beside the
