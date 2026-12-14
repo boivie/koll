@@ -10,6 +10,8 @@ into `backups/` in the data directory.
 
 ## [Unreleased]
 
+## [0.5.3] - 2026-12-14
+
 ### Added
 
 - Groups of steps in plan documents: an entry with `steps:` of its own is a group, a run of steps
@@ -253,7 +255,8 @@ The first release.
   directory, and a copy of the database before every schema upgrade.
 - Prometheus metrics on an address of their own (`--metrics-listen`).
 
-[Unreleased]: https://github.com/boivie/koll/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/boivie/koll/compare/v0.5.3...HEAD
+[0.5.3]: https://github.com/boivie/koll/compare/v0.4.0...v0.5.3
 [0.4.0]: https://github.com/boivie/koll/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/boivie/koll/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/boivie/koll/compare/v0.1.0...v0.2.0
