@@ -1,9 +1,16 @@
 import { Link } from '@tanstack/react-router';
-import { useState, type ReactNode } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import { IconDots, IconMessagePlus } from '@tabler/icons-react';
 import { splitPath } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
-import { useMember, useTask, type Step, type Wait } from '../../api/task';
+import {
+  useMember,
+  useTask,
+  type Param,
+  type Step,
+  type Wait,
+} from '../../api/task';
+import { isLinkKey } from '../../links';
 import { kindOf, ownerText, status } from '../../task/logic';
 import { useNow } from '../../now';
 import { ago, moment } from '../../time';
@@ -74,6 +81,13 @@ export function StepBody({
           work put in front of it is done: what to do next is below. */}
       {watches(step) && !step.held && <WaitCard step={step} />}
 
+      {step.params.length > 0 && (
+        <div>
+          {full && <Heading>Params</Heading>}
+          <Params params={step.params} />
+        </div>
+      )}
+
       {step.description && (
         <Markdown className="text-[15px] text-ink">{step.description}</Markdown>
       )}
@@ -125,6 +139,24 @@ export function StepBody({
         <StepFoot step={step} more={more} note={note} />
       )}
     </div>
+  );
+}
+
+// Params are the step's inputs, set when it was planned and read by
+// whoever works or watches it, such as the pull request a watcher follows:
+// keys and values as written, quiet, on the canvas. A link opens.
+function Params({ params }: { params: Param[] }) {
+  return (
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 font-mono text-[13px]">
+      {params.map((p) => (
+        <Fragment key={p.key}>
+          <dt className="text-ink-3">{p.key}</dt>
+          <dd className="min-w-0 break-all text-ink-2">
+            {isLinkKey(p.key) ? <LinkedText text={p.value} /> : p.value}
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }
 

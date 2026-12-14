@@ -17,7 +17,8 @@ into `backups/` in the data directory.
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;
   `koll step edit --param key=value` changes one without touching the rest of the step (`key=`
   removes it), and the owner hears of it on the live stream as of any edit. `koll show` and
-  `koll waiting --mine --json` list them. The CLI needs 0.5.1 or newer.
+  `koll waiting --mine --json` list them, and the web app shows them on the step and edits them in
+  the step editor. The CLI needs 0.5.1 or newer.
 - `koll skill` prints an agent skill (`SKILL.md`) that tells an AI agent when to use koll and to learn
   it from `koll --help` first; install it where your agent finds skills.
 - A task marked done or abandoned late can say when it really finished (`at` on

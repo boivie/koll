@@ -7,8 +7,14 @@ import {
 } from '@tabler/icons-react';
 import { $api, errCode, splitPath } from '../../api/client';
 import { useHandle, useTimeZone } from '../../api/me';
-import { useAfterWrite, type Section, type Step } from '../../api/task';
+import {
+  useAfterWrite,
+  type Param,
+  type Section,
+  type Step,
+} from '../../api/task';
 import { laterSteps } from '../../task/logic';
+import { paramEdits } from '../../task/params';
 import type { StepKind } from '../../task/waits';
 import { inputTime } from '../../time';
 import { Button, ErrorLine, inputCls } from '../../ui';
@@ -26,6 +32,7 @@ type Draft = {
   after: string[]; // step paths
   section: string;
   rework: ReworkDraft[];
+  params: Param[]; // in order; a row without a key is left out
 };
 
 type ReworkStep = NonNullable<Step['rework']>[number];
@@ -70,6 +77,7 @@ function draftOf(step: Step, tz: string): Draft {
       owner: r.owner ?? '',
       from: r,
     })),
+    params: step.params,
   };
 }
 
@@ -79,8 +87,9 @@ const sameSet = (a: string[], b: string[]) =>
 // Edits a step's title, description, owner, due, the steps it comes after
 // and its section; before its first turn, its kind and, for a wait or a
 // timer, how long after its turn it is due or lasts; how often a wait
-// step's owner looks; and its rework, what a push back adds in front of
-// it, unless it is a timer or is itself in a round. Only what changed is sent, against the version read when
+// step's owner looks; its params, unless it is a timer; and its rework,
+// what a push back adds in front of it, unless it is a timer or is itself
+// in a round. Only what changed is sent, against the version read when
 // editing began; if someone changed the step meanwhile the editor keeps
 // what the person typed and offers to save it over the newer step.
 export function StepEditor({
@@ -128,7 +137,8 @@ export function StepEditor({
     d.for !== base.draft.for ||
     !sameSet(d.after, base.draft.after) ||
     d.section !== base.draft.section ||
-    !sameRework(d.rework, base.draft.rework);
+    !sameRework(d.rework, base.draft.rework) ||
+    paramEdits(base.draft.params, d.params).length > 0;
 
   // save sends what differs from b, the step as read at version.
   const save = async (version: number, b: Draft) => {
@@ -148,6 +158,8 @@ export function StepEditor({
         body.after = d.after.map((p) => splitPath(p).step!);
       }
       if (!sameRework(d.rework, b.rework)) body.rework = reworkOf(d.rework);
+      const params = paramEdits(b.params, d.params);
+      if (params.length > 0) body.params = params;
       if (Object.keys(body).length > 1) {
         await update.mutateAsync({ params: { path }, body });
       }
@@ -290,6 +302,9 @@ export function StepEditor({
         value={d.after}
         onChange={(v) => set('after', v)}
       />
+      {d.kind !== 'timer' && (
+        <ParamsEditor value={d.params} onChange={(v) => set('params', v)} />
+      )}
       {d.kind !== 'timer' && !step.round && (
         <ReworkEditor
           board={board}
@@ -469,6 +484,76 @@ export function AfterPicker({
         </div>
       )}
     </div>
+  );
+}
+
+// A step's params: its inputs, each a key and one line of text, such as
+// the pull request a watcher follows (pr_url). Rows keep their order; a
+// new one goes last.
+function ParamsEditor({
+  value,
+  onChange,
+}: {
+  value: Param[];
+  onChange: (v: Param[]) => void;
+}) {
+  const set = (i: number, p: Partial<Param>) =>
+    onChange(value.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  return (
+    <fieldset>
+      <legend className="text-sm font-medium text-ink-2">Params</legend>
+      <p className="text-xs text-ink-3">
+        What whoever works or watches this step reads, such as the pull request
+        a watcher follows. Koll keeps them; it never reads them.
+      </p>
+      {value.length > 0 && (
+        <ul className="mt-1.5 space-y-2">
+          {value.map((p, i) => (
+            <li
+              key={i}
+              className="grid grid-cols-[7rem_minmax(0,1fr)_auto] gap-1.5 sm:grid-cols-[11rem_minmax(0,1fr)_auto]"
+            >
+              <input
+                value={p.key}
+                onChange={(e) => set(i, { key: e.target.value })}
+                aria-label={`Param ${i + 1} key`}
+                placeholder={i === 0 ? 'pr_url' : 'key'}
+                spellCheck={false}
+                autoCapitalize="none"
+                className={`${inputCls} font-mono text-sm`}
+              />
+              <input
+                value={p.value}
+                onChange={(e) => set(i, { value: e.target.value })}
+                aria-label={`Param ${i + 1} value`}
+                placeholder={
+                  i === 0 ? 'https://github.com/acme/app/pull/212' : 'value'
+                }
+                spellCheck={false}
+                autoCapitalize="none"
+                className={`${inputCls} font-mono text-sm`}
+              />
+              <button
+                type="button"
+                aria-label={`Remove param ${i + 1}`}
+                title="Remove"
+                onClick={() => onChange(value.filter((_, j) => j !== i))}
+                className="flex size-10 items-center justify-center rounded-full text-ink-3 transition-colors hover:bg-sunken hover:text-ink"
+              >
+                <IconX size={17} aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Button
+        tone="ghost"
+        className="mt-1 -ml-2"
+        onClick={() => onChange([...value, { key: '', value: '' }])}
+      >
+        <IconPlus size={16} aria-hidden /> Add a param
+      </Button>
+    </fieldset>
   );
 }
 

@@ -17,6 +17,7 @@ export type Step = NonNull<schemas['Step']>;
 export type StepSummary = NonNull<schemas['StepSummary']>;
 export type Section = NonNull<schemas['Section']>;
 export type Field = NonNull<schemas['Field']>;
+export type Param = NonNull<schemas['Param']>;
 export type Wait = NonNull<schemas['Wait']>;
 export type Comment = NonNull<schemas['Comment']>;
 export type Artifact = NonNull<schemas['Artifact']>;
