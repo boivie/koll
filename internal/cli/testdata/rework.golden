@@ -14,7 +14,7 @@ pm$ koll step edit fix-the-fence/paint-delivered --rework - --reason "stores run
 edited step house/fix-the-fence/paint-delivered (version 2)
 
 pm$ koll step edit fix-the-fence/paint-delivered --rework - --reason r
-stderr| error: --rework -: rework[0]: unknown field "after"; a rework step takes slug, title, description, owner, kind, within, every, for and fields (no after, due or until)
+stderr| error: --rework -: rework[0]: unknown field "after"; a rework step takes slug, title, description, owner, kind, within, every, for, fields and params (no after, due or until)
 [exit 2]
 
 pm$ koll step edit fix-the-fence/paint-delivered --rework - --reason r
@@ -46,10 +46,12 @@ pm$ koll show fix-the-fence/paint-delivered --json
       "ready": true,
       "after": [],
       "fields": [],
+      "params": [],
       "version": 1
     }
   ],
   "fields": [],
+  "params": [],
   "past_waits": [],
   "artifacts": [],
   "rework": [

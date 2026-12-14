@@ -333,7 +333,7 @@ koll wait <step>
 
 On a wait step whose look has come: it has not happened yet. The step waits again until `--until`, or else until its next every or its due, whichever is sooner; `--note` records what you saw, and `--due` moves the due. Once the due has passed, not yet needs a new due.
 
-On a work step: the work turned out to need something outside Koll first. A wait step titled `--on` (name the event, such as "CI on #212 green") is added just before the step, owned by `--owner` or you, waiting at once until `--until` (required), its due at `--due` or `--until`. The work step comes after it, your claim is released, and it is ready again for its owner once the wait step is done. On a timer, move its due instead (`koll step edit --until`).
+On a work step: the work turned out to need something outside Koll first. A wait step titled `--on` (name the event, such as "CI on #212 green") is added just before the step, owned by `--owner` or you, waiting at once until `--until` (required), its due at `--due` or `--until`. The work step comes after it, your claim is released, and it is ready again for its owner once the wait step is done. `--param` gives the wait step what its owner watches, such as pr_url=… for a watcher. On a timer, move its due instead (`koll step edit --until`).
 
 ```text
 # A wait step: not yet
@@ -342,6 +342,8 @@ koll wait house/paint-the-house/quotes-in --note "2 of 3 quotes in" --until tomo
 koll wait house/paint-the-house/quotes-in --due fri --note "painter 3 is away until Thursday"
 # A work step that needs something outside Koll first
 koll wait house/paint-the-house/deploy --on "CI on #212 green" --until +1h --due +4h
+# ...watched by a watcher, with what it watches
+koll wait work/fix-login/deploy --on "PR #212 merged" --owner gh-watch --until +1h --due +3d --param pr_url=https://github.com/acme/app/pull/212 --param want=merged
 ```
 
 | Flag | Description |
@@ -350,6 +352,7 @@ koll wait house/paint-the-house/deploy --on "CI on #212 green" --until +1h --due
 | `--note string` | what you saw, such as "2 of 3 quotes in" |
 | `--on string` | a work step: what it waits for, the added wait step's title, such as "CI on #212 green" |
 | `--owner string` | a work step: who will say it happened, a handle, human or agent; you when left out |
+| `--param string` | a work step: a param of the added wait step, key=value, such as pr_url=https://… (repeatable) |
 | `--until string` | the next look, such as +1h, fri 09:00 or 2027-03-01; required on a work step |
 
 ### koll waiting
@@ -823,7 +826,7 @@ Add, change and move the steps of a task's plan
 koll step add <task> <title>
 ```
 
-Add a step to a task's plan, last in the first section unless `--section` and `--position` say otherwise, or in front of a step with `--before`: that step then comes after it. Write `--description` as what to do, ending "Done when: …". Give it an `--owner`, `--after` for the steps it comes after (it is ready only once they are done or dropped), and a `--field` for each output later steps or humans need. Agents give `--reason`. To add several steps at once, use `koll plan apply`.
+Add a step to a task's plan, last in the first section unless `--section` and `--position` say otherwise, or in front of a step with `--before`: that step then comes after it. Write `--description` as what to do, ending "Done when: …". Give it an `--owner`, `--after` for the steps it comes after (it is ready only once they are done or dropped), a `--field` for each output later steps or humans need, and a `--param` for each input whoever works or watches it reads: what a watcher watches (pr_url=…) goes in a param, not in the description. Agents give `--reason`. To add several steps at once, use `koll plan apply`.
 
 `--kind` says what the step is:
 
@@ -844,6 +847,8 @@ timer  time passes (--for from its turn, or --until a time) and the
 koll step add house/paint-the-house "Call the painters" --owner agent --field quotes --field "notes?" --description "Ask three painters for quotes. Done when: three quotes are in." --reason "need quotes to choose"
 # A wait step, named by the event
 koll step add house/paint-the-house "Painters send their quotes" --kind wait --owner victor --after call-the-painters --within 5d --every 1d --reason "quotes come by email"
+# A wait step a watcher owns, with what it watches
+koll step add work/fix-login "PR merged" --kind wait --owner gh-watch --within 3d --param pr_url=https://github.com/acme/app/pull/212 --param want=merged --reason "gh-watch follows the PR"
 # A timer: the step after it is not ready before May 1
 koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
 # In front of a step: it comes after the new one
@@ -861,6 +866,7 @@ koll step add house/paint-the-house "Find a store with Falu red" --before paint-
 | `--for string` | a timer waits this long from its turn, such as 2d |
 | `--kind string` | work (the default); wait: something outside Koll happens, and its owner completes it (needs `--due` or `--within`); timer: time passes, and the clock completes it (needs `--for` or `--until`) |
 | `--owner string` | who works it (a wait step: who will say it happened): a member's handle, human or agent; nobody when left out |
+| `--param string` | a param, key=value: an input whoever works or watches the step reads, such as pr_url=https://… for a watcher (repeatable) |
 | `--position int` | 1 is first in the section; last when left out |
 | `--reason string` | why (required from agents) |
 | `--rework string` | a file (- for stdin) with the step's prepared rework: a YAML list of steps that every pushback of it adds in front of it, as under rework in a plan document |
@@ -875,11 +881,13 @@ koll step add house/paint-the-house "Find a store with Falu red" --before paint-
 koll step edit <step>
 ```
 
-Change a step; flags left out leave it as it is. `--description` needs `--version`, the step's version you last read (`koll show <step>` prints it), and is refused (conflict) if the step has changed since. `--after` and `--field` replace the whole list, and `--rework` the step's prepared rework (`--no-rework` removes it). `--kind`, `--for` and `--within` change only before the step's first turn. Fix a plan whose order is wrong with `--after`. Agents cannot edit a done step, and give `--reason`.
+Change a step; flags left out leave it as it is. `--description` needs `--version`, the step's version you last read (`koll show <step>` prints it), and is refused (conflict) if the step has changed since. `--after` and `--field` replace the whole list, and `--rework` the step's prepared rework (`--no-rework` removes it). `--param` key=value sets one param and leaves the others and the rest of the step as they are, with no `--version`; `--param` key= removes it. `--kind`, `--for` and `--within` change only before the step's first turn. Fix a plan whose order is wrong with `--after`. Agents cannot edit a done step, and give `--reason`.
 
 ```text
 koll step edit house/paint-the-house/book-painter --after compare-quotes --reason "book only once quotes are compared"
 koll step edit house/paint-the-house/book-painter --version 3 --description "Book the chosen painter. Done when: a date is agreed." --reason "victor picked one"
+# What a watcher watches changed: one param, nothing else
+koll step edit work/fix-login/pr-merged --param pr_url=https://github.com/acme/app/pull/219 --reason "#212 was closed, reopened as #219"
 ```
 
 | Flag | Description |
@@ -894,6 +902,7 @@ koll step edit house/paint-the-house/book-painter --version 3 --description "Boo
 | `--no-fields` | remove every field |
 | `--no-rework` | remove the step's prepared rework |
 | `--owner string` | who works it (a wait step: who will say it happened): a member's handle, human or agent; `""` for nobody |
+| `--param string` | set one param, key=value, leaving the others as they are; key= removes it (repeatable) |
 | `--reason string` | why (required from agents) |
 | `--rework string` | a file (- for stdin) with the step's prepared rework: a YAML list of steps that every pushback of it adds in front of it, as under rework in a plan document; replaces what it has |
 | `--title string` | the new title |

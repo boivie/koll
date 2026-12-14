@@ -294,6 +294,31 @@ func TestReworkBeforeInstead(t *testing.T) {
 	h.golden("rework")
 }
 
+// Params: a step's inputs, set when it is planned, read by whoever works or
+// watches it, and changed one key at a time.
+func TestParams(t *testing.T) {
+	h := newHarness(t)
+	h.koll("victor", "task", "create", "--board", "house", "--title", "Fix login")
+	h.koll("victor", "step", "add", "fix-login", "Deploy", "--owner", "pm")
+	h.koll("victor", "step", "add", "fix-login", "PR merged", "--kind", "wait", "--owner", "pm", "--within", "3d", "--before", "deploy",
+		"--param", "pr_url=https://github.com/acme/app/pull/212", "--param", "want=merged")
+	h.koll("pm", "show", "fix-login/pr-merged")
+	h.koll("pm", "waiting", "--mine", "--json")
+	h.koll("pm", "step", "edit", "fix-login/pr-merged", "--param", "pr_url=https://github.com/acme/app/pull/219", "--param", "want=", "--reason", "#212 was closed, reopened as #219")
+	h.koll("pm", "step", "edit", "fix-login/pr-merged", "--param", "pr_url", "--reason", "r")
+	h.koll("pm", "step", "edit", "fix-login/pr-merged", "--param", "pr_url=219", "--reason", "r")
+	h.koll("victor", "step", "add", "fix-login", "Paint dries", "--kind", "timer", "--for", "2d", "--param", "a=b")
+	rework := "- title: Address the review\n  owner: pm\n  params:\n    pr: 212\n    branch: fix-login\n"
+	h.exec(run{as: "pm", stdin: rework, args: []string{"step", "edit", "fix-login/pr-merged", "--rework", "-", "--reason", "reviews ask for changes"}})
+	h.koll("pm", "show", "fix-login/pr-merged")
+	h.koll("victor", "step", "add", "fix-login", "Announce", "--owner", "pm")
+	h.koll("pm", "claim", "fix-login/announce")
+	h.koll("pm", "wait", "fix-login/announce", "--on", "Release notes out", "--until", "+1d", "--param", "notes_url=https://example.com/notes")
+	h.koll("pm", "show", "fix-login")
+	h.koll("pm", "log", "fix-login")
+	h.golden("params")
+}
+
 func TestWork(t *testing.T) {
 	h := newHarness(t)
 	h.koll("victor", "task", "create", "--board", "house", "--title", "Paint the house", "--driver", "pm")

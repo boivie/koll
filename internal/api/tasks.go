@@ -109,7 +109,8 @@ func toStepSummary(taskPath string, v domain.StepView) types.StepSummary {
 	out := types.StepSummary{
 		Path: taskPath + "/" + st.Slug, Slug: st.Slug, Title: st.Title, Section: v.Section, Kind: st.Kind, State: st.State,
 		Ready: st.Ready, Owner: v.Owner, Due: st.Due, Overdue: v.Overdue, Timing: toTiming(v), ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt,
-		FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt, After: []string{}, Fields: toFields(v.Fields), Version: st.Version,
+		FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt, After: []string{}, Fields: toFields(v.Fields), Params: toParamTypes(v.Params),
+		Version: st.Version,
 	}
 	if v.Wait != nil {
 		w := toWait(*v.Wait)
@@ -176,7 +177,7 @@ func toStep(d domain.StepDetail) types.Step {
 		Overdue: v.Overdue, Timing: toTiming(v),
 		ClaimedBy: v.ClaimedBy, ClaimedAt: st.ClaimedAt, FinishedBy: v.FinishedBy, FinishedAt: st.FinishedAt,
 		DropReason: st.DropReason, Description: st.Description,
-		After: []types.StepSummary{}, Fields: toFields(v.Fields), Version: st.Version, CreatedBy: v.CreatedBy,
+		After: []types.StepSummary{}, Fields: toFields(v.Fields), Params: toParamTypes(v.Params), Version: st.Version, CreatedBy: v.CreatedBy,
 		CreatedAt: st.CreatedAt, UpdatedAt: st.UpdatedAt, PastWaits: []types.Wait{}, Artifacts: toArtifacts(d.Artifacts),
 	}
 	for _, w := range d.Waits {
@@ -203,8 +204,12 @@ func toReworkTypes(in []domain.ReworkStep) []types.ReworkStep {
 		for i, f := range r.Fields {
 			fields[i] = types.FieldDef{Key: f.Key, Label: f.Label, Optional: f.Optional}
 		}
-		out = append(out, types.ReworkStep{Slug: r.Slug, Title: r.Title, Description: r.Description, Owner: r.Owner,
-			Fields: fields, Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For})
+		rs := types.ReworkStep{Slug: r.Slug, Title: r.Title, Description: r.Description, Owner: r.Owner,
+			Fields: fields, Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For}
+		if len(r.Params) > 0 {
+			rs.Params = toParamTypes(r.Params)
+		}
+		out = append(out, rs)
 	}
 	return out
 }
@@ -217,7 +222,27 @@ func toReworkSteps(in []types.ReworkStep) []domain.ReworkStep {
 			fields[j] = domain.DocField{Key: f.Key, Label: f.Label, Optional: f.Optional}
 		}
 		out[i] = domain.ReworkStep{Slug: r.Slug, Title: r.Title, Description: r.Description, Owner: r.Owner,
-			Fields: fields, Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For}
+			Fields: fields, Params: toParams(r.Params), Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For}
+	}
+	return out
+}
+
+// toParamTypes answers params as the API gives them: a list, empty for none.
+func toParamTypes(in domain.Params) []types.Param {
+	out := make([]types.Param, len(in))
+	for i, p := range in {
+		out[i] = types.Param{Key: p.Key, Value: p.Value}
+	}
+	return out
+}
+
+func toParams(in []types.Param) domain.Params {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make(domain.Params, len(in))
+	for i, p := range in {
+		out[i] = domain.Param{Key: p.Key, Value: p.Value}
 	}
 	return out
 }
@@ -264,7 +289,7 @@ func toWaitSpec(w *types.WaitStep) *domain.WaitSpec {
 	if w == nil {
 		return nil
 	}
-	return &domain.WaitSpec{On: w.WaitingOn, Until: w.Until, Due: w.Due, Owner: w.Owner, Note: w.Note}
+	return &domain.WaitSpec{On: w.WaitingOn, Until: w.Until, Due: w.Due, Owner: w.Owner, Note: w.Note, Params: toParams(w.Params)}
 }
 
 func toFieldDefs(in []types.FieldDef) []domain.FieldDef {
@@ -415,7 +440,7 @@ func (s *server) registerTasks(a huma.API) {
 				Title: b.Title, Slug: b.Slug, Section: b.Section, Position: b.Position, After: b.After, Owner: b.Owner,
 				Due: b.Due, Description: b.Description, Fields: toFieldDefs(b.Fields),
 				Kind: b.Kind, Within: b.Within, Every: b.Every, For: b.For, Until: b.Until, Before: b.Before,
-				Rework: toReworkSteps(b.Rework), Reason: b.Reason,
+				Rework: toReworkSteps(b.Rework), Params: toParams(b.Params), Reason: b.Reason,
 			})
 			return s.step(ctx, domain.SectionRef{Board: in.Board, Task: in.Task, Name: sl}, err)
 		})
@@ -429,7 +454,7 @@ func (s *server) registerTasks(a huma.API) {
 		func(ctx context.Context, in *stepInput[types.UpdateStep]) (*body[types.Step], error) {
 			b := in.Body
 			e := domain.StepEdit{Version: b.Version, Title: b.Title, Description: b.Description, Owner: b.Owner, Due: b.Due, After: b.After,
-				Kind: b.Kind, Within: b.Within, Every: b.Every, For: b.For, Until: b.Until, Reason: b.Reason}
+				Kind: b.Kind, Within: b.Within, Every: b.Every, For: b.For, Until: b.Until, Params: toParams(b.Params), Reason: b.Reason}
 			if b.Fields != nil {
 				defs := toFieldDefs(*b.Fields)
 				e.Fields = &defs

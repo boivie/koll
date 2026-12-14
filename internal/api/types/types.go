@@ -416,6 +416,7 @@ type StepSummary struct {
 	FinishedAt *time.Time   `json:"finished_at,omitempty"`
 	After      []string     `json:"after" doc:"Paths of the steps this one comes after."`
 	Fields     []Field      `json:"fields"`
+	Params     []Param      `json:"params" doc:"The step's inputs, in order."`
 	Version    int          `json:"version" doc:"Send this back to change the description."`
 	Wait       *Wait        `json:"wait,omitempty" doc:"While the step is waiting: what on, without the prompt or note."`
 	Round      *Round       `json:"round,omitempty" doc:"A step in a round: the gate and the round's number."`
@@ -451,6 +452,7 @@ type Step struct {
 	Description string        `json:"description"`
 	After       []StepSummary `json:"after" doc:"The steps this one comes after, with their state and fields."`
 	Fields      []Field       `json:"fields"`
+	Params      []Param       `json:"params" doc:"The step's inputs, set when it was planned, in order: what its owner reads to work or watch it, such as the pull request a watcher follows. Koll never reads them."`
 	Wait        *Wait         `json:"wait,omitempty" doc:"While the step is waiting: what on."`
 	PastWaits   []Wait        `json:"past_waits" doc:"The waits the step had before, oldest first, with any answers."`
 	Artifacts   []Artifact    `json:"artifacts" doc:"The artifacts on the step, oldest first, without a note's text."`
@@ -484,6 +486,13 @@ type Field struct {
 	FilledAt *time.Time `json:"filled_at,omitempty"`
 }
 
+// Param is one of a step's params: a named input, set by whoever plans the
+// step and read by whoever works or watches it.
+type Param struct {
+	Key   string `json:"key" doc:"snake_case, such as pr_url; one ending in _url holds one full http or https URL."`
+	Value string `json:"value" doc:"One line of text."`
+}
+
 // FieldDef defines a field on a step.
 type FieldDef struct {
 	Key      string `json:"key" doc:"snake_case, such as call_notes."`
@@ -499,6 +508,7 @@ type ReworkStep struct {
 	Description string     `json:"description,omitempty"`
 	Owner       string     `json:"owner,omitempty" doc:"A board member's handle, human or agent; left out, nobody."`
 	Fields      []FieldDef `json:"fields,omitempty"`
+	Params      []Param    `json:"params,omitempty" doc:"The params the step is added with at each pushback, in order."`
 	Kind        string     `json:"kind,omitempty" enum:"work,wait,timer" doc:"work when left out; a wait step needs within, a timer for."`
 	Within      string     `json:"within,omitempty" doc:"A wait step's due, counted from its turn, such as 2d."`
 	Every       string     `json:"every,omitempty" doc:"A wait step's owner looks this often until its due, such as 1d."`
@@ -576,7 +586,8 @@ type CreateStep struct {
 	Due         string       `json:"due,omitempty" doc:"A wait step's due, unless within is given."`
 	Description string       `json:"description,omitempty"`
 	Fields      []FieldDef   `json:"fields,omitempty"`
-	Kind        string       `json:"kind,omitempty" enum:"work,wait,timer" doc:"work when left out. A wait step needs due or within; a timer for or until, and has no owner or fields."`
+	Params      []Param      `json:"params,omitempty" doc:"The step's inputs, in order, such as the pull request a watcher follows. Not on a timer."`
+	Kind        string       `json:"kind,omitempty" enum:"work,wait,timer" doc:"work when left out. A wait step needs due or within; a timer for or until, and has no owner, fields or params."`
 	Within      string       `json:"within,omitempty" doc:"A wait step's due, counted from its turn, such as 5d."`
 	Every       string       `json:"every,omitempty" doc:"A wait step's owner looks this often until its due, such as 2d."`
 	For         string       `json:"for,omitempty" doc:"A timer waits this long from its turn, such as 2d."`
@@ -602,6 +613,7 @@ type UpdateStep struct {
 	For         *string       `json:"for,omitempty" doc:"How long a timer waits from its turn; only before its turn."`
 	Until       *string       `json:"until,omitempty" doc:"A timer's due."`
 	Rework      *[]ReworkStep `json:"rework,omitempty" doc:"Replaces the prepared rework; empty removes it. Not on a timer, nor on a step in a round."`
+	Params      []Param       `json:"params,omitempty" doc:"Each sets one param, a new key going last; an empty value removes its key. Params not named keep their values, so no version is needed."`
 	Reason      string        `json:"reason,omitempty" doc:"Required from agents."`
 }
 
@@ -671,11 +683,12 @@ type AnswerStep struct {
 // wait step it says not yet; on a work step it adds a wait step in front of
 // it, and until is required.
 type WaitStep struct {
-	WaitingOn string `json:"waiting_on,omitempty" doc:"A work step: the title of the wait step added in front of it, the event waited for, such as CI on #212 green."`
-	Until     string `json:"until,omitempty" doc:"The next look, such as +1h, fri 09:00 or 2027-03-01, read in your time zone. On a wait step, the next every or the due when left out."`
-	Due       string `json:"due,omitempty" doc:"A wait step: its new due. A work step: the added wait step's due; until when left out."`
-	Owner     string `json:"owner,omitempty" doc:"A work step: who owns the added wait step (a handle, human or agent); you when left out."`
-	Note      string `json:"note,omitempty" doc:"What was seen, such as 2 of 3 quotes in."`
+	WaitingOn string  `json:"waiting_on,omitempty" doc:"A work step: the title of the wait step added in front of it, the event waited for, such as CI on #212 green."`
+	Until     string  `json:"until,omitempty" doc:"The next look, such as +1h, fri 09:00 or 2027-03-01, read in your time zone. On a wait step, the next every or the due when left out."`
+	Due       string  `json:"due,omitempty" doc:"A wait step: its new due. A work step: the added wait step's due; until when left out."`
+	Owner     string  `json:"owner,omitempty" doc:"A work step: who owns the added wait step (a handle, human or agent); you when left out."`
+	Note      string  `json:"note,omitempty" doc:"What was seen, such as 2 of 3 quotes in."`
+	Params    []Param `json:"params,omitempty" doc:"A work step: the added wait step's params, what its owner watches, such as pr_url."`
 }
 
 // CreateComment is POST /boards/{board}/tasks/{task}/comments.
@@ -760,6 +773,7 @@ type WaitingItem struct {
 	Owner     string     `json:"owner,omitempty" doc:"wait and ask: whom the step is for, a handle, human or agent; absent for nobody."`
 	StartedAt *time.Time `json:"started_at,omitempty" doc:"wait: when the step's turn came, which its due is counted from."`
 	LookDue   bool       `json:"look_due,omitempty" doc:"wait: the wait step's look has come and it is open, its owner's turn to say whether it happened (overdue once past its due). It has no next look."`
+	Params    []Param    `json:"params,omitempty" doc:"wait and ask: the step's params, such as the pull request a watcher follows."`
 }
 
 // Waiting is GET /me/waiting: wait steps and timers by next look (those due

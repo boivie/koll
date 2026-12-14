@@ -841,6 +841,22 @@ func parseFields(specs []string) ([]types.FieldDef, error) {
 
 const fieldFlagHelp = "a field to fill before the step is done: key, key? for an optional one, either with :Label (repeatable)"
 
+// parseParams reads --param key=value flags, in order. The value may be
+// empty, which on koll step edit removes the key.
+func parseParams(specs []string) ([]types.Param, error) {
+	var out []types.Param
+	for _, s := range specs {
+		k, v, ok := strings.Cut(s, "=")
+		if !ok || strings.TrimSpace(k) == "" {
+			return nil, usagef("--param %q: write key=value, such as pr_url=https://github.com/acme/app/pull/212", s)
+		}
+		out = append(out, types.Param{Key: strings.TrimSpace(k), Value: v})
+	}
+	return out, nil
+}
+
+const paramFlagHelp = "a param, key=value: an input whoever works or watches the step reads, such as pr_url=https://… for a watcher (repeatable)"
+
 // readRework reads a prepared rework file (or stdin for -): a YAML or JSON
 // list of steps, as under rework in a plan document. Keys a rework step
 // does not take are refused here, before anything is sent.
@@ -855,16 +871,24 @@ func (a *app) readRework(file string) ([]types.ReworkStep, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read the rework: %w", err)
 	}
-	var v any
-	if err := yaml.Unmarshal(b, &v); err != nil {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(b, &doc); err != nil {
 		return nil, usagef("--rework %s is not valid YAML or JSON: %v", file, err)
 	}
-	list, ok := v.([]any)
-	if !ok {
+	root := &doc
+	if root.Kind == yaml.DocumentNode && len(root.Content) > 0 {
+		root = root.Content[0]
+	}
+	if root.Kind != yaml.SequenceNode {
 		return nil, usagef("--rework %s: write a list of steps, each with a title, as under rework in a plan document", file)
 	}
-	out := make([]types.ReworkStep, len(list))
-	for i, item := range list {
+	out := make([]types.ReworkStep, len(root.Content))
+	for i, node := range root.Content {
+		paramsAsList(node)
+		var item any
+		if err := node.Decode(&item); err != nil {
+			return nil, usagef("--rework %s: rework[%d] cannot be read: %v", file, i, err)
+		}
 		j, err := json.Marshal(item)
 		if err != nil {
 			return nil, usagef("--rework %s: rework[%d] cannot be read: %v", file, i, err)
@@ -872,18 +896,44 @@ func (a *app) readRework(file string) ([]types.ReworkStep, error) {
 		dec := json.NewDecoder(bytes.NewReader(j))
 		dec.DisallowUnknownFields()
 		if err := dec.Decode(&out[i]); err != nil {
-			return nil, usagef("--rework %s: rework[%d]: %v; a rework step takes slug, title, description, owner, kind, within, every, for and fields (no after, due or until)",
+			return nil, usagef("--rework %s: rework[%d]: %v; a rework step takes slug, title, description, owner, kind, within, every, for, fields and params (no after, due or until)",
 				file, i, strings.TrimPrefix(err.Error(), "json: "))
 		}
 	}
 	return out, nil
 }
 
+// paramsAsList rewrites a rework step's params, a mapping as in a plan
+// document, as the API takes them: a list of {key, value} in the order
+// written, each value the text as written (pr: 147 is "147").
+func paramsAsList(step *yaml.Node) {
+	if step.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < len(step.Content); i += 2 {
+		m := step.Content[i+1]
+		if step.Content[i].Value != "params" || m.Kind != yaml.MappingNode {
+			continue
+		}
+		str := func(s string) *yaml.Node { return &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: s} }
+		list := &yaml.Node{Kind: yaml.SequenceNode}
+		for j := 0; j+1 < len(m.Content); j += 2 {
+			v := m.Content[j+1]
+			if v.Kind == yaml.ScalarNode {
+				v = str(v.Value)
+			}
+			list.Content = append(list.Content, &yaml.Node{Kind: yaml.MappingNode,
+				Content: []*yaml.Node{str("key"), str(m.Content[j].Value), str("value"), v}})
+		}
+		step.Content[i+1] = list
+	}
+}
+
 const reworkFlagHelp = "a file (- for stdin) with the step's prepared rework: a YAML list of steps that every pushback of it adds in front of it, as under rework in a plan document"
 
 func (a *app) stepAddCmd() *cobra.Command {
 	var in types.CreateStep
-	var fields []string
+	var fields, params []string
 	var rework string
 	cmd := &cobra.Command{
 		Use:   "add <task> <title>",
@@ -892,9 +942,11 @@ func (a *app) stepAddCmd() *cobra.Command {
 --position say otherwise, or in front of a step with --before: that step
 then comes after it. Write --description as what to do, ending "Done
 when: …". Give it an --owner, --after for the steps it comes after (it is
-ready only once they are done or dropped), and a --field for each output
-later steps or humans need. Agents give --reason. To add several steps at
-once, use koll plan apply.
+ready only once they are done or dropped), a --field for each output
+later steps or humans need, and a --param for each input whoever works or
+watches it reads: what a watcher watches (pr_url=…) goes in a param, not in
+the description. Agents give --reason. To add several steps at once, use
+koll plan apply.
 
 --kind says what the step is:
 
@@ -913,6 +965,8 @@ in front of it.`,
 		Example: `  koll step add house/paint-the-house "Call the painters" --owner agent --field quotes --field "notes?" --description "Ask three painters for quotes. Done when: three quotes are in." --reason "need quotes to choose"
   # A wait step, named by the event
   koll step add house/paint-the-house "Painters send their quotes" --kind wait --owner victor --after call-the-painters --within 5d --every 1d --reason "quotes come by email"
+  # A wait step a watcher owns, with what it watches
+  koll step add work/fix-login "PR merged" --kind wait --owner gh-watch --within 3d --param pr_url=https://github.com/acme/app/pull/212 --param want=merged --reason "gh-watch follows the PR"
   # A timer: the step after it is not ready before May 1
   koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
   # In front of a step: it comes after the new one
@@ -922,6 +976,9 @@ in front of it.`,
 			in.Title = args[1]
 			var err error
 			if in.Fields, err = parseFields(fields); err != nil {
+				return err
+			}
+			if in.Params, err = parseParams(params); err != nil {
 				return err
 			}
 			if rework != "" {
@@ -962,6 +1019,7 @@ in front of it.`,
 	f.StringVar(&in.Due, "due", "", "when it is due, such as 2027-06-01, fri 09:00 or +3d")
 	f.StringVar(&in.Description, "description", "", "what to do, and when it is done")
 	f.StringArrayVar(&fields, "field", nil, fieldFlagHelp)
+	f.StringArrayVar(&params, "param", nil, paramFlagHelp)
 	f.StringVar(&in.Kind, "kind", "", kindFlagHelp)
 	f.StringVar(&in.Within, "within", "", withinFlagHelp)
 	f.StringVar(&in.Every, "every", "", everyFlagHelp)
@@ -976,7 +1034,7 @@ in front of it.`,
 func (a *app) stepEditCmd() *cobra.Command {
 	var in types.UpdateStep
 	var title, desc, owner, due, kind, within, every, forD, until, rework string
-	var after, fields []string
+	var after, fields, params []string
 	var noFields, noRework bool
 	cmd := &cobra.Command{
 		Use:   "edit <step>",
@@ -985,11 +1043,15 @@ func (a *app) stepEditCmd() *cobra.Command {
 --version, the step's version you last read (koll show <step> prints it),
 and is refused (conflict) if the step has changed since. --after and --field
 replace the whole list, and --rework the step's prepared rework (--no-rework
-removes it). --kind, --for and --within change only before the
-step's first turn. Fix a plan whose order is wrong with --after. Agents
-cannot edit a done step, and give --reason.`,
+removes it). --param key=value sets one param and leaves the others and
+the rest of the step as they are, with no --version; --param key= removes
+it. --kind, --for and --within change only before the step's first turn.
+Fix a plan whose order is wrong with --after. Agents cannot edit a done
+step, and give --reason.`,
 		Example: `  koll step edit house/paint-the-house/book-painter --after compare-quotes --reason "book only once quotes are compared"
-  koll step edit house/paint-the-house/book-painter --version 3 --description "Book the chosen painter. Done when: a date is agreed." --reason "victor picked one"`,
+  koll step edit house/paint-the-house/book-painter --version 3 --description "Book the chosen painter. Done when: a date is agreed." --reason "victor picked one"
+  # What a watcher watches changed: one param, nothing else
+  koll step edit work/fix-login/pr-merged --param pr_url=https://github.com/acme/app/pull/219 --reason "#212 was closed, reopened as #219"`,
 		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			f := cmd.Flags()
@@ -1038,6 +1100,10 @@ cannot edit a done step, and give --reason.`,
 				}
 				in.Rework = &list
 			}
+			var err error
+			if in.Params, err = parseParams(params); err != nil {
+				return err
+			}
 			for _, p := range []struct {
 				flag string
 				val  *string
@@ -1078,6 +1144,7 @@ cannot edit a done step, and give --reason.`,
 	f.StringSliceVar(&after, "after", nil, `the steps it comes after, replacing the list; "" clears it`)
 	f.StringArrayVar(&fields, "field", nil, fieldFlagHelp+"; replaces the definitions, keeping the values of keys that stay")
 	f.BoolVar(&noFields, "no-fields", false, "remove every field")
+	f.StringArrayVar(&params, "param", nil, "set one param, key=value, leaving the others as they are; key= removes it (repeatable)")
 	f.StringVar(&kind, "kind", "", "work, wait or timer; only before the step's first turn")
 	f.StringVar(&within, "within", "", withinFlagHelp+"; only before its turn")
 	f.StringVar(&every, "every", "", everyFlagHelp+`; "" stops the looks`)
@@ -1485,6 +1552,7 @@ so can any human; anyone else is refused (forbidden).`,
 
 func (a *app) waitCmd() *cobra.Command {
 	var in types.WaitStep
+	var params []string
 	cmd := &cobra.Command{
 		Use:   "wait <step>",
 		Short: "Not yet, on a wait step; on a work step, add a wait step in front of it",
@@ -1498,16 +1566,23 @@ A wait step titled --on (name the event, such as "CI on #212 green") is
 added just before the step, owned by --owner or you, waiting at once until
 --until (required), its due at --due or --until. The work step comes after
 it, your claim is released, and it is ready again for its owner once the
-wait step is done. On a timer, move its due instead (koll step edit
---until).`,
+wait step is done. --param gives the wait step what its owner watches,
+such as pr_url=… for a watcher. On a timer, move its due instead (koll
+step edit --until).`,
 		Example: `  # A wait step: not yet
   koll wait house/paint-the-house/quotes-in --note "2 of 3 quotes in" --until tomorrow
   # A wait step past its due: not yet needs a new due
   koll wait house/paint-the-house/quotes-in --due fri --note "painter 3 is away until Thursday"
   # A work step that needs something outside Koll first
-  koll wait house/paint-the-house/deploy --on "CI on #212 green" --until +1h --due +4h`,
+  koll wait house/paint-the-house/deploy --on "CI on #212 green" --until +1h --due +4h
+  # ...watched by a watcher, with what it watches
+  koll wait work/fix-login/deploy --on "PR #212 merged" --owner gh-watch --until +1h --due +3d --param pr_url=https://github.com/acme/app/pull/212 --param want=merged`,
 		Args: exactArgs("<step>"),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			var err error
+			if in.Params, err = parseParams(params); err != nil {
+				return err
+			}
 			c, err := a.client()
 			if err != nil {
 				return err
@@ -1545,6 +1620,7 @@ wait step is done. On a timer, move its due instead (koll step edit
 	f.StringVar(&in.WaitingOn, "on", "", `a work step: what it waits for, the added wait step's title, such as "CI on #212 green"`)
 	f.StringVar(&in.Owner, "owner", "", "a work step: who will say it happened, a handle, human or agent; you when left out")
 	f.StringVar(&in.Note, "note", "", "what you saw, such as \"2 of 3 quotes in\"")
+	f.StringArrayVar(&params, "param", nil, "a work step: a param of the added wait step, key=value, such as pr_url=https://… (repeatable)")
 	return cmd
 }
 

@@ -279,6 +279,7 @@ pm$ koll show paint-the-house --json
           "owner": "pm",
           "after": [],
           "fields": [],
+          "params": [],
           "version": 1
         },
         {
@@ -296,6 +297,7 @@ pm$ koll show paint-the-house --json
           "finished_at": "2027-03-03T10:00:00Z",
           "after": [],
           "fields": [],
+          "params": [],
           "version": 1
         },
         {
@@ -321,6 +323,7 @@ pm$ koll show paint-the-house --json
               "filled_at": "2027-03-03T10:00:00Z"
             }
           ],
+          "params": [],
           "version": 3
         },
         {
@@ -335,6 +338,7 @@ pm$ koll show paint-the-house --json
           "started_at": "2027-03-01T09:00:00Z",
           "after": [],
           "fields": [],
+          "params": [],
           "version": 2,
           "wait": {
             "id": 1,
@@ -359,6 +363,7 @@ pm$ koll show paint-the-house --json
             "house/paint-the-house/spring"
           ],
           "fields": [],
+          "params": [],
           "version": 1
         },
         {
@@ -378,6 +383,7 @@ pm$ koll show paint-the-house --json
             "house/paint-the-house/quotes"
           ],
           "fields": [],
+          "params": [],
           "version": 1,
           "wait": {
             "id": 5,
@@ -403,6 +409,7 @@ pm$ koll show paint-the-house --json
           "within": "1d",
           "after": [],
           "fields": [],
+          "params": [],
           "version": 1,
           "wait": {
             "id": 7,

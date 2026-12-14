@@ -68,10 +68,12 @@ victor$ koll show paint-the-house/pick --json
           "required": false
         }
       ],
+      "params": [],
       "version": 1
     }
   ],
   "fields": [],
+  "params": [],
   "past_waits": [],
   "artifacts": [],
   "version": 1,

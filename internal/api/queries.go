@@ -56,6 +56,9 @@ func toWaiting(items []domain.WaitingItem) types.Waiting {
 			WaitID: it.WaitID, WaitingOn: it.WaitingOn, Until: it.Until, To: it.To, AskedBy: it.AskedBy, ClaimedBy: it.ClaimedBy,
 			Owner: it.Owner, StepKind: it.StepKind, StartedAt: it.StartedAt, LookDue: it.LookDue,
 		})
+		if len(it.Params) > 0 {
+			out.Items[len(out.Items)-1].Params = toParamTypes(it.Params)
+		}
 	}
 	return out
 }

@@ -70,12 +70,20 @@ func describe(kind string, d map[string]any) string {
 		}
 		return fmt.Sprintf("added step %s (owner %s)", step, owner("owner"))
 	case "step.edited":
-		out := fmt.Sprintf("edited step %s: %s", step, list("changed"))
+		changed := list("changed")
+		if ps, ok := d["params"].(map[string]any); ok && len(ps) > 0 {
+			// The params say what changed in them, key by key.
+			var rest []string
+			for _, c := range strings.Split(changed, ", ") {
+				if c != "params" && c != "" {
+					rest = append(rest, c)
+				}
+			}
+			changed = strings.Join(append(rest, paramChanges(ps)), ", ")
+		}
+		out := fmt.Sprintf("edited step %s: %s", step, changed)
 		if str("owner") != str("owner_before") {
 			out += fmt.Sprintf(" (owner %s, was %s)", owner("owner"), owner("owner_before"))
-		}
-		if ps, ok := d["params"].(map[string]any); ok && len(ps) > 0 {
-			out += "; " + paramChanges(ps)
 		}
 		return out
 	case "step.moved":

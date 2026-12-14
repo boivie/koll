@@ -358,6 +358,9 @@ func printStepLine(w io.Writer, s types.StepSummary, prefix string, turns ...typ
 	}
 	parts = append(parts, gateWords(s.Path, s.State, s.Round, s.Pushbacks, s.Held, s.Rework, s.Instead, turns)...)
 	fmt.Fprintf(w, "%s%s\n", prefix, strings.Join(parts, " · "))
+	if len(s.Params) > 0 {
+		fmt.Fprintf(w, "%s  params: %s\n", prefix, paramWords(s.Params))
+	}
 	var empty []string
 	for _, f := range s.Fields {
 		switch {
@@ -449,6 +452,12 @@ func printStep(w io.Writer, s types.Step) {
 	fmt.Fprintln(w, strings.Join(parts, " · "))
 	if s.DropReason != "" {
 		fmt.Fprintf(w, "dropped: %s\n", s.DropReason)
+	}
+	if len(s.Params) > 0 {
+		fmt.Fprintln(w, "params:")
+		for _, p := range s.Params {
+			fmt.Fprintf(w, "  %s: %s\n", p.Key, p.Value)
+		}
 	}
 	printRound(w, s)
 	if wt := s.Wait; wt != nil {
@@ -563,6 +572,15 @@ func printRound(w io.Writer, s types.Step) {
 	}
 }
 
+// paramWords writes params on one line: pr_url=https://…, want=merged.
+func paramWords(ps []types.Param) string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = p.Key + "=" + p.Value
+	}
+	return strings.Join(out, ", ")
+}
+
 // printGate lists a gate's prepared rework and each time it came back no.
 func printGate(w io.Writer, s types.Step) {
 	if len(s.Rework) > 0 {
@@ -577,6 +595,9 @@ func printGate(w io.Writer, s types.Step) {
 			}
 			parts = append(parts, "owner "+orNone(r.Owner))
 			parts = append(parts, timingWords(types.Timing{Within: r.Within, Every: r.Every, For: r.For})...)
+			if len(r.Params) > 0 {
+				parts = append(parts, "params "+paramWords(r.Params))
+			}
 			fmt.Fprintf(w, "  %s\n", strings.Join(parts, " · "))
 			if r.Description != "" {
 				indent(w, r.Description, "    ")

@@ -234,6 +234,7 @@ victor$ koll show work/fix-login --json
           "finished_at": "2027-03-01T09:00:00Z",
           "after": [],
           "fields": [],
+          "params": [],
           "version": 1
         },
         {
@@ -251,6 +252,7 @@ victor$ koll show work/fix-login --json
             "work/fix-login/write-the-code"
           ],
           "fields": [],
+          "params": [],
           "version": 1
         },
         {
@@ -266,6 +268,7 @@ victor$ koll show work/fix-login --json
           "finished_at": "2027-03-02T09:00:00Z",
           "after": [],
           "fields": [],
+          "params": [],
           "version": 1,
           "round": {
             "gate": "work/fix-login/pr-approved",
@@ -292,6 +295,7 @@ victor$ koll show work/fix-login --json
           "finished_at": "2027-03-03T09:00:00Z",
           "after": [],
           "fields": [],
+          "params": [],
           "version": 1,
           "round": {
             "gate": "work/fix-login/pr-approved",
@@ -325,6 +329,7 @@ victor$ koll show work/fix-login --json
             "work/fix-login/address-the-review-2"
           ],
           "fields": [],
+          "params": [],
           "version": 3,
           "rework": [
             {
@@ -375,6 +380,7 @@ victor$ koll show work/fix-login --json
             "work/fix-login/pr-approved"
           ],
           "fields": [],
+          "params": [],
           "version": 1
         }
       ]

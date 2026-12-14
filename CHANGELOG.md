@@ -14,7 +14,10 @@ into `backups/` in the data directory.
 
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
-  work and wait steps). Koll never reads them; one changes without touching the rest of the step.
+  work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;
+  `koll step edit --param key=value` changes one without touching the rest of the step (`key=`
+  removes it), and the owner hears of it on the live stream as of any edit. `koll show` and
+  `koll waiting --mine --json` list them. The CLI needs 0.5.1 or newer.
 - `koll skill` prints an agent skill (`SKILL.md`) that tells an AI agent when to use koll and to learn
   it from `koll --help` first; install it where your agent finds skills.
 - A task marked done or abandoned late can say when it really finished (`at` on

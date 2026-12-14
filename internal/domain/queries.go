@@ -241,6 +241,7 @@ type WaitingItem struct {
 	Owner     string     // wait and ask: whom the step is for, a handle or pool; "" for nobody
 	StartedAt *time.Time // wait: when the step's turn came
 	LookDue   bool       // wait: a wait step whose look has come; it has no current wait
+	Params    Params     // wait and ask: the step's, what a watcher reads to know what to watch
 
 	WaitID    int64      // wait and ask
 	WaitingOn string     // wait
@@ -284,6 +285,9 @@ func (s *Service) Waiting(ctx context.Context, actor Actor, mine bool) ([]Waitin
 			it.Owner = r.OwnerKind
 			if r.OwnerKind == "member" {
 				it.Owner = q.handles[r.OwnerMemberID]
+			}
+			if it.Params, err = paramsOf(store.Step{ID: r.Wait.StepID, Params: r.StepParams}); err != nil {
+				return nil, err
 			}
 			if r.Kind == QueueAsk {
 				ts, err := s.store.WaitTargets(ctx, r.Wait.ID)

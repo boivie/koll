@@ -26,6 +26,7 @@ type QueueRow struct {
 	LookDue       bool       // wait: a wait step whose look has come, open for its owner
 	OwnerKind     string     // ready, wait and ask
 	OwnerMemberID int64      // ready, wait and ask
+	StepParams    string     // Waiting's wait and ask: the step's params as JSON, "" for none
 	ClaimedBy     int64      // running
 	// running: the task session the step was claimed under (0 for none),
 	// whether it is still live, and its label.
@@ -194,18 +195,18 @@ func (r Reader) Waiting(ctx context.Context, memberID int64, pool string, mine b
 			var w Wait
 			var until, due, started NullTime
 			var created Time
-			var ownerKind, stepKind string
+			var ownerKind, stepKind, params string
 			var owner int64
 			row, err := scanQueue(kind, sc, &w.ID, &w.StepID, &w.Flavor, &w.WaitingOn, &until, &w.Prompt, &w.CreatedBy, &created,
-				&ownerKind, &owner, &stepKind, &due, &started)
+				&ownerKind, &owner, &stepKind, &due, &started, &params)
 			w.Until, w.CreatedAt, w.Due = ptr(until), created.Time, ptr(due)
 			row.Wait, row.Since, row.StartedAt = w, created.Time, ptr(started)
-			row.OwnerKind, row.OwnerMemberID, row.StepKind = ownerKind, owner, stepKind
+			row.OwnerKind, row.OwnerMemberID, row.StepKind, row.StepParams = ownerKind, owner, stepKind, params
 			return row, err
 		}
 	}
 	const waitSelect = `SELECT ` + queueCols + `, w.id, w.step_id, w.flavor, w.waiting_on, w.until, w.prompt, w.created_by, w.created_at,
-			COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.kind, w.due, s.started_at
+			COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.kind, w.due, s.started_at, COALESCE(s.params, '')
 		FROM waits w JOIN steps s ON s.id = w.step_id` + queueFrom + `
 		WHERE w.resolved_at IS NULL AND t.state = 'active'`
 
@@ -213,16 +214,17 @@ func (r Reader) Waiting(ctx context.Context, memberID int64, pool string, mine b
 	// of active tasks only). It is in flight since its last wait ended, or
 	// since its turn when its due had passed by then.
 	const lookSelect = `SELECT ` + queueCols + `, COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.started_at,
-			COALESCE((SELECT MAX(w.resolved_at) FROM waits w WHERE w.step_id = s.id), s.started_at, s.created_at)
+			COALESCE((SELECT MAX(w.resolved_at) FROM waits w WHERE w.step_id = s.id), s.started_at, s.created_at),
+			COALESCE(s.params, '')
 		FROM steps s` + queueFrom + `
 		WHERE s.ready = 1 AND s.kind = 'wait'`
 	scanLook := func(sc scanner) (QueueRow, error) {
 		var started NullTime
 		var since Time
-		var ownerKind string
+		var ownerKind, params string
 		var owner int64
-		row, err := scanQueue("wait", sc, &ownerKind, &owner, &started, &since)
-		row.OwnerKind, row.OwnerMemberID, row.StartedAt, row.Since = ownerKind, owner, ptr(started), since.Time
+		row, err := scanQueue("wait", sc, &ownerKind, &owner, &started, &since, &params)
+		row.OwnerKind, row.OwnerMemberID, row.StartedAt, row.Since, row.StepParams = ownerKind, owner, ptr(started), since.Time, params
 		row.StepKind, row.LookDue = "wait", true
 		return row, err
 	}

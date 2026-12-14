@@ -1620,12 +1620,14 @@ export interface components {
       /** @description A timer waits this long from its turn, such as 2d. */
       for?: string;
       /**
-       * @description work when left out. A wait step needs due or within; a timer for or until, and has no owner or fields.
+       * @description work when left out. A wait step needs due or within; a timer for or until, and has no owner, fields or params.
        * @enum {string}
        */
       kind?: 'work' | 'wait' | 'timer';
       /** @description A board member's handle, human or agent; left out, nobody. */
       owner?: string;
+      /** @description The step's inputs, in order, such as the pull request a watcher follows. Not on a timer. */
+      params?: components['schemas']['Param'][] | null;
       /**
        * Format: int64
        * @description 1 is first in the section; left out, the step goes last.
@@ -1868,6 +1870,12 @@ export interface components {
       /** @description Why it was not delivered. */
       error?: string;
     };
+    Param: {
+      /** @description snake_case, such as pr_url; one ending in _url holds one full http or https URL. */
+      key: string;
+      /** @description One line of text. */
+      value: string;
+    };
     Progress: {
       /**
        * Format: int64
@@ -2078,6 +2086,8 @@ export interface components {
       kind?: 'work' | 'wait' | 'timer';
       /** @description A board member's handle, human or agent; left out, nobody. */
       owner?: string;
+      /** @description The params the step is added with at each pushback, in order. */
+      params?: components['schemas']['Param'][] | null;
       /** @description The name the step gets at each pushback, with -2, -3 when it is taken; made from the title when left out. */
       slug?: string;
       title: string;
@@ -2243,6 +2253,8 @@ export interface components {
       /** @description A wait step past its due, still to happen. */
       overdue?: boolean;
       owner?: string;
+      /** @description The step's inputs, set when it was planned, in order: what its owner reads to work or watch it, such as the pull request a watcher follows. Koll never reads them. */
+      params: components['schemas']['Param'][] | null;
       /** @description The waits the step had before, oldest first, with any answers. */
       past_waits: components['schemas']['Wait'][] | null;
       /** @description board/task/step. */
@@ -2316,6 +2328,8 @@ export interface components {
       overdue?: boolean;
       /** @description A member's handle, human or agent (any of them), or empty for nobody. */
       owner?: string;
+      /** @description The step's inputs, in order. */
+      params: components['schemas']['Param'][] | null;
       /** @description board/task/step: how to refer to the step. */
       path: string;
       /** @description A gate's: each time it came back no, oldest first. */
@@ -2637,6 +2651,8 @@ export interface components {
       kind?: 'work' | 'wait' | 'timer';
       /** @description Empty unassigns the step. */
       owner?: string;
+      /** @description Each sets one param, a new key going last; an empty value removes its key. Params not named keep their values, so no version is needed. */
+      params?: components['schemas']['Param'][] | null;
       /** @description Required from agents. */
       reason?: string;
       /** @description Replaces the prepared rework; empty removes it. Not on a timer, nor on a step in a round. */
@@ -2743,6 +2759,8 @@ export interface components {
       note?: string;
       /** @description A work step: who owns the added wait step (a handle, human or agent); you when left out. */
       owner?: string;
+      /** @description A work step: the added wait step's params, what its owner watches, such as pr_url. */
+      params?: components['schemas']['Param'][] | null;
       /** @description The next look, such as +1h, fri 09:00 or 2027-03-01, read in your time zone. On a wait step, the next every or the due when left out. */
       until?: string;
       /** @description A work step: the title of the wait step added in front of it, the event waited for, such as CI on #212 green. */
@@ -2770,6 +2788,8 @@ export interface components {
       overdue?: boolean;
       /** @description wait and ask: whom the step is for, a handle, human or agent; absent for nobody. */
       owner?: string;
+      /** @description wait and ask: the step's params, such as the pull request a watcher follows. */
+      params?: components['schemas']['Param'][] | null;
       /** @description The step's path. */
       path: string;
       /**
@@ -4026,6 +4046,10 @@ export interface operations {
               kind?: 'work' | 'wait' | 'timer';
               /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
               owner?: string;
+              /** @description Inputs set when the step is planned, read by whoever works or watches it, such as pr_url for the watcher of a wait step: what a machine needs to know goes here, not in the description. Keys are snake_case (one ending in _url holds one full http or https URL); values are one line of text (a number or a boolean is kept as its text). Koll never reads them. A timer has none. */
+              params?: {
+                [key: string]: string | number | boolean;
+              };
               /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
               rework?: {
                 /** @description Markdown: what to do. */
@@ -4049,6 +4073,10 @@ export interface operations {
                 kind?: 'work' | 'wait' | 'timer';
                 /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
                 owner?: string;
+                /** @description Inputs the step is added with at each pushback, as a step's params. */
+                params?: {
+                  [key: string]: string | number | boolean;
+                };
                 /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
                 slug?: string;
                 title: string;
@@ -4684,6 +4712,10 @@ export interface operations {
               kind?: 'work' | 'wait' | 'timer';
               /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
               owner?: string;
+              /** @description Inputs set when the step is planned, read by whoever works or watches it, such as pr_url for the watcher of a wait step: what a machine needs to know goes here, not in the description. Keys are snake_case (one ending in _url holds one full http or https URL); values are one line of text (a number or a boolean is kept as its text). Koll never reads them. A timer has none. */
+              params?: {
+                [key: string]: string | number | boolean;
+              };
               /** @description Prepared rework: the steps every pushback of this step adds in front of it, chained, the last just before it. Each is a step without after, due or until, since its links are made and its turn comes at each pushback. Not on a timer. */
               rework?: {
                 /** @description Markdown: what to do. */
@@ -4707,6 +4739,10 @@ export interface operations {
                 kind?: 'work' | 'wait' | 'timer';
                 /** @description A board member's handle, human (any human) or agent (any agent). Left out, nobody. */
                 owner?: string;
+                /** @description Inputs the step is added with at each pushback, as a step's params. */
+                params?: {
+                  [key: string]: string | number | boolean;
+                };
                 /** @description The name the step gets at each pushback, with -2, -3 when it is taken (address-the-review, then address-the-review-2). Generated from the title when left out. */
                 slug?: string;
                 title: string;

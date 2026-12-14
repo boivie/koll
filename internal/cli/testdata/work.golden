@@ -111,6 +111,7 @@ pm$ koll claim paint-the-house/call --json
       "required": false
     }
   ],
+  "params": [],
   "past_waits": [],
   "artifacts": [],
   "version": 3,

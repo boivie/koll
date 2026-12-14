@@ -84,7 +84,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.5.0. An older koll is
+- The oldest koll it accepts: 0.5.1. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -136,9 +136,11 @@ Add a step to a task's plan, last in the first section unless --section and
 --position say otherwise, or in front of a step with --before: that step
 then comes after it. Write --description as what to do, ending "Done
 when: …". Give it an --owner, --after for the steps it comes after (it is
-ready only once they are done or dropped), and a --field for each output
-later steps or humans need. Agents give --reason. To add several steps at
-once, use koll plan apply.
+ready only once they are done or dropped), a --field for each output
+later steps or humans need, and a --param for each input whoever works or
+watches it reads: what a watcher watches (pr_url=…) goes in a param, not in
+the description. Agents give --reason. To add several steps at once, use
+koll plan apply.
 
 --kind says what the step is:
 
@@ -162,6 +164,8 @@ Examples:
   koll step add house/paint-the-house "Call the painters" --owner agent --field quotes --field "notes?" --description "Ask three painters for quotes. Done when: three quotes are in." --reason "need quotes to choose"
   # A wait step, named by the event
   koll step add house/paint-the-house "Painters send their quotes" --kind wait --owner victor --after call-the-painters --within 5d --every 1d --reason "quotes come by email"
+  # A wait step a watcher owns, with what it watches
+  koll step add work/fix-login "PR merged" --kind wait --owner gh-watch --within 3d --param pr_url=https://github.com/acme/app/pull/212 --param want=merged --reason "gh-watch follows the PR"
   # A timer: the step after it is not ready before May 1
   koll step add house/paint-the-house "Not before May 1" --kind timer --until 2027-05-01 --reason "painters are booked until May"
   # In front of a step: it comes after the new one
@@ -177,6 +181,7 @@ Flags:
       --for string           a timer waits this long from its turn, such as 2d
       --kind string          work (the default); wait: something outside Koll happens, and its owner completes it (needs --due or --within); timer: time passes, and the clock completes it (needs --for or --until)
       --owner string         who works it (a wait step: who will say it happened): a member's handle, human or agent; nobody when left out
+      --param string         a param, key=value: an input whoever works or watches the step reads, such as pr_url=https://… for a watcher (repeatable)
       --position int         1 is first in the section; last when left out
       --reason string        why (required from agents)
       --rework string        a file (- for stdin) with the step's prepared rework: a YAML list of steps that every pushback of it adds in front of it, as under rework in a plan document
@@ -208,7 +213,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.5.0. An older koll is
+- The oldest koll it accepts: 0.5.1. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -237,7 +242,7 @@ koll login $URL
 `KOLL_URL` and `KOLL_TOKEN` win over the saved file.
 
 pm$ koll --help
-stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.5.0 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
+stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.5.1 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
 [exit 1]
 
 -$ koll --help

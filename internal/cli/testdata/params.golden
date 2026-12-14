@@ -1,0 +1,123 @@
+victor$ koll task create --board house --title "Fix login"
+created house/fix-login (active, driver victor, version 1)
+
+victor$ koll step add fix-login Deploy --owner pm
+added step house/fix-login/deploy (open, ready)
+
+victor$ koll step add fix-login "PR merged" --kind wait --owner pm --within 3d --before deploy --param pr_url=https://github.com/acme/app/pull/212 --param want=merged
+added step house/fix-login/pr-merged (waiting, next look 2027-03-04T09:00:00Z)
+
+pm$ koll show fix-login/pr-merged
+house/fix-login/pr-merged · PR merged · wait step
+task house/fix-login · Fix login (active)
+state waiting · section steps · owner pm · due 2027-03-04T09:00:00Z · within 3d · started 2027-03-01T09:00:00Z · version 1
+params:
+  pr_url: https://github.com/acme/app/pull/212
+  want: merged
+waiting, next look 2027-03-04T09:00:00Z (since its turn at 2027-03-01T09:00:00Z)
+description: none
+
+pm$ koll waiting --mine --json
+{
+  "items": [
+    {
+      "kind": "wait",
+      "step_kind": "wait",
+      "path": "house/fix-login/pr-merged",
+      "task": "house/fix-login",
+      "task_title": "Fix login",
+      "title": "PR merged",
+      "due": "2027-03-04T09:00:00Z",
+      "since": "2027-03-01T09:00:00Z",
+      "wait_id": 1,
+      "waiting_on": "PR merged",
+      "until": "2027-03-04T09:00:00Z",
+      "asked_by": "victor",
+      "owner": "pm",
+      "started_at": "2027-03-01T09:00:00Z",
+      "params": [
+        {
+          "key": "pr_url",
+          "value": "https://github.com/acme/app/pull/212"
+        },
+        {
+          "key": "want",
+          "value": "merged"
+        }
+      ]
+    }
+  ]
+}
+
+pm$ koll step edit fix-login/pr-merged --param pr_url=https://github.com/acme/app/pull/219 --param want= --reason "#212 was closed, reopened as #219"
+edited step house/fix-login/pr-merged (version 2; waiting, next look 2027-03-04T09:00:00Z)
+
+pm$ koll step edit fix-login/pr-merged --param pr_url --reason r
+stderr| error: --param "pr_url": write key=value, such as pr_url=https://github.com/acme/app/pull/212
+[exit 2]
+
+pm$ koll step edit fix-login/pr-merged --param pr_url=219 --reason r
+stderr| error (invalid): param pr_url holds a link (its key ends in _url): give one absolute http or https URL, such as https://github.com/acme/app/pull/42, not "219"
+[exit 2]
+
+victor$ koll step add fix-login "Paint dries" --kind timer --for 2d --param a=b
+stderr| error (invalid): a timer has no params: the clock completes it, and it has no owner to read them
+[exit 2]
+
+pm$ koll step edit fix-login/pr-merged --rework - --reason "reviews ask for changes"
+edited step house/fix-login/pr-merged (version 3; waiting, next look 2027-03-04T09:00:00Z)
+
+pm$ koll show fix-login/pr-merged
+house/fix-login/pr-merged · PR merged · wait step
+task house/fix-login · Fix login (active)
+state waiting · section steps · owner pm · due 2027-03-04T09:00:00Z · within 3d · started 2027-03-01T09:00:00Z · version 3
+params:
+  pr_url: https://github.com/acme/app/pull/219
+waiting, next look 2027-03-04T09:00:00Z (since its turn at 2027-03-01T09:00:00Z)
+rework (put in front of it at every pushback, in this order):
+  Address the review · owner pm · params pr=212, branch=fix-login
+description: none
+
+victor$ koll step add fix-login Announce --owner pm
+added step house/fix-login/announce (open, ready)
+
+pm$ koll claim fix-login/announce
+house/fix-login/announce is running, claimed by pm since 2027-03-01T09:00:00Z
+
+pm$ koll wait fix-login/announce --on "Release notes out" --until +1d --param notes_url=https://example.com/notes
+added wait step house/fix-login/release-notes-out before house/fix-login/announce · owner pm · next look 2027-03-02T09:00:00Z · due 2027-03-02T09:00:00Z
+house/fix-login/announce comes after it, and is ready again for its owner once it is done
+
+pm$ koll show fix-login
+house/fix-login · Fix login
+state active · driver victor · version 1
+summary: none
+steps:
+  house/fix-login/pr-merged · PR merged · wait step · waiting · owner pm · due 2027-03-04T09:00:00Z · next look 2027-03-04T09:00:00Z · on no: Address the review (pm)
+    params: pr_url=https://github.com/acme/app/pull/219
+  house/fix-login/deploy · Deploy · open · owner pm · after house/fix-login/pr-merged
+  house/fix-login/release-notes-out · Release notes out · wait step · waiting · owner pm · due 2027-03-02T09:00:00Z · next look 2027-03-02T09:00:00Z
+    params: notes_url=https://example.com/notes
+  house/fix-login/announce · Announce · open · owner pm · after house/fix-login/release-notes-out
+
+pm$ koll log fix-login
+house/fix-login · Fix login
+#1 2027-03-01T09:00:00Z victor: created the task (active, driver victor)
+#2 2027-03-01T09:00:00Z victor: the task is unattended (no steps yet): the driver victor's turn
+#3 2027-03-01T09:00:00Z victor: added step house/fix-login/deploy (owner pm)
+#4 2027-03-01T09:00:00Z victor: house/fix-login/deploy became ready (owner pm)
+#5 2027-03-01T09:00:00Z victor: cleared victor's Attention item (unattended)
+#6 2027-03-01T09:00:00Z victor: added step house/fix-login/pr-merged before house/fix-login/deploy (owner pm)
+#7 2027-03-01T09:00:00Z victor: edited step house/fix-login/deploy: after
+#8 2027-03-01T09:00:00Z clock: house/fix-login/pr-merged started waiting: next look 2027-03-04T09:00:00Z, due 2027-03-04T09:00:00Z
+#9 2027-03-01T09:00:00Z pm: edited step house/fix-login/pr-merged: params pr_url https://github.com/acme/app/pull/212 → https://github.com/acme/app/pull/219, want removed
+  reason: #212 was closed, reopened as #219
+#10 2027-03-01T09:00:00Z pm: edited step house/fix-login/pr-merged: rework
+  reason: reviews ask for changes
+#11 2027-03-01T09:00:00Z victor: added step house/fix-login/announce (owner pm)
+#12 2027-03-01T09:00:00Z victor: house/fix-login/announce became ready (owner pm)
+#13 2027-03-01T09:00:00Z pm: claimed house/fix-login/announce
+#14 2027-03-01T09:00:00Z pm: added step house/fix-login/release-notes-out before house/fix-login/announce (owner pm)
+#15 2027-03-01T09:00:00Z pm: house/fix-login/release-notes-out started waiting: next look 2027-03-02T09:00:00Z, due 2027-03-02T09:00:00Z
+#16 2027-03-01T09:00:00Z pm: edited step house/fix-login/announce: after
+

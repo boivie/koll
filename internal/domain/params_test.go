@@ -84,7 +84,7 @@ func TestParams_Edit(t *testing.T) {
 		!slices.Contains(anyStrings(h.data["changed"]), "params") || h.reason != "#212 closed, reopened as #219" {
 		t.Fatalf("history %+v", h.data)
 	}
-	if got := describe(h.kind, h.data); got != "edited step house/fix-login/pr-merged: params; params pr_url "+prURL+" → "+pr219+", repo acme/app (new)" {
+	if got := describe(h.kind, h.data); got != "edited step house/fix-login/pr-merged: params pr_url "+prURL+" → "+pr219+", repo acme/app (new)" {
 		t.Fatalf("described as %q", got)
 	}
 	// The owner's live stream hears of it, as of any edit.
@@ -98,7 +98,7 @@ func TestParams_Edit(t *testing.T) {
 	if got := w.stepView(merged).Params; !slices.Equal(got, want[:2]) {
 		t.Fatalf("after removing: %+v", got)
 	}
-	if got := describe("step.edited", lastOf(w.history(ref), "step.edited").data); !strings.HasSuffix(got, "; params repo removed") {
+	if got := describe("step.edited", lastOf(w.history(ref), "step.edited").data); !strings.HasSuffix(got, ": params repo removed") {
 		t.Fatalf("described as %q", got)
 	}
 	n := len(w.history(ref))
