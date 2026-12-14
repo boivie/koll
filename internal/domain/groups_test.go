@@ -255,7 +255,7 @@ sections:
 		got = append(got, p.Location+": "+p.Message)
 	}
 	want := []string{
-		"sections[0].steps[0]: g is a group: a group takes slug, title, description, after and steps; put owner and kind on its steps",
+		"sections[0].steps[0]: g is a group: a group takes slug, title, description, after and steps; put kind and owner on its steps",
 		"sections[0].steps[0].steps[0]: a group's steps are steps, never groups: groups go one level deep",
 		"sections[0].steps[1].steps: a group holds at least one step",
 		"sections[0].steps[2]: missing property 'title'",

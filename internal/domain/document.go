@@ -323,6 +323,8 @@ func entryKeys(schemaURL string, v any, keys []string, msg string) string {
 		if len(stepKeys) == 0 {
 			return msg
 		}
+		// The keys come from a map, so they are sorted for one wording.
+		slices.Sort(stepKeys)
 		name := "this entry"
 		if sl, ok := v.(map[string]any)["slug"].(string); ok && sl != "" {
 			name = sl
