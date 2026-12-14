@@ -28,14 +28,19 @@ receiver Koll can reach and a secret to check.
 3. **Issue it a token** of kind full. A session-only token writes only to a
    task its member has a session on, and a watcher completes steps across
    all of them.
-4. **Give it the wait steps** by owner. What it needs to know, it reads from
-   the steps before, such as a `pr_url` field:
+4. **Give it the wait steps** by owner, with what to watch in their
+   params, such as `pr_url`. Params are the step's inputs: Koll never reads
+   them, so the watcher says which keys it takes. A value known only later
+   is set by the step that learns it, here opening the pull request:
 
 ```yaml
 steps:
   - slug: open-pr
     title: Open the PR
     owner: dev
+    description: |
+      Done when: the PR is open, and pr-merged has its pr_url
+      (koll step edit <task>/pr-merged --param pr_url=…).
     fields:
       - { key: pr_url }
   - slug: pr-merged
@@ -45,6 +50,11 @@ steps:
     after: [open-pr]
     within: 3d
 ```
+
+Do not put what to watch in a block in the step's description: anyone may
+tidy that text, and changing one value means rewriting all of it. When the
+pull request is replaced, change the one param, and nothing else:
+`koll step edit <task>/pr-merged --param pr_url=… --reason "…"`.
 
 The due is what happens if the watcher fails: when _PR merged_ passes it
 undone, the task's driver is told.
@@ -56,15 +66,18 @@ undone, the task's driver is told.
    sends only what concerns the watcher (see
    [Only what concerns you](/reference/api/#only-what-concerns-you)).
 2. **On every event, read `GET /api/v1/me/waiting?mine=true`**: the wait
-   steps it owns that are waiting or due a look. A new stream starts with a
+   steps it owns that are waiting or due a look, each with its `params`. A new stream starts with a
    `ready` event, so this also catches up on whatever changed while it was
    closed. Wait a second or so first, so that a burst of changes is one read.
 3. **Watch what is new on the list, and stop watching what is gone.** A step
    leaves the list when it is completed, dropped, given to another owner, or
    its task is put on hold or ended, and each of those is an event on the
-   watcher's stream.
-4. **Read what to watch**: `GET /api/v1/boards/{board}/tasks/{task}/steps/{step}`
-   has the steps it comes after, with their fields, in `after`.
+   watcher's stream. A step whose params changed is watched afresh: an edit
+   to a step is an event on its owner's stream too.
+4. **Read what to watch** from the step's params. A watcher may also fall
+   back on the fields of the steps before it:
+   `GET /api/v1/boards/{board}/tasks/{task}/steps/{step}` has them, with
+   their fields, in `after`.
 5. **When the event has happened, complete the step**:
    `POST …/steps/{step}/complete`, with any fields the step asks for, such as
    `{"fields": {"revision": "abc123"}}`.
@@ -84,14 +97,15 @@ also be completed before its turn, when the event comes early.
 
 ## Example: pull requests
 
-`gh-watch` completes each wait step it owns once the pull request in the
-`pr_url` field of a step before it is merged. It is one Go file with no
+`gh-watch` completes each wait step it owns once the pull request in its
+`pr_url` param, or else in the `pr_url` field of a step before it, is
+merged. It is one Go file with no
 dependencies; run it with `KOLL_URL`, `KOLL_TOKEN` and, for more than 60
 GitHub requests an hour, `GITHUB_TOKEN`:
 
 ```go
-// gh-watch completes the wait steps it owns once the pull request named by
-// the step before them (its pr_url field) is merged. It needs KOLL_URL and
+// gh-watch completes the wait steps it owns once the pull request in their
+// pr_url param, or else a pr_url field of a step before them, is merged. It needs KOLL_URL and
 // KOLL_TOKEN, and GITHUB_TOKEN for more than 60 GitHub requests an hour. It
 // only makes requests out: to Koll and to GitHub.
 package main
@@ -120,13 +134,18 @@ var (
 func main() {
 	changed := make(chan struct{}, 1)
 	go follow(changed)
-	watching := map[string]context.CancelFunc{} // step path -> stops its watch
+	type watch struct {
+		params string // what it was started with, to see a change
+		stop   context.CancelFunc
+	}
+	watching := map[string]watch{} // by step path
 	for range changed {
 		time.Sleep(time.Second) // let a burst of changes settle
 		var waiting struct {
 			Items []struct {
-				Path     string `json:"path"`
-				StepKind string `json:"step_kind"`
+				Path     string  `json:"path"`
+				StepKind string  `json:"step_kind"`
+				Params   []param `json:"params"`
 			} `json:"items"`
 		}
 		if err := koll("GET", "/me/waiting?mine=true", nil, &waiting); err != nil {
@@ -139,15 +158,19 @@ func main() {
 				continue
 			}
 			now[it.Path] = true
-			if watching[it.Path] == nil {
-				ctx, cancel := context.WithCancel(context.Background())
-				watching[it.Path] = cancel
-				go watch(ctx, it.Path)
+			params := fmt.Sprint(it.Params)
+			if w, ok := watching[it.Path]; ok && w.params == params {
+				continue
+			} else if ok {
+				w.stop() // its params changed: watch it afresh
 			}
+			ctx, cancel := context.WithCancel(context.Background())
+			watching[it.Path] = watch{params: params, stop: cancel}
+			go watchStep(ctx, it.Path)
 		}
-		for path, cancel := range watching {
+		for path, w := range watching {
 			if !now[path] { // done, dropped, given away, or its task ended
-				cancel()
+				w.stop()
 				delete(watching, path)
 			}
 		}
@@ -180,8 +203,13 @@ func follow(changed chan<- struct{}) {
 	}
 }
 
-// watch checks a step every minute until it is complete or ctx ends.
-func watch(ctx context.Context, path string) {
+type param struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// watchStep checks a step every minute until it is complete or ctx ends.
+func watchStep(ctx context.Context, path string) {
 	for {
 		done, err := check(ctx, path)
 		if err != nil {
@@ -198,12 +226,13 @@ func watch(ctx context.Context, path string) {
 	}
 }
 
-// check completes the step if the pull request before it is merged.
+// check completes the step if its pull request is merged.
 func check(ctx context.Context, path string) (bool, error) {
 	p := strings.SplitN(path, "/", 3) // board/task/step
 	stepPath := fmt.Sprintf("/boards/%s/tasks/%s/steps/%s", p[0], p[1], p[2])
 	var step struct {
-		After []struct {
+		Params []param `json:"params"`
+		After  []struct {
 			Fields []struct {
 				Key   string  `json:"key"`
 				Value *string `json:"value"`
@@ -221,6 +250,11 @@ func check(ctx context.Context, path string) (bool, error) {
 			}
 		}
 	}
+	for _, p := range step.Params { // the step's own param wins
+		if p.Key == "pr_url" {
+			prURL = p.Value
+		}
+	}
 	merged, err := isMerged(ctx, prURL)
 	if err != nil || !merged {
 		return false, err
@@ -234,7 +268,7 @@ var pullURL = regexp.MustCompile(`^https://github\.com/([^/]+)/([^/]+)/pull/(\d+
 func isMerged(ctx context.Context, prURL string) (bool, error) {
 	m := pullURL.FindStringSubmatch(prURL)
 	if m == nil {
-		return false, fmt.Errorf("no pull request URL in pr_url before it: %q", prURL)
+		return false, fmt.Errorf("no pull request URL in its pr_url param or a pr_url field before it: %q", prURL)
 	}
 	req, _ := http.NewRequestWithContext(ctx, "GET",
 		fmt.Sprintf("https://api.github.com/repos/%s/%s/pulls/%s", m[1], m[2], m[3]), nil)

@@ -28,6 +28,12 @@ owner when to look.
   the reply, an agent that watches the pull request, or yourself.
 - Give it a due: `within: 3d` counted from its turn, or `due` a time. Add
   `every: 1d` for regular looks until then.
+- Give it params for what its owner watches, such as `pr_url` and
+  `want: merged`, not a block in its description: a watcher reads params,
+  and one changes alone when the pull request is replaced
+  (`koll step edit <step> --param pr_url=… --reason "…"`). A value known
+  only later is set by the step that learns it: opening the pull request
+  ends with setting the wait step's `pr_url`.
 - Give it fields for what it brings back, such as `merge_sha`, and let the
   next step come after it.
 - When time alone must pass ("paint dries", "not before May 1"), plan a
@@ -43,14 +49,19 @@ sections:
       - slug: open-pr
         title: Open the pull request
         owner: dev
+        description: |
+          Done when: the PR is open, and pr-merged has its pr_url
+          (koll step edit <task>/pr-merged --param pr_url=…).
         fields:
           - { key: pr_url }
       - slug: pr-merged
         title: PR merged
         kind: wait
-        owner: victor
+        owner: gh-watch
         after: [open-pr]
         within: 3d
+        params:
+          want: merged
       - slug: verify
         title: Verify it on staging
         owner: dev

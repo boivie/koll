@@ -131,6 +131,9 @@ has a step for it, of kind `wait`:
 - **It has a due**: when it should have happened, as a time (`--due`) or
   counted from its turn (`--within 3d`). `--every 1d` has its owner look
   that often until then.
+- **Its params say what to watch**: `--param
+  pr_url=https://github.com/acme/app/pull/212`, so a watcher reads them
+  rather than the description (see "Params" below).
 
 On its turn a wait step starts waiting. It is in no queue while it waits.
 At its next look (its `every`, or its due) it is ready for its owner, and
@@ -167,11 +170,11 @@ its due with `koll step edit <step> --until <time>`.
 
 **`koll wait` on a work step.** When work you are doing turns out to need
 something outside Koll first, `koll wait <step> --on "<event>" --until
-<time> [--due <time>] [--owner <who>]` adds a wait step titled `--on` just
-before your step, owned by `--owner` or you, with its first look at
-`--until` and its due at `--due` (or `--until`). Your step comes after it,
-your claim is released, and it is ready again for its owner once the wait
-step is done.
+<time> [--due <time>] [--owner <who>] [--param key=value]` adds a wait step
+titled `--on` just before your step, owned by `--owner` or you, with its
+first look at `--until`, its due at `--due` (or `--until`), and its params.
+Your step comes after it, your claim is released, and it is ready again
+for its owner once the wait step is done.
 
 **Asks.** `ask` pauses a work or wait step in place on a question or
 request to members (`--to victor`, `--to human`, or several:
@@ -188,7 +191,7 @@ wait step it brings the look forward to now. `koll waiting` lists what is
 in flight, a wait step whose look has come included (`look due`, `overdue`
 past its due); `koll waiting --mine` the wait steps you own.
 
-## Fields and Decisions
+## Fields, params and Decisions
 
 **Fields** are a step's structured outputs, such as `call_notes` or
 `pr_url`: plain text, required unless optional. A step is done only when
@@ -200,6 +203,20 @@ A key ending in `_url` holds a link, for a field or a Decision alike: its
 value is one full http or https URL, and anything else is refused. Humans
 open it with a click, so prefer a link to a number or a name: `pr_url`
 `https://github.com/acme/app/pull/42`, not `pr_number` `42`.
+
+**Params** are a step's inputs, set when it is planned and read by whoever
+works or watches it: the pull request a watcher follows (`pr_url`, `want:
+merged`), the branch a work step builds on. What a machine needs to know to
+work or watch a step goes in its params, never in a block in its
+description, which is prose for people. Koll never reads them: the planner
+and the reader agree on what a key means. Keys are snake_case (`_url` takes
+one URL, as for fields); a value is one line of text. Give them with
+`--param key=value` on `koll step add` and `koll wait`, or `params:` in a
+plan document. When what to watch changes (the pull request was replaced),
+change one param and nothing else: `koll step edit <step> --param
+pr_url=… --reason "…"` (`--param key=` removes it); no version is needed.
+The step's owner hears of the change as of any edit. A timer has none.
+`koll show <step>` and `koll waiting --mine --json` list them.
 
 **Decisions** are the task's lasting facts and choices
 (`chosen_colour`, `budget_sek`, `chosen_sofa_url`), kept in the brief so a step's routine
@@ -392,7 +409,7 @@ and changing a filled field take the step's, and `koll artifact edit-note`
 takes the note's. `koll show` prints each `version`. If it changed since you
 read it, the edit is refused (`conflict`, exit 3) with the current version:
 show it again, then retry. Adding things (steps, comments, filling an empty
-field) needs no version.
+field, changing a param) needs no version.
 
 ## Times
 

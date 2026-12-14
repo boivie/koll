@@ -73,6 +73,9 @@ A wait step has two times:
   the due. With `--every 2d` the owner looks every two days until the due;
   without it, the due is the only look.
 
+What its owner watches, such as the pull request, goes in its
+[params](/concepts/plans-and-steps/#params), where a watcher reads it.
+
 ```bash
 koll step add house/paint-the-house "Painters send their quotes" --slug quotes-in \
   --kind wait --owner victor --after email --within 5d --every 2d --field quotes

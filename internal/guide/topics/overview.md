@@ -46,8 +46,8 @@ house/paint-the-house · Paint the house · attention (steering): victor comment
 - `look, yours: did it happen?` is a wait step you own whose time to look
   has come: something outside Koll should have happened (a pull request
   merged, a reply arrived). Do not claim it. Read it with
-  `koll show <step>` (what to watch, and under `looks:` what you saw last
-  time), check, then:
+  `koll show <step>` (what to watch: its `params:`, such as `pr_url`, then
+  its description; under `looks:`, what you saw last time), check, then:
   - it happened: `koll complete <step>`, with any `--field` it asks for;
   - it came back no (changes requested, out of stock, refused):
     `koll pushback <step> --note "<what came back>" --key <id>`, below;

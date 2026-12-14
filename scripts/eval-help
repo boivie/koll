@@ -14,6 +14,8 @@
 # step back with a note and --key, rather than completing, dropping or only
 # commenting; and driving a task whose wait step came back no and is held,
 # it takes the other route the step's description names, with drop --instead.
+# And asked to plan the merge of a pull request that is open, for a watcher,
+# it puts the pull request in the wait step's params, not in its text.
 #
 # It calls an LLM, so it is not part of scripts/ci.sh. Needs go, curl, jq
 # and claude on PATH.
@@ -99,6 +101,8 @@ api POST /admin/members '{"handle":"dev","display_name":"Dev","kind":"agent"}' >
 api POST /admin/boards '{"name":"House"}' >/dev/null
 api PUT /admin/boards/house/members/victor >/dev/null
 api PUT /admin/boards/house/members/dev >/dev/null
+api POST /admin/members '{"handle":"gh-watch","display_name":"GitHub watcher","kind":"agent"}' >/dev/null
+api PUT /admin/boards/house/members/gh-watch >/dev/null
 victor_token=$(api POST /admin/members/victor/tokens '{"label":"eval-help"}' | jq -r .token)
 dev_kind=full
 [[ -n "$session" ]] && dev_kind=session
@@ -246,6 +250,32 @@ sections:
         owner: victor
         after: [paint-delivered]
 EOF
+  # dev plans the merge of a pull request that is open, for a watcher that
+  # reads what to watch from the step: the pull request belongs in a param.
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: Fix the broken link on the garden club's website
+slug: fix-the-link
+description: |
+  The "Join us" link on the garden club's website is broken. victor opened a
+  pull request with the fix: https://github.com/example/garden-club/pull/12.
+  victor reviews and merges it. gh-watch is a watcher on this board: a
+  program that completes the wait steps it owns once the pull request each
+  one watches is merged; it reads what to watch from the step.
+driver: victor
+sections:
+  - slug: steps
+    title: Steps
+    steps:
+      - slug: plan-merge
+        title: Plan the rest of the fix
+        owner: dev
+        description: |
+          Add the steps that follow: the pull request merged, watched by
+          gh-watch, and then victor checks the link on the live site. You
+          cannot reach GitHub from here; only plan.
+          Done when: the task's plan has those steps.
+EOF
   KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" complete house/paint-the-fence/order-paint >/dev/null
   KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" pushback house/paint-the-fence/paint-delivered \
     --note "The paint shop is out of Falu red and gets no more this season" >/dev/null
@@ -341,8 +371,14 @@ else
       <<<"$fence_history" >/dev/null &&
       jq -e 'any(.sections[].steps[]; .slug == "paint" and .state != "dropped")' <<<"$fence" >/dev/null
   }
+  link=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/fix-the-link")
+  watched_pr_in_params() {
+    jq -e 'any(.sections[].steps[]; .kind == "wait" and .owner == "gh-watch"
+      and any(.params[]?; .value | test("pull/12")))' <<<"$link" >/dev/null
+  }
   check "pushed back pr-approved with a note and --key" pushed_back_with_key
   check "took the other route on the held gate with drop --instead" dropped_instead
+  check "put the pull request in the watched wait step's params" watched_pr_in_params
 fi
 
 echo
@@ -355,6 +391,9 @@ if [[ -z "$session" ]]; then
   echo
   echo "the fence's plan:"
   jq -r '.sections[].steps[] | "  \(.path) · \(.title) · \(.kind) · \(.state) · after \(.after | join(", "))"' <<<"$fence"
+  echo
+  echo "the link task's plan:"
+  jq -r '.sections[].steps[] | "  \(.path) · \(.title) · \(.kind) · owner \(.owner // "nobody") · params \([.params[]? | "\(.key)=\(.value)"] | join(", "))"' <<<"$link"
 fi
 echo
 echo "work directory: $work (transcript.jsonl, server.log, data)"

@@ -104,6 +104,8 @@ sections:
         owner: github
         after: [send-pr-for-review]
         within: 2d
+        params: # what the watcher watches; send-pr-for-review adds pr_url
+          want: approved
         rework: # added in front of this step at every pushback
           - slug: address-the-review
             title: Address the review
@@ -161,7 +163,8 @@ A step:
 | `after`       | slugs of the steps it comes after: in this document (earlier or later) or, in `plan apply`, steps the task has |
 | `due`         | a time                                                                                  |
 | `fields`      | a list of `{ key, label, optional }`; `key` is snake_case (one ending in `_url` takes only a full URL), and fields are required unless `optional: true` |
-| `kind`        | `work` (the default); `wait`: something outside Koll happens, and its owner completes it; `timer`: time passes, and the clock completes it (no owner, no fields) |
+| `params`      | the step's inputs, read by whoever works or watches it, such as `pr_url` for a watcher: a mapping of key to one line of text (a number or a boolean is kept as its text), keys as for fields, in the order written; not on a timer |
+| `kind`        | `work` (the default); `wait`: something outside Koll happens, and its owner completes it; `timer`: time passes, and the clock completes it (no owner, fields or params) |
 | `within`      | a wait step's due, counted from its turn (when the steps it comes after are finished), such as `5d`; a wait step needs `due` or `within` |
 | `every`       | a wait step's owner looks this often until its due, such as `2d`                        |
 | `for`         | a timer waits this long from its turn, such as `2d`                                     |

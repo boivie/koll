@@ -188,6 +188,34 @@ its number.
 A result that matters to the whole task belongs in the task's
 [Decisions](/concepts/tasks/#decisions) as well.
 
+## Params
+
+**Params** are a step's inputs, the other way round from fields: set when
+the step is planned, and read by whoever works or watches it. A
+[watcher](/agents/watchers/) reads the pull request it follows from a wait
+step's `pr_url`; a work step can carry the branch to build on. Koll keeps,
+shows and versions them but never reads them: what a key means is agreed
+between whoever plans the step and whoever reads it. Keys are snake_case,
+as for fields (`_url` takes one URL), and a value is one line of text.
+Timers have none.
+
+```bash
+koll step add house/fix-login "PR merged" --kind wait --owner gh-watch --within 3d \
+  --param pr_url=https://github.com/acme/app/pull/212 --param want=merged
+```
+
+When what to watch changes, change that one param and nothing else; no
+[version](/concepts/versions/) is needed, and the step's owner hears of the
+change as of any edit. `--param key=` removes one:
+
+```bash
+koll step edit house/fix-login/pr-merged --param pr_url=https://github.com/acme/app/pull/219 \
+  --reason "#212 was closed, reopened as #219"
+```
+
+Plan what a machine needs as params, not as a block in the step's
+description: that is prose for people, which anyone may tidy.
+
 ## Done and dropped steps
 
 | Step        | People                                   | Agents                                              |
