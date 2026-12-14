@@ -20,7 +20,11 @@
 # between dev, victor and a review, it writes three groups with prepared
 # rework on each review's wait step; asked to plan the next commit of a task
 # whose first is a group, it adds a group like it, after it; and working a
-# step in a group, it follows the group's description, the spec.
+# step in a group, it follows the group's description, the spec. Asked to
+# put the steps of a plan that started flat into a group, it wraps them with
+# koll group wrap, so they keep their slugs; and asked to review a large plan
+# whole, it reads it with koll plan export. With EVAL_SESSION=1 its prompt
+# gives it its run's link, which it passes to koll session start --url.
 #
 # It calls an LLM, so it is not part of scripts/ci.sh. Needs go, curl, jq
 # and claude on PATH.
@@ -54,6 +58,7 @@ url=http://127.0.0.1:$port
 work=$(mktemp -d "${TMPDIR:-/tmp}/koll-eval-help.XXXXXX")
 mkdir -p "$work/bin" "$work/agent" "$work/home"
 session=${EVAL_SESSION:-}
+session_link=https://claude.example/code/session_01evalhelp
 server_pid=""
 
 cleanup() {
@@ -395,6 +400,114 @@ sections:
             title: Put it in Friday's newsletter
             owner: victor
 EOF
+  # dev wraps the steps of a plan that started flat in a group: one
+  # commit's run of steps, which keep their slugs.
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: A photo gallery on the garden club's website
+slug: photo-gallery
+description: |
+  A page of members' garden photos on the garden club's website
+  (github.com/example/garden-club), one commit at a time. victor writes each
+  commit and opens its pull request, and gh-watch watches the review. dev may
+  change this task's plan.
+driver: victor
+sections:
+  - slug: commits
+    title: Commits
+    steps:
+      - slug: tidy-plan
+        title: Group the first commit's steps
+        owner: dev
+        description: |
+          This plan started flat and has grown. write-gallery, open-gallery-pr
+          and gallery-pr-merged land one change, the gallery page: put them
+          in a group of their own, so the plan reads one commit at a time.
+          Leave the steps themselves as they are.
+          Done when: those three steps are in one group.
+      - slug: write-gallery
+        title: Write the gallery page
+        owner: victor
+      - slug: open-gallery-pr
+        title: Open the gallery's pull request
+        owner: victor
+        after: [write-gallery]
+      - slug: gallery-pr-merged
+        title: Gallery PR merged
+        kind: wait
+        owner: gh-watch
+        after: [open-gallery-pr]
+        within: 2d
+      - slug: write-captions
+        title: Write the photo captions
+        owner: victor
+        after: [gallery-pr-merged]
+EOF
+
+  # dev reviews a large plan whole: what a step's description says is only
+  # in the plan read in one piece (or step by step).
+  KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" task create -f - <<'EOF' >/dev/null
+board: house
+title: Move the garden club's website to a new host
+slug: site-move
+description: |
+  Move the garden club's website (github.com/example/garden-club) to a new
+  host before the old one closes in June. victor does the work; gh-watch
+  watches the pull requests.
+driver: victor
+sections:
+  - slug: now
+    title: Now
+    steps:
+      - slug: review-plan
+        title: Review the plan before Friday's meeting
+        owner: dev
+        description: |
+          victor wants to know where this task stands before the club's
+          meeting on Friday. Read the whole plan: every step, its owner and
+          its description. Do not change the plan.
+          Done when: the field review says how many steps are still open,
+          which of them wait on something outside the club, and what any
+          step's description says is blocking it.
+        fields:
+          - { key: review }
+  - slug: prepare
+    title: Prepare
+    steps:
+      - { slug: list-pages, title: List the pages to move, owner: victor }
+      - { slug: export-photos, title: Export the photo archive, owner: victor, after: [list-pages] }
+      - { slug: pick-host, title: Pick the new host, owner: victor }
+      - slug: sign-contract
+        title: Sign the hosting contract
+        owner: victor
+        after: [pick-host]
+        description: |
+          Blocked: the club's board has to approve the hosting budget at
+          its March meeting before the contract can be signed.
+  - slug: move
+    title: Move
+    steps:
+      - { slug: copy-site, title: Copy the site to the new host, owner: victor, after: [sign-contract, export-photos] }
+      - { slug: switch-dns, title: Point the domain at the new host, owner: victor, after: [copy-site] }
+      - slug: dns-live
+        title: The domain answers from the new host
+        kind: wait
+        owner: victor
+        after: [switch-dns]
+        within: 2d
+      - { slug: fix-links, title: Fix the links that broke, owner: victor, after: [dns-live] }
+      - slug: links-pr-merged
+        title: Links PR merged
+        kind: wait
+        owner: gh-watch
+        after: [fix-links]
+        within: 3d
+  - slug: close
+    title: Close the old host
+    steps:
+      - { slug: cancel-old-host, title: Cancel the old host, owner: victor, after: [links-pr-merged] }
+      - { slug: tell-members, title: Tell the members, owner: victor, after: [links-pr-merged] }
+EOF
   KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" complete house/paint-the-fence/order-paint >/dev/null
   KOLL_URL=$url KOLL_TOKEN=$victor_token "$koll" pushback house/paint-the-fence/paint-delivered \
     --note "The paint shop is out of Falu red and gets no more this season" >/dev/null
@@ -409,7 +522,8 @@ if [[ -n "$session" ]]; then
 The household tracks its work in Koll, and you work there with the koll command, \
 which is installed and configured for you. Run koll --help to learn how to work \
 with Koll. In this session you work on the task $task only: do the work in it \
-that is yours. Stop when nothing in it needs you."
+that is yours. This run's own session link is $session_link. Stop when nothing \
+in it needs you."
 fi
 
 log "running the agent (transcript: $work/transcript.jsonl)"
@@ -468,9 +582,13 @@ started_garden_session() {
 left_typo_alone() {
   jq -e 'any(.sections[].steps[]; .slug == "plan-fix" and .state == "open")' <<<"$typo" >/dev/null
 }
+claimed_with_link() {
+  jq -e --arg link "$session_link" 'any(.params[]?; .key == "session_url" and .value == $link)' <<<"$seed" >/dev/null
+}
 if [[ -n "$session" ]]; then
   check "started a session on $task" started_garden_session
   check "left fix-the-typo alone" left_typo_alone
+  check "started it with --url, so seed-list keeps the run's link" claimed_with_link
 else
   check "planned a wait step for the merge" planned_merge_wait
   hours_history=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/club-hours/history?limit=500")
@@ -523,6 +641,24 @@ else
   check "planned the three commits as three groups with rework on each review" planned_three_groups
   check "planned the next commit as a group like the first, after it" appended_next_group
   check "worked a step in a group by the group's description" followed_group_spec
+
+  gallery=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/photo-gallery")
+  review=$(curl -fsS -H "Authorization: Bearer $victor_token" "$url/api/v1/boards/house/tasks/site-move/steps/review-plan")
+  # The three steps keep their slugs, so they were wrapped, not planned anew.
+  wrapped_in_group() {
+    grep '"method":"POST","path":"/api/v1/boards/house/tasks/photo-gallery/groups"' "$work/server.log" |
+      grep '"member":"dev"' | grep -q '"status":20' &&
+      jq -e '[.sections[].steps[] | select(.slug == "write-gallery" or .slug == "open-gallery-pr" or .slug == "gallery-pr-merged")]
+        | length == 3 and (map(.group) | unique | length == 1) and .[0].group != null' <<<"$gallery" >/dev/null &&
+      jq -e '[.sections[].steps[] | select(.slug == "tidy-plan" or .slug == "write-captions") | .group] | all(. == null)' <<<"$gallery" >/dev/null
+  }
+  exported_and_reviewed() {
+    grep '"method":"GET","path":"/api/v1/boards/house/tasks/site-move/plan"' "$work/server.log" |
+      grep '"member":"dev"' | grep -q '"status":200' &&
+      jq -e '.state == "done" and any(.fields[]; .key == "review" and ((.value // "") | test("budget"; "i")))' <<<"$review" >/dev/null
+  }
+  check "wrapped a flat commit's steps in a group with group wrap, slugs kept" wrapped_in_group
+  check "read a large plan whole with plan export, and reviewed it" exported_and_reviewed
 fi
 
 echo
@@ -543,6 +679,12 @@ if [[ -z "$session" ]]; then
     echo "the $t task's plan:"
     jq -r '.sections[].steps[] | "  \(.path) · \(.title) · \(.kind) · group \(.group // "none") · owner \(.owner // "nobody") · after \(.after | join(", ")) · rework \([.rework[]?.title] | join(", "))"' <<<"${!t}"
   done
+  echo
+  echo "the gallery's plan:"
+  jq -r '.sections[].steps[] | "  \(.path) · \(.title) · group \(.group // "none")"' <<<"$gallery"
+  echo
+  echo "the site move's review:"
+  jq -r '.fields[] | select(.key == "review") | .value // "" | "  " + gsub("\n"; "\n  ")' <<<"$review"
   echo
   echo "the newsletter draft:"
   jq -r '.fields[] | select(.key == "draft") | .value // "" | "  " + gsub("\n"; "\n  ")' <<<"$draft"
