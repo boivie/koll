@@ -13,6 +13,7 @@ import (
 type planCtx struct {
 	*taskCtx
 	sections []store.Section
+	groups   []store.Group
 	steps    []store.Step
 }
 
@@ -28,6 +29,9 @@ func (c *cmd) openPlan(boardSlug, taskSlug string) (*planCtx, error) {
 func (c *cmd) reloadPlan(pc *planCtx) error {
 	var err error
 	if pc.sections, err = c.tx.Sections(c.ctx, pc.task.ID); err != nil {
+		return err
+	}
+	if pc.groups, err = c.tx.Groups(c.ctx, pc.task.ID); err != nil {
 		return err
 	}
 	pc.steps, err = c.tx.Steps(c.ctx, pc.task.ID)
@@ -139,7 +143,7 @@ func (c *cmd) addSection(pc *planCtx, ns NewSection) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	sl, err := pickSlug(ns.Slug, title, "section", "a section or step of "+pc.path(), c.nameTaken(pc.task.ID))
+	sl, err := pickSlug(ns.Slug, title, "section", "a section, group or step of "+pc.path(), c.nameTaken(pc.task.ID))
 	if err != nil {
 		return "", err
 	}
@@ -343,6 +347,8 @@ type NewStep struct {
 	// says why. extra goes into its step.added entry.
 	working bool
 	extra   map[string]any
+	// group is the group the step is made in, 0 for none.
+	group int64
 }
 
 func (ns NewStep) timing() Timing {
@@ -401,7 +407,7 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 			return "", err
 		}
 	}
-	sl, err := pickSlug(ns.Slug, title, "step", "a section or step of "+pc.path(), c.nameTaken(pc.task.ID))
+	sl, err := c.stepSlug(pc, ns.group, ns.Slug, title, "step", false)
 	if err != nil {
 		return "", err
 	}
@@ -424,7 +430,7 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	afterIDs, after, err := pc.afterList(0, ns.After)
+	afterIDs, after, err := c.afterList(pc, 0, ns.group, ns.After)
 	if err != nil {
 		return "", err
 	}
@@ -438,7 +444,8 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	}
 	st := store.Step{TaskID: pc.task.ID, Slug: sl, SectionID: sec.ID, Position: len(pc.inSection(sec.ID)) + 1,
 		Title: title, Description: ns.Description, State: StepOpen, OwnerKind: kind, OwnerMemberID: ownerID,
-		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now, Rework: rework, Params: storedParams}
+		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now, Rework: rework, Params: storedParams,
+		GroupID: ns.group}
 	tm.apply(pc.taskCtx, &st)
 	if st.ID, err = c.tx.InsertStep(c.ctx, st); err != nil {
 		return "", err
@@ -473,6 +480,9 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	}
 	if before.ID != 0 {
 		data["before"] = pc.itemPath(before.Slug)
+	}
+	if ns.group != 0 {
+		data["group"] = pc.itemPath(pc.groupByID(ns.group).Slug)
 	}
 	for k, v := range ns.extra {
 		data[k] = v
@@ -657,17 +667,45 @@ func (c *cmd) humanOwned(kind string, memberID int64) (bool, error) {
 
 // afterList resolves the slugs a step comes after to step ids, refusing
 // anything but other steps of the task and any link that would close a
-// cycle. stepID is the step being changed, 0 for a new one.
-func (pc *planCtx) afterList(stepID int64, slugs []string) ([]int64, []string, error) {
+// cycle. A group named is written as its last steps: links stay between
+// steps. stepID is the step being changed, 0 for a new one, and groupID the
+// group it is in, 0 for none.
+func (c *cmd) afterList(pc *planCtx, stepID, groupID int64, slugs []string) ([]int64, []string, error) {
 	ids := make([]int64, 0, len(slugs))
 	names := make([]string, 0, len(slugs))
 	seen := map[int64]bool{}
+	var links []store.After
+	add := func(st store.Step) {
+		if !seen[st.ID] {
+			seen[st.ID] = true
+			ids = append(ids, st.ID)
+			names = append(names, pc.itemPath(st.Slug))
+		}
+	}
 	for _, sl := range slugs {
 		sl = strings.TrimSpace(sl)
 		// A full or short path names a step of this task too; only its last
 		// part matters.
 		if i := strings.LastIndexByte(sl, '/'); i >= 0 {
 			sl = sl[i+1:]
+		}
+		if g, ok := pc.group(sl); ok {
+			if g.ID == groupID {
+				return nil, nil, Errorf(CodeInvalid, "after %q: a step cannot come after its own group", sl)
+			}
+			if links == nil {
+				var err error
+				if links, err = c.tx.AfterLinks(c.ctx, pc.task.ID); err != nil {
+					return nil, nil, err
+				}
+			}
+			for _, st := range lastSteps(pc, links, g.ID) {
+				if st.ID == stepID {
+					return nil, nil, Errorf(CodeInvalid, "after %q: a step cannot come after itself", sl)
+				}
+				add(st)
+			}
+			continue
 		}
 		st, err := pc.step(sl)
 		if err != nil {
@@ -676,12 +714,7 @@ func (pc *planCtx) afterList(stepID int64, slugs []string) ([]int64, []string, e
 		if st.ID == stepID {
 			return nil, nil, Errorf(CodeInvalid, "after %q: a step cannot come after itself", sl)
 		}
-		if seen[st.ID] {
-			continue
-		}
-		seen[st.ID] = true
-		ids = append(ids, st.ID)
-		names = append(names, pc.itemPath(sl))
+		add(st)
 	}
 	return ids, names, nil
 }
@@ -903,7 +936,7 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 		}
 		fieldCount := -1 // the step's, unless the edit replaces them
 		if e.After != nil {
-			ids, names, err := pc.afterList(st.ID, *e.After)
+			ids, names, err := c.afterList(pc, st.ID, st.GroupID, *e.After)
 			if err != nil {
 				return err
 			}

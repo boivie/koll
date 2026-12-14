@@ -77,7 +77,10 @@ type Step struct {
 	// Rework is the step's prepared rework as JSON, "" when it has none.
 	Rework string
 	// Params are the step's params as JSON, "" when it has none.
-	Params    string
+	Params string
+	// GroupID is the group the step is in, 0 for none. It is set when the
+	// step is made and never changes, so UpdateStep leaves it.
+	GroupID   int64
 	Version   int
 	CreatedBy int64
 	CreatedAt time.Time
@@ -258,14 +261,58 @@ func (tx *Tx) DeleteSection(ctx context.Context, id int64) error {
 	return tx.exec(ctx, "delete section", `DELETE FROM sections WHERE id = ?`, id)
 }
 
-// NameTaken reports whether a section or a step of the task has this slug:
-// the two share one namespace.
+// NameTaken reports whether a section, a group or a step of the task has
+// this slug: the three share one namespace.
 func (r Reader) NameTaken(ctx context.Context, taskID int64, slug string) (bool, error) {
 	var n int
 	err := r.q.QueryRowContext(ctx, `
 		SELECT (SELECT COUNT(*) FROM sections WHERE task_id = ?1 AND slug = ?2)
+		     + (SELECT COUNT(*) FROM step_groups WHERE task_id = ?1 AND slug = ?2)
 		     + (SELECT COUNT(*) FROM steps WHERE task_id = ?1 AND slug = ?2)`, taskID, slug).Scan(&n)
 	return n > 0, one("slug", err)
+}
+
+// Groups
+
+// Group is a run of a section's steps that lands as one. It is not a step:
+// its steps say where it sits and where it stands.
+type Group struct {
+	ID          int64
+	TaskID      int64
+	Slug        string
+	Title       string
+	Description string
+	Version     int
+	CreatedBy   int64
+	CreatedAt   time.Time
+	UpdatedAt   time.Time
+}
+
+func scanGroup(sc scanner) (Group, error) {
+	var g Group
+	var created, updated Time
+	err := sc.Scan(&g.ID, &g.TaskID, &g.Slug, &g.Title, &g.Description, &g.Version, &g.CreatedBy, &created, &updated)
+	g.CreatedAt, g.UpdatedAt = created.Time, updated.Time
+	return g, err
+}
+
+// Groups lists a task's groups, in the order they were made.
+func (r Reader) Groups(ctx context.Context, taskID int64) ([]Group, error) {
+	return list(ctx, r.q, "groups", scanGroup, `
+		SELECT id, task_id, slug, title, description, version, created_by, created_at, updated_at
+		FROM step_groups WHERE task_id = ? ORDER BY id`, taskID)
+}
+
+// InsertGroup adds g and answers its id.
+func (tx *Tx) InsertGroup(ctx context.Context, g Group) (int64, error) {
+	res, err := tx.tx.ExecContext(ctx, `
+		INSERT INTO step_groups (task_id, slug, title, description, version, created_by, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		g.TaskID, g.Slug, g.Title, g.Description, g.Version, g.CreatedBy, T(g.CreatedAt), T(g.UpdatedAt))
+	if err != nil {
+		return 0, fmt.Errorf("insert group: %w", err)
+	}
+	return res.LastInsertId()
 }
 
 // Steps
@@ -274,7 +321,7 @@ const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.
 	COALESCE(s.owner_kind, ''), COALESCE(s.owner_member_id, 0), s.due, COALESCE(s.claimed_by, 0), s.claimed_at,
 	COALESCE(s.finished_by, 0), s.finished_at, s.drop_reason, s.ready, s.version, s.created_by, s.created_at, s.updated_at,
 	s.kind, s.started_at, COALESCE(s.within, ''), COALESCE(s.every, ''), COALESCE(s.time_zone, ''), s.overdue_at, COALESCE(s.session_id, 0),
-	COALESCE(s.rework, ''), COALESCE(s.params, '')`
+	COALESCE(s.rework, ''), COALESCE(s.params, ''), COALESCE(s.group_id, 0)`
 
 func scanStep(sc scanner) (Step, error) {
 	var s Step
@@ -282,7 +329,7 @@ func scanStep(sc scanner) (Step, error) {
 	var created, updated Time
 	err := sc.Scan(&s.ID, &s.TaskID, &s.Slug, &s.SectionID, &s.Position, &s.Title, &s.Description, &s.State,
 		&s.OwnerKind, &s.OwnerMemberID, &due, &s.ClaimedBy, &claimed, &s.FinishedBy, &finished, &s.DropReason, &s.Ready, &s.Version,
-		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone, &overdue, &s.SessionID, &s.Rework, &s.Params)
+		&s.CreatedBy, &created, &updated, &s.Kind, &started, &s.Within, &s.Every, &s.TimeZone, &overdue, &s.SessionID, &s.Rework, &s.Params, &s.GroupID)
 	s.Due, s.ClaimedAt, s.FinishedAt, s.StartedAt, s.OverdueAt = ptr(due), ptr(claimed), ptr(finished), ptr(started), ptr(overdue)
 	s.CreatedAt, s.UpdatedAt = created.Time, updated.Time
 	return s, err
@@ -311,11 +358,11 @@ func (r Reader) StepByID(ctx context.Context, id int64) (Step, error) {
 func (tx *Tx) InsertStep(ctx context.Context, s Step) (int64, error) {
 	res, err := tx.tx.ExecContext(ctx, `
 		INSERT INTO steps (task_id, slug, section_id, position, title, description, state, owner_kind,
-			owner_member_id, due, version, created_by, created_at, updated_at, kind, started_at, within, every, time_zone, rework, params)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			owner_member_id, due, version, created_by, created_at, updated_at, kind, started_at, within, every, time_zone, rework, params, group_id)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		s.TaskID, s.Slug, s.SectionID, s.Position, s.Title, s.Description, s.State, nullString(s.OwnerKind),
 		nullInt(s.OwnerMemberID), null(s.Due), s.Version, s.CreatedBy, T(s.CreatedAt), T(s.UpdatedAt),
-		kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullString(s.Rework), nullString(s.Params))
+		kindOrWork(s.Kind), null(s.StartedAt), nullString(s.Within), nullString(s.Every), nullString(s.TimeZone), nullString(s.Rework), nullString(s.Params), nullInt(s.GroupID))
 	if err != nil {
 		return 0, fmt.Errorf("insert step: %w", err)
 	}

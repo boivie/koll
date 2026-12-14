@@ -739,22 +739,88 @@ INSERT INTO steps (id, task_id, slug, section_id, position, title, state, kind, 
 			t.Fatal(err)
 		}
 	}, 9)
-	steps, err := Reader{q: db}.Steps(context.Background(), 1)
-	if err != nil || len(steps) != 2 {
-		t.Fatalf("steps %v, %v", steps, err)
+	// Read as version 9 has them: Reader.Steps reads later columns too.
+	rows, err := db.Query(`SELECT slug, COALESCE(rework, ''), COALESCE(params, '') FROM steps ORDER BY id`)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, s := range steps {
-		if s.Params != "" {
-			t.Errorf("step %s has params %q", s.Slug, s.Params)
+	var reworks []string
+	for rows.Next() {
+		var sl, rework, params string
+		if err := rows.Scan(&sl, &rework, &params); err != nil {
+			t.Fatal(err)
 		}
+		if params != "" {
+			t.Errorf("step %s has params %q", sl, params)
+		}
+		reworks = append(reworks, rework)
 	}
-	if steps[0].Rework != `[{"title":"Order again"}]` {
-		t.Errorf("rework %q", steps[0].Rework)
+	if err := rows.Close(); err != nil || len(reworks) != 2 {
+		t.Fatalf("%d steps, %v", len(reworks), err)
+	}
+	if reworks[0] != `[{"title":"Order again"}]` {
+		t.Errorf("rework %q", reworks[0])
 	}
 	if _, err := db.Exec(`UPDATE steps SET params = '[{"key":"pr_url","value":"https://example.com/1"}]' WHERE id = 1`); err != nil {
 		t.Fatalf("params on a work step: %v", err)
 	}
 	if _, err := db.Exec(`UPDATE steps SET params = '[{"key":"x","value":"y"}]' WHERE id = 2`); err == nil {
 		t.Error("a timer took params")
+	}
+}
+
+// Migration 10 adds groups of steps: a task from before has none, and its
+// steps keep their slugs, sections and positions.
+func TestMigration10_GroupsOfSteps(t *testing.T) {
+	const at = "2027-01-04T09:00:00.000000000Z"
+	db := migrateFrom(t, migrations, 9, func(t *testing.T, db *sql.DB) {
+		if _, err := db.Exec(`
+INSERT INTO members (id, handle, display_name, kind, created_at) VALUES (1, 'ada', 'Ada', 'human', '` + at + `');
+INSERT INTO boards (id, slug, name, created_at) VALUES (1, 'home', 'Home', '` + at + `');
+INSERT INTO tasks (id, board_id, slug, title, state, driver_id, created_by, created_at, updated_at) VALUES
+  (1, 1, 'paint', 'Paint the house', 'active', 1, 1, '` + at + `', '` + at + `');
+INSERT INTO sections (id, task_id, slug, title, position) VALUES (1, 1, 'main', '', 1), (2, 1, 'later', 'Later', 2);
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, created_by, created_at, updated_at, params) VALUES
+  (1, 1, 'order', 1, 1, 'Order paint', 'done', 1, '` + at + `', '` + at + `', '[{"key":"shop","value":"north"}]'),
+  (2, 1, 'paint', 1, 2, 'Paint', 'open', 1, '` + at + `', '` + at + `', NULL),
+  (3, 1, 'tidy', 2, 1, 'Tidy up', 'open', 1, '` + at + `', '` + at + `', NULL);
+INSERT INTO step_after (step_id, after_step_id) VALUES (2, 1), (3, 2);
+`); err != nil {
+			t.Fatal(err)
+		}
+	}, 10)
+	ctx := context.Background()
+	r := Reader{q: db}
+	steps, err := r.Steps(ctx, 1)
+	if err != nil || len(steps) != 3 {
+		t.Fatalf("steps %v, %v", steps, err)
+	}
+	var got []string
+	for _, s := range steps {
+		got = append(got, fmt.Sprintf("%s:%d:%d:%d", s.Slug, s.SectionID, s.Position, s.GroupID))
+	}
+	if want := "order:1:1:0 paint:1:2:0 tidy:2:1:0"; strings.Join(got, " ") != want {
+		t.Errorf("steps %q, want %q", strings.Join(got, " "), want)
+	}
+	if steps[0].Params != `[{"key":"shop","value":"north"}]` {
+		t.Errorf("params %q", steps[0].Params)
+	}
+	if gs, err := r.Groups(ctx, 1); err != nil || len(gs) != 0 {
+		t.Errorf("groups %v, %v", gs, err)
+	}
+	if taken, err := r.NameTaken(ctx, 1, "paint"); err != nil || !taken {
+		t.Errorf("paint taken %v, %v", taken, err)
+	}
+	if _, err := db.Exec(`
+INSERT INTO step_groups (id, task_id, slug, title, created_by, created_at, updated_at) VALUES (1, 1, 'walls', 'Paint the walls', 1, '` + at + `', '` + at + `');
+UPDATE steps SET group_id = 1 WHERE id = 2;`); err != nil {
+		t.Fatalf("a group: %v", err)
+	}
+	if taken, err := r.NameTaken(ctx, 1, "walls"); err != nil || !taken {
+		t.Errorf("walls taken %v, %v", taken, err)
+	}
+	if _, err := db.Exec(`INSERT INTO step_groups (task_id, slug, title, created_by, created_at, updated_at)
+		VALUES (1, 'walls', 'Again', 1, '` + at + `', '` + at + `')`); err == nil {
+		t.Error("a task took a group slug twice")
 	}
 }

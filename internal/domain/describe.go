@@ -60,6 +60,15 @@ func describe(kind string, d map[string]any) string {
 			return fmt.Sprintf("deleted section %s, moving its steps to %s", str("section"), to)
 		}
 		return "deleted section " + str("section")
+	case "group.added":
+		n := 0
+		if xs, ok := d["steps"].([]any); ok {
+			n = len(xs)
+		}
+		if n == 1 {
+			return fmt.Sprintf("added group %s (1 step)", str("group"))
+		}
+		return fmt.Sprintf("added group %s (%d steps)", str("group"), n)
 	case "step.added":
 		if b := str("before"); b != "" {
 			out := fmt.Sprintf("added step %s before %s (owner %s)", step, b, owner("owner"))

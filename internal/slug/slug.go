@@ -60,6 +60,10 @@ func Make(title string) string {
 	return trim(b.String(), MaxLen)
 }
 
+// Cut cuts a slug to at most n bytes, as Make cuts one to MaxLen: at a word
+// boundary when the cut would fall inside a word.
+func Cut(s string, n int) string { return trim(s, n) }
+
 // trim cuts s to at most n bytes, at a word boundary when the cut would fall
 // inside a word, so a long title does not end in half a word. A first word
 // longer than n is cut where it must be.

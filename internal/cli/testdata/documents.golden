@@ -97,7 +97,7 @@ stderr|   decisions.Budget: decision key "Budget": use lowercase letters, digits
 stderr|   sections[0].steps[0].slug: slug "Bad Slug": use lowercase letters, digits and single hyphens, at most 48 characters
 stderr|   sections[0].steps[3].slug: slug "two" is already used by sections[0].steps[1]
 stderr|   sections[0].steps[1].owner: owner "bob": no such member
-stderr|   sections[0].steps[1].after[1]: no step "nowhere" in the document
+stderr|   sections[0].steps[1].after[1]: no step or group "nowhere" in the document
 stderr|   sections[0].steps[3].kind: a wait step needs a due, so it never waits forever: due (a time, such as fri 09:00) or within (counted from its turn, such as 5d)
 stderr|   sections[0].steps[1].after: after makes a cycle: two after three after two
 [exit 2]

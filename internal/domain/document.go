@@ -16,11 +16,13 @@ import (
 	"unicode/utf8"
 
 	jsonschema "github.com/santhosh-tekuri/jsonschema/v6"
+	"github.com/santhosh-tekuri/jsonschema/v6/kind"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 
 	"github.com/boivie/koll/internal/slug"
+	"github.com/boivie/koll/internal/store"
 )
 
 //go:embed docs/plan.schema.json
@@ -58,7 +60,7 @@ type DocSection struct {
 	Steps []DocStep `json:"steps"`
 }
 
-// DocStep is a step of a plan document.
+// DocStep is a step of a plan document, or a group when it has Steps.
 type DocStep struct {
 	Slug        string     `json:"slug"`
 	Title       string     `json:"title"`
@@ -76,6 +78,10 @@ type DocStep struct {
 	// Rework is the step's prepared rework; the schema keeps after, due,
 	// until and rework out of its entries.
 	Rework []ReworkStep `json:"rework"`
+	// Steps makes the entry a group: a run of steps that lands as one,
+	// with its slug, title, description and after, and no key of a step's.
+	// A group's steps are steps.
+	Steps []DocStep `json:"steps"`
 }
 
 // timing is the step's kind and times, as NewStep takes them.
@@ -154,7 +160,7 @@ func ParseDocument(raw []byte) (Document, error) {
 		if !errors.As(err, &ve) {
 			return Document{}, err
 		}
-		return Document{}, documentErrors("cannot read the plan document", schemaProblems(ve))
+		return Document{}, documentErrors("cannot read the plan document", schemaProblems(ve, inst))
 	}
 	var d Document
 	if err := json.Unmarshal(b, &d); err != nil {
@@ -251,11 +257,26 @@ func (m mapping) MarshalJSON() ([]byte, error) {
 }
 
 // schemaProblems lists every leaf of a schema mismatch with where it is.
-func schemaProblems(ve *jsonschema.ValidationError) []FieldError {
+// An entry in a section's steps is a step or a group, and is held to
+// whichever it is: a group's mistakes get a group's errors.
+func schemaProblems(ve *jsonschema.ValidationError, inst any) []FieldError {
 	var out []FieldError
 	seen := map[FieldError]bool{}
 	var walk func(e *jsonschema.ValidationError)
 	walk = func(e *jsonschema.ValidationError) {
+		if k, ok := e.ErrorKind.(*kind.OneOf); ok && k.Subschemas == nil {
+			// Anything that holds steps has steps: that says which it is.
+			def := "/$defs/step"
+			if hasKey(at(inst, e.InstanceLocation), "steps") {
+				def = "/$defs/group"
+			}
+			for _, c := range e.Causes {
+				if r, ok := c.ErrorKind.(*kind.Reference); ok && strings.HasSuffix(r.URL, def) {
+					walk(c)
+				}
+			}
+			return
+		}
 		if len(e.Causes) > 0 {
 			for _, c := range e.Causes {
 				walk(c)
@@ -263,6 +284,14 @@ func schemaProblems(ve *jsonschema.ValidationError) []FieldError {
 			return
 		}
 		fe := FieldError{Location: location(e.InstanceLocation), Message: e.ErrorKind.LocalizedString(message.NewPrinter(language.English))}
+		switch k := e.ErrorKind.(type) {
+		case *kind.AdditionalProperties:
+			fe.Message = entryKeys(e.SchemaURL, at(inst, e.InstanceLocation), k.Properties, fe.Message)
+		case *kind.MinItems:
+			if strings.Contains(e.SchemaURL, "/$defs/group/") {
+				fe.Message = "a group holds at least one step"
+			}
+		}
 		if !seen[fe] {
 			seen[fe] = true
 			out = append(out, fe)
@@ -277,6 +306,77 @@ func schemaProblems(ve *jsonschema.ValidationError) []FieldError {
 		return out[i].Message < out[j].Message
 	})
 	return joinWants(out)
+}
+
+// entryKeys words the keys a step or a group does not take: a group is
+// told to put a step's keys on its steps, and a group's step that holds
+// steps that groups go one level deep.
+func entryKeys(schemaURL string, v any, keys []string, msg string) string {
+	switch {
+	case strings.Contains(schemaURL, "/$defs/group"):
+		var stepKeys []string
+		for _, k := range keys {
+			if stepTakes(k) {
+				stepKeys = append(stepKeys, k)
+			}
+		}
+		if len(stepKeys) == 0 {
+			return msg
+		}
+		name := "this entry"
+		if sl, ok := v.(map[string]any)["slug"].(string); ok && sl != "" {
+			name = sl
+		}
+		return fmt.Sprintf("%s is a group: a group takes slug, title, description, after and steps; put %s on its steps", name, andList(stepKeys))
+	case strings.Contains(schemaURL, "/$defs/step") && slices.Contains(keys, "steps"):
+		return "a group's steps are steps, never groups: groups go one level deep"
+	}
+	return msg
+}
+
+// stepTakes reports whether a step takes key, so a group given it is told
+// to put it on its steps.
+func stepTakes(key string) bool {
+	switch key {
+	case "owner", "due", "fields", "params", "kind", "within", "every", "for", "until", "rework":
+		return true
+	}
+	return false
+}
+
+func andList(xs []string) string {
+	if len(xs) == 1 {
+		return xs[0]
+	}
+	return strings.Join(xs[:len(xs)-1], ", ") + " and " + xs[len(xs)-1]
+}
+
+// at is the value at a place in a document read as JSON.
+func at(v any, loc []string) any {
+	for _, p := range loc {
+		switch x := v.(type) {
+		case map[string]any:
+			v = x[p]
+		case []any:
+			i, err := strconv.Atoi(p)
+			if err != nil || i < 0 || i >= len(x) {
+				return nil
+			}
+			v = x[i]
+		default:
+			return nil
+		}
+	}
+	return v
+}
+
+func hasKey(v any, key string) bool {
+	m, ok := v.(map[string]any)
+	if !ok {
+		return false
+	}
+	_, ok = m[key]
+	return ok
 }
 
 // joinWants makes one problem of the type mismatches anyOf reports at one
@@ -360,10 +460,11 @@ func (dc *docCheck) addf(loc, format string, args ...any) {
 }
 
 // docPlan is a checked document's plan, as it will be applied: every
-// section and step with the slug it gets.
+// section, group and step with the slug it gets.
 type docPlan struct {
 	sections []docSection
-	steps    []docStep // in document order
+	groups   []docGroup
+	steps    []docStep // in document order, a group's steps where it is
 }
 
 type docSection struct {
@@ -371,26 +472,65 @@ type docSection struct {
 	existing    bool // plan apply: a section the task has, appended to
 }
 
+// docGroup is a group of a plan document: an entry with steps.
+type docGroup struct {
+	sec   int
+	loc   string
+	entry DocStep
+	slug  string
+	title string
+	steps []int // indexes into docPlan.steps
+}
+
 type docStep struct {
-	sec   int // index into docPlan.sections
+	sec   int
+	group int // index into docPlan.groups, -1 for a step in none
 	loc   string
 	step  DocStep
 	slug  string
 	after []int // indexes into docPlan.steps of the document steps it comes after
+	// names are what the step is stored after: the slugs of document steps,
+	// and of the task's steps and groups as the document names them.
+	names []string
 }
 
-// checkPlan checks a document's sections and steps against the plan pc
-// (nil for a task about to be created) and works out every slug. It uses the
-// same checks as the single commands, so a document is held to the same
-// rules, but it goes on past the first problem to report them all.
+// A group's steps carry its slug in front of their own, so a group's slug
+// leaves them room: one given is at most maxGroupSlug characters, and one
+// made from a title at most genGroupSlug.
+const (
+	maxGroupSlug = slug.MaxLen - 2
+	genGroupSlug = 24
+)
+
+// docTarget is what a name in a document's after stands for.
+type docTarget struct {
+	step  int    // a document step, or -1
+	group int    // a document group, or -1
+	name  string // a step or group of the task, as written
+}
+
+// checkPlan checks a document's sections, groups and steps against the plan
+// pc (nil for a task about to be created) and works out every slug and
+// every after link. It uses the same checks as the single commands, so a
+// document is held to the same rules, but it goes on past the first problem
+// to report them all.
+//
+// A group's after is written onto its first steps (those that come after no
+// other step of the group), and after a group onto its last steps (those no
+// other step of the group comes after), so stored links stay between steps.
+// A step in a group written without after comes after the step before it.
 func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (docPlan, error) {
 	var dp docPlan
-	// kind of each name: "section" or "step", from the task and the document.
+	// kind of each name: "section", "group" or "step", from the task and
+	// the document.
 	names := map[string]string{}
 	where := map[string]string{} // document location of a name the document gives
 	if pc != nil {
 		for _, s := range pc.sections {
 			names[s.Slug] = "section"
+		}
+		for _, g := range pc.groups {
+			names[g.Slug] = "group"
 		}
 		for _, s := range pc.steps {
 			names[s.Slug] = "step"
@@ -411,6 +551,16 @@ func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (doc
 		}
 		names[sl], where[sl] = kind, loc
 		return true
+	}
+	// claimIn claims a step's given slug in a group with slug g.
+	claimIn := func(loc, g, given string) string {
+		sl, err := groupedSlug(g, given)
+		if err != nil {
+			_ = dc.add(loc+".slug", err)
+			return inGroup(g, given)
+		}
+		claim(loc, sl, "step")
+		return sl
 	}
 
 	// Slugs the document gives come first, so a generated one never takes
@@ -441,15 +591,40 @@ func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (doc
 		dp.sections = append(dp.sections, ds)
 		for j, st := range s.Steps {
 			sloc := fmt.Sprintf("%s.steps[%d]", loc, j)
-			if st.Slug != "" {
-				claim(sloc, st.Slug, "step")
+			if len(st.Steps) == 0 {
+				if st.Slug != "" {
+					claim(sloc, st.Slug, "step")
+				}
+				dp.steps = append(dp.steps, docStep{sec: i, group: -1, loc: sloc, step: st, slug: st.Slug})
+				continue
 			}
-			dp.steps = append(dp.steps, docStep{sec: i, loc: sloc, step: st, slug: st.Slug})
+			g := docGroup{sec: i, loc: sloc, entry: st, slug: st.Slug, title: strings.TrimSpace(st.Title)}
+			if st.Slug != "" {
+				if len(st.Slug) > maxGroupSlug {
+					dc.addf(sloc+".slug", "slug %q: a group's slug is at most %d characters, so its steps' slugs have room after it", st.Slug, maxGroupSlug)
+				} else if pc != nil && names[st.Slug] == "group" {
+					// Its steps after would have to move to a new last step.
+					dc.addf(sloc+".slug", "%s is a group the task has; add a step to it with koll step add --before", tc.itemPath(st.Slug))
+				} else {
+					claim(sloc, st.Slug, "group")
+				}
+			}
+			gi := len(dp.groups)
+			for k, sub := range st.Steps {
+				subloc := fmt.Sprintf("%s.steps[%d]", sloc, k)
+				ds := docStep{sec: i, group: gi, loc: subloc, step: sub}
+				if sub.Slug != "" && st.Slug != "" {
+					ds.slug = claimIn(subloc, st.Slug, sub.Slug)
+				}
+				g.steps = append(g.steps, len(dp.steps))
+				dp.steps = append(dp.steps, ds)
+			}
+			dp.groups = append(dp.groups, g)
 		}
 	}
 	taken := func(sl string) (bool, error) { _, ok := names[sl]; return ok, nil }
-	gen := func(title, fallback, kind string) (string, error) {
-		sl, err := slug.Unique(slug.Make(title), fallback, taken)
+	gen := func(base, fallback, kind string) (string, error) {
+		sl, err := slug.Unique(base, fallback, taken)
 		if err == nil {
 			names[sl] = kind
 		}
@@ -459,8 +634,24 @@ func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (doc
 		ds := &dp.sections[i]
 		if ds.slug == "" && ds.title != "" {
 			var err error
-			if ds.slug, err = gen(ds.title, "section", "section"); err != nil {
+			if ds.slug, err = gen(slug.Make(ds.title), "section", "section"); err != nil {
 				return dp, err
+			}
+		}
+	}
+	for i := range dp.groups {
+		g := &dp.groups[i]
+		if g.slug != "" {
+			continue
+		}
+		var err error
+		if g.slug, err = gen(slug.Cut(slug.Make(g.title), genGroupSlug), "group", "group"); err != nil {
+			return dp, err
+		}
+		// Its steps' given slugs wait for its own.
+		for _, j := range g.steps {
+			if s := &dp.steps[j]; s.step.Slug != "" {
+				s.slug = claimIn(s.loc, g.slug, s.step.Slug)
 			}
 		}
 	}
@@ -468,8 +659,15 @@ func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (doc
 	for i := range dp.steps {
 		s := &dp.steps[i]
 		if s.slug == "" && strings.TrimSpace(s.step.Title) != "" {
+			base := slug.Make(strings.TrimSpace(s.step.Title))
+			if s.group >= 0 {
+				if base == "" {
+					base = "step"
+				}
+				base = slug.Make(inGroup(dp.groups[s.group].slug, base))
+			}
 			var err error
-			if s.slug, err = gen(strings.TrimSpace(s.step.Title), "step", "step"); err != nil {
+			if s.slug, err = gen(base, "step", "step"); err != nil {
 				return dp, err
 			}
 		}
@@ -477,7 +675,49 @@ func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (doc
 			index[s.slug] = i
 		}
 	}
+	groupIndex := map[string]int{}
+	for i, g := range dp.groups {
+		if _, dup := groupIndex[g.slug]; g.slug != "" && !dup {
+			groupIndex[g.slug] = i
+		}
+	}
 
+	// resolve reads a name in after, written at aloc by a step in group
+	// from (-1 for none). A step names a step of its own group by its slug
+	// as written there, or as stored.
+	resolve := func(aloc, a string, from int) (docTarget, bool) {
+		name := strings.TrimSpace(a)
+		if p := strings.LastIndexByte(name, '/'); p >= 0 {
+			name = name[p+1:]
+		}
+		if from >= 0 {
+			if j, ok := index[inGroup(dp.groups[from].slug, name)]; ok && dp.steps[j].group == from {
+				return docTarget{step: j, group: -1}, true
+			}
+		}
+		if j, ok := index[name]; ok {
+			return docTarget{step: j, group: -1}, true
+		}
+		if g, ok := groupIndex[name]; ok {
+			return docTarget{step: -1, group: g}, true
+		}
+		switch names[name] {
+		case "step", "group":
+			// The task's: nothing in the document can come before it.
+			return docTarget{step: -1, group: -1, name: strings.TrimSpace(a)}, true
+		case "section":
+			dc.addf(aloc, "%q is a section, not a step or a group", name)
+		default:
+			where := "the document"
+			if pc != nil {
+				where += " or in task " + tc.path()
+			}
+			dc.addf(aloc, "no step or group %q in %s", name, where)
+		}
+		return docTarget{}, false
+	}
+
+	explicit := make([][]docTarget, len(dp.steps))
 	for i := range dp.steps {
 		s := &dp.steps[i]
 		st := s.step
@@ -519,30 +759,99 @@ func (c *cmd) checkPlan(dc *docCheck, tc *taskCtx, pc *planCtx, d Document) (doc
 		}
 		for k, a := range st.After {
 			aloc := fmt.Sprintf("%s.after[%d]", s.loc, k)
-			name := strings.TrimSpace(a)
-			if p := strings.LastIndexByte(name, '/'); p >= 0 {
-				name = name[p+1:]
-			}
-			if j, ok := index[name]; ok {
-				if j == i {
-					dc.addf(aloc, "a step cannot come after itself")
-				} else if !slices.Contains(s.after, j) {
-					s.after = append(s.after, j)
-				}
-				continue
-			}
-			switch names[name] {
-			case "step":
-				// A step the task has; nothing in the document can come before it.
-			case "section":
-				dc.addf(aloc, "%q is a section, not a step", name)
+			t, ok := resolve(aloc, a, s.group)
+			switch {
+			case !ok:
+			case t.step == i:
+				dc.addf(aloc, "a step cannot come after itself")
+			case t.group >= 0 && t.group == s.group:
+				dc.addf(aloc, "a step cannot come after its own group")
 			default:
-				where := "the document"
-				if pc != nil {
-					where += " or in task " + tc.path()
-				}
-				dc.addf(aloc, "no step %q in %s", name, where)
+				explicit[i] = append(explicit[i], t)
 			}
+		}
+	}
+	groupAfter := make([][]docTarget, len(dp.groups))
+	for gi := range dp.groups {
+		g := &dp.groups[gi]
+		if _, err := cleanTitle("group title", g.entry.Title); dc.add(g.loc+".title", err) != nil {
+			return dp, err
+		}
+		if err := dc.add(g.loc+".description", checkText("description", g.entry.Description, maxTextLen)); err != nil {
+			return dp, err
+		}
+		for k, a := range g.entry.After {
+			aloc := fmt.Sprintf("%s.after[%d]", g.loc, k)
+			t, ok := resolve(aloc, a, -1)
+			switch {
+			case !ok:
+			case t.group == gi:
+				dc.addf(aloc, "a group cannot come after itself")
+			case t.step >= 0 && dp.steps[t.step].group == gi:
+				dc.addf(aloc, "a group cannot come after one of its own steps")
+			default:
+				groupAfter[gi] = append(groupAfter[gi], t)
+			}
+		}
+	}
+
+	// Inside each group: the chain, and the links among its own steps,
+	// say which steps are its first and its last.
+	chain := make([]int, len(dp.steps))
+	for i := range chain {
+		chain[i] = -1
+	}
+	first := make([]bool, len(dp.steps))
+	lasts := make([][]int, len(dp.groups))
+	for gi, g := range dp.groups {
+		inner := map[int]bool{}  // steps of the group that come after another of it
+		before := map[int]bool{} // steps of the group another of it comes after
+		for k, i := range g.steps {
+			if dp.steps[i].step.After == nil && k > 0 {
+				chain[i] = g.steps[k-1]
+				inner[i], before[g.steps[k-1]] = true, true
+			}
+			for _, t := range explicit[i] {
+				if t.step >= 0 && dp.steps[t.step].group == gi {
+					inner[i], before[t.step] = true, true
+				}
+			}
+		}
+		for _, i := range g.steps {
+			first[i] = !inner[i]
+			if !before[i] {
+				lasts[gi] = append(lasts[gi], i)
+			}
+		}
+	}
+	for i := range dp.steps {
+		s := &dp.steps[i]
+		link := func(j int) {
+			if !slices.Contains(s.after, j) {
+				s.after = append(s.after, j)
+				s.names = append(s.names, dp.steps[j].slug)
+			}
+		}
+		write := func(ts []docTarget) {
+			for _, t := range ts {
+				switch {
+				case t.step >= 0:
+					link(t.step)
+				case t.group >= 0:
+					for _, j := range lasts[t.group] {
+						link(j)
+					}
+				case !slices.Contains(s.names, t.name):
+					s.names = append(s.names, t.name)
+				}
+			}
+		}
+		write(explicit[i])
+		if chain[i] >= 0 {
+			link(chain[i])
+		}
+		if s.group >= 0 && first[i] {
+			write(groupAfter[s.group])
 		}
 	}
 	for _, cyc := range cycles(dp.steps) {
@@ -599,10 +908,10 @@ func fieldDefs(fs []DocField) []FieldDef {
 	return out
 }
 
-// applyPlan adds a checked document's sections and steps through the single
-// commands' own functions. Steps go in an order where every step comes after
-// the document steps it names, each at the position that leaves the
-// sections in document order.
+// applyPlan adds a checked document's sections, groups and steps through
+// the single commands' own functions. Steps go in an order where every step
+// comes after the document steps it names, each at the position that leaves
+// the sections in document order, and so a group's steps in a run.
 func (c *cmd) applyPlan(pc *planCtx, dp docPlan, skipFirst bool, reason string) error {
 	for i, ds := range dp.sections {
 		if ds.existing || (skipFirst && i == 0) {
@@ -611,6 +920,19 @@ func (c *cmd) applyPlan(pc *planCtx, dp docPlan, skipFirst bool, reason string) 
 		if _, err := c.addSection(pc, NewSection{Title: ds.title, Slug: ds.slug, Reason: reason}); err != nil {
 			return err
 		}
+	}
+	groups := make([]int64, len(dp.groups))
+	for i, g := range dp.groups {
+		steps := make([]string, len(g.steps))
+		for k, j := range g.steps {
+			steps[k] = dp.steps[j].slug
+		}
+		title, _ := cleanTitle("group title", g.entry.Title)
+		id, err := c.addGroup(pc, store.Group{Slug: g.slug, Title: title, Description: g.entry.Description}, steps, reason)
+		if err != nil {
+			return err
+		}
+		groups[i] = id
 	}
 	base := map[int]int{} // steps a section had before the document's
 	for i, ds := range dp.sections {
@@ -641,9 +963,12 @@ func (c *cmd) applyPlan(pc *planCtx, dp docPlan, skipFirst bool, reason string) 
 		}
 		st := s.step
 		ns := NewStep{
-			Title: st.Title, Slug: s.slug, Section: dp.sections[s.sec].slug, Position: pos, After: st.After,
+			Title: st.Title, Slug: s.slug, Section: dp.sections[s.sec].slug, Position: pos, After: s.names,
 			Owner: st.Owner, Due: st.Due, Description: st.Description, Fields: fieldDefs(st.Fields), Params: st.Params,
 			Kind: st.Kind, Within: st.Within, Every: st.Every, For: st.For, Until: st.Until, Rework: st.Rework, Reason: reason,
+		}
+		if s.group >= 0 {
+			ns.group = groups[s.group]
 		}
 		if _, err := c.addStep(pc, ns); err != nil {
 			return err

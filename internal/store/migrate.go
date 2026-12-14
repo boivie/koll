@@ -183,6 +183,22 @@ CREATE INDEX attention_open_member ON attention(member_id, task_id) WHERE cleare
 	{Version: 9, Name: "step params", SQL: `
 ALTER TABLE steps ADD COLUMN params TEXT CHECK (kind <> 'timer' OR params IS NULL);
 `},
+	{Version: 10, Name: "groups of steps", SQL: `
+CREATE TABLE step_groups (
+    id          INTEGER PRIMARY KEY,
+    task_id     INTEGER NOT NULL REFERENCES tasks(id),
+    slug        TEXT    NOT NULL,
+    title       TEXT    NOT NULL,
+    description TEXT    NOT NULL DEFAULT '',
+    version     INTEGER NOT NULL DEFAULT 1,
+    created_by  INTEGER NOT NULL REFERENCES members(id),
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL,
+    UNIQUE (task_id, slug)
+) STRICT;
+ALTER TABLE steps ADD COLUMN group_id INTEGER REFERENCES step_groups(id);
+CREATE INDEX steps_group ON steps(group_id) WHERE group_id IS NOT NULL;
+`},
 }
 
 // asksHaveDues is migration 6: asks get a due, reported once when it

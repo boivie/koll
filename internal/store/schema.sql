@@ -147,15 +147,32 @@ CREATE TABLE decisions (
     PRIMARY KEY (task_id, key)
 ) STRICT, WITHOUT ROWID;
 
--- Sections and steps share one slug namespace per task (enforced by the
--- domain, since it spans two tables), so board/task/x names exactly one of
--- them. Positions are 1, 2, 3, … and renumbered on every move.
+-- Sections, groups and steps share one slug namespace per task (enforced by
+-- the domain, since it spans three tables), so board/task/x names exactly one
+-- of them. Positions are 1, 2, 3, … and renumbered on every move.
 CREATE TABLE sections (
     id       INTEGER PRIMARY KEY,
     task_id  INTEGER NOT NULL REFERENCES tasks(id),
     slug     TEXT    NOT NULL,
     title    TEXT    NOT NULL,
     position INTEGER NOT NULL,
+    UNIQUE (task_id, slug)
+) STRICT;
+
+-- A run of a section's steps that lands as one; its description is the spec.
+-- It is not a step: it has no state, owner or turn, and is in no after link.
+-- It has no section or position of its own: it sits where its first step
+-- does, and its steps are in one section with no other step between them.
+CREATE TABLE step_groups (
+    id          INTEGER PRIMARY KEY,
+    task_id     INTEGER NOT NULL REFERENCES tasks(id),
+    slug        TEXT    NOT NULL,
+    title       TEXT    NOT NULL,
+    description TEXT    NOT NULL DEFAULT '',
+    version     INTEGER NOT NULL DEFAULT 1,
+    created_by  INTEGER NOT NULL REFERENCES members(id),
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL,
     UNIQUE (task_id, slug)
 ) STRICT;
 
@@ -179,6 +196,8 @@ CREATE TABLE sections (
 -- step definitions, NULL when it has none. params are the step's inputs,
 -- set by whoever plans it and never read by Koll: a JSON list of {key,
 -- value} in the order written, NULL when it has none; a timer has none.
+-- group_id is the group a step is in, set when the step is made and never
+-- changed; NULL for a step in none.
 CREATE TABLE steps (
     id              INTEGER PRIMARY KEY,
     task_id         INTEGER NOT NULL REFERENCES tasks(id),
@@ -213,11 +232,13 @@ CREATE TABLE steps (
     session_id      INTEGER REFERENCES task_sessions(id),
     rework          TEXT,
     params          TEXT    CHECK (kind <> 'timer' OR params IS NULL),
+    group_id        INTEGER REFERENCES step_groups(id),
     UNIQUE (task_id, slug),
     CHECK ((owner_kind = 'member') = (owner_member_id IS NOT NULL))
 ) STRICT;
 CREATE INDEX steps_section ON steps(section_id, position);
 CREATE INDEX steps_ready ON steps(ready, task_id) WHERE ready = 1;
+CREATE INDEX steps_group ON steps(group_id) WHERE group_id IS NOT NULL;
 -- The scheduler also sleeps until the earliest due of a started wait step
 -- not yet reported past it.
 CREATE INDEX steps_wait_due ON steps(due)

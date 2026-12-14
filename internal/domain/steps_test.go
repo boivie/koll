@@ -763,6 +763,7 @@ func (w *world) checkTurn(ref TaskRef, when string) {
 			}
 		}
 	}
+	w.checkGroups(ref, rows, when)
 	waits, err := w.st.CurrentWaits(w.ctx, task.ID)
 	w.must(err)
 	waiting := map[int64]bool{}
@@ -854,6 +855,35 @@ func (w *world) checkTurn(ref TaskRef, when string) {
 	for _, s := range rows {
 		if task.State == TaskActive && overdue(s, now) && s.OverdueAt == nil {
 			w.t.Fatalf("%s: %s/%s is past its due %v and not reported", when, ref.Task, s.Slug, s.Due)
+		}
+	}
+}
+
+// checkGroups checks a task's groups against its steps, in plan order: a
+// group has at least one step, and its steps are in one section with no
+// other step between them.
+func (w *world) checkGroups(ref TaskRef, rows []store.Step, when string) {
+	w.t.Helper()
+	groups, err := w.st.Groups(w.ctx, w.view(ref).Task.ID)
+	w.must(err)
+	ended := map[int64]bool{} // groups whose run is over
+	count := map[int64]int{}
+	var prev store.Step
+	for i, s := range rows {
+		if i > 0 && prev.GroupID != 0 && (s.GroupID != prev.GroupID || s.SectionID != prev.SectionID) {
+			ended[prev.GroupID] = true
+		}
+		if s.GroupID != 0 {
+			if ended[s.GroupID] {
+				w.t.Fatalf("%s: %s/%s is apart from the rest of its group's steps", when, ref.Task, s.Slug)
+			}
+			count[s.GroupID]++
+		}
+		prev = s
+	}
+	for _, g := range groups {
+		if count[g.ID] == 0 {
+			w.t.Fatalf("%s: %s/%s is a group with no steps", when, ref.Task, g.Slug)
 		}
 	}
 }

@@ -246,7 +246,7 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 	if err != nil {
 		return "", err
 	}
-	sl, err := pickSlug("", title, "wait", "a section or step of "+pc.path(), c.nameTaken(pc.task.ID))
+	sl, err := c.stepSlug(pc, 0, "", title, "wait", false)
 	if err != nil {
 		return "", err
 	}

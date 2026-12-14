@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/boivie/koll/internal/slug"
 	"github.com/boivie/koll/internal/store"
 )
 
@@ -308,17 +307,14 @@ func (c *cmd) addRework(pc *planCtx, gate store.Step, p store.Pushback, list []R
 	sec := sectionByID(pc.sections, gate.SectionID)
 	var last store.Step
 	for _, r := range list {
-		base := r.Slug
-		if base == "" {
-			base = slug.Make(r.Title)
-		}
-		sl, err := slug.Unique(base, "step", c.nameTaken(pc.task.ID))
+		// Rework goes in front of its gate, so it is in the gate's group.
+		sl, err := c.stepSlug(pc, gate.GroupID, r.Slug, r.Title, "step", true)
 		if err != nil {
 			return nil, nil, err
 		}
 		ns := NewStep{Title: r.Title, Slug: sl, Section: sec.Slug, Position: pc.stepByID(gate.ID).Position,
 			Owner: r.Owner, Description: r.Description, Fields: fieldDefs(r.Fields), Params: r.Params,
-			Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For,
+			Kind: r.Kind, Within: r.Within, Every: r.Every, For: r.For, group: gate.GroupID,
 			working: true, extra: map[string]any{"round": p.Number + 1, "before": pc.itemPath(gate.Slug)}}
 		if last.ID != 0 {
 			ns.After = []string{last.Slug}

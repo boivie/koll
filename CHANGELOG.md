@@ -12,6 +12,9 @@ into `backups/` in the data directory.
 
 ### Added
 
+- Groups of steps in plan documents: an entry with `steps:` of its own is a group, a run of steps
+  that lands as one (a commit, a pull request), with its description as the spec. Its steps carry
+  its slug in front of their own and chain unless given `after`; `after` a group means its last steps.
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;

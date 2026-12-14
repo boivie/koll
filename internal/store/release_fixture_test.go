@@ -417,6 +417,11 @@ INSERT INTO steps (id, task_id, slug, section_id, position, title, state, owner_
   (3, 1, 'ask-the-neighbours', 1, 3, 'Ask the neighbours', 'dropped', 'member', 1, 1, 1,
    '2027-01-05T10:02:00.000000000Z', '2027-01-05T10:03:00.000000000Z', '[{"title":"Ask again"}]',
    '[{"key":"street","value":"Storgatan"}]');
+INSERT INTO step_groups (id, task_id, slug, title, description, version, created_by, created_at, updated_at) VALUES
+  (1, 1, 'paint-the-gate', 'Paint the gate', 'Two coats, the old colour.', 1, 1, '2027-01-05T10:05:00.000000000Z', '2027-01-05T10:05:00.000000000Z');
+INSERT INTO steps (id, task_id, slug, section_id, position, title, state, owner_kind, version, created_by, created_at, updated_at, group_id) VALUES
+  (4, 1, 'paint-the-gate-prime', 1, 4, 'Prime it', 'open', 'human', 1, 1, '2027-01-05T10:05:00.000000000Z', '2027-01-05T10:05:00.000000000Z', 1),
+  (5, 1, 'paint-the-gate-coats', 1, 5, 'Two coats', 'open', 'human', 1, 1, '2027-01-05T10:05:00.000000000Z', '2027-01-05T10:05:00.000000000Z', 1);
 INSERT INTO pushbacks (id, task_id, gate_id, number, turn_started_at, pushed_back_at, pushed_back_by, comment_id, key) VALUES
   (1, 1, 2, 1, '2027-01-05T09:00:00.000000000Z', '2027-01-05T10:01:00.000000000Z', 2, 1, 'quote-7');
 INSERT INTO round_steps (step_id, pushback_id) VALUES
