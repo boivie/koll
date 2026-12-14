@@ -398,14 +398,29 @@ func (c *cmd) addStep(pc *planCtx, ns NewStep) (string, error) {
 	var rs *rounds
 	var front map[int64]map[int64]int
 	if strings.TrimSpace(ns.Before) != "" {
-		if before, err = pc.beforeStep(ns); err != nil {
+		if before, err = c.beforeStep(pc, ns); err != nil {
 			return "", err
 		}
 		sec, position = sectionByID(pc.sections, before.SectionID), before.Position
+		// A step put in front of a step in a group joins it: rework for a
+		// gate, or a step a review asked for, stays inside the change.
+		if ns.group == 0 {
+			ns.group = before.GroupID
+		}
 		// Only a step put in front of another can be in front of a gate.
 		if rs, front, err = c.frontOfGates(pc); err != nil {
 			return "", err
 		}
+	}
+	if ns.Position < 0 {
+		return "", Errorf(CodeInvalid, "position %d: positions start at 1", ns.Position)
+	}
+	var order []int64
+	for _, x := range pc.inSection(sec.ID) {
+		order = append(order, x.ID)
+	}
+	if err := pc.checkRuns(place(order, -1, position), -1, ns.group, "the step", "add"); err != nil {
+		return "", err
 	}
 	sl, err := c.stepSlug(pc, ns.group, ns.Slug, title, "step", false)
 	if err != nil {
@@ -526,10 +541,14 @@ func gatesBehind(rs *rounds, front map[int64]map[int64]int, pc *planCtx, before 
 // beforeStep is the step a new step goes in front of (--before). It fixes
 // the new step's section and position, so neither may say otherwise; and a
 // finished step's turn is over, so nothing goes in front of it.
-func (pc *planCtx) beforeStep(ns NewStep) (store.Step, error) {
+func (c *cmd) beforeStep(pc *planCtx, ns NewStep) (store.Step, error) {
 	name := strings.TrimSpace(ns.Before)
 	if i := strings.LastIndexByte(name, '/'); i >= 0 {
 		name = name[i+1:]
+	}
+	if _, ok := pc.group(name); ok {
+		// Steps go in front of a step; a group has no turn to come before.
+		return c.step(pc, name)
 	}
 	st, err := pc.step(name)
 	if err != nil {
@@ -823,7 +842,7 @@ func (s *Service) EditStep(ctx context.Context, actor Actor, ref SectionRef, e S
 		if err != nil {
 			return err
 		}
-		st, err := pc.step(ref.Name)
+		st, err := c.step(pc, ref.Name)
 		if err != nil {
 			return err
 		}
@@ -1093,7 +1112,7 @@ func (s *Service) MoveStep(ctx context.Context, actor Actor, ref SectionRef, m S
 		if err != nil {
 			return err
 		}
-		st, err := pc.step(ref.Name)
+		st, err := c.step(pc, ref.Name)
 		if err != nil {
 			return err
 		}
@@ -1109,6 +1128,19 @@ func (s *Service) MoveStep(ctx context.Context, actor Actor, ref SectionRef, m S
 			if to, err = pc.section(m.Section); err != nil {
 				return err
 			}
+		}
+		path := pc.itemPath(st.Slug)
+		if st.GroupID != 0 && to.ID != from.ID {
+			// Steps do not move out of a group, and a group's steps sit in
+			// one section.
+			return Errorf(CodeInvalid, "%s is in group %s, whose steps stay in one section: move it within the group's run, with --position alone", path, pc.itemPath(pc.groupByID(st.GroupID).Slug))
+		}
+		var order []int64
+		for _, x := range pc.inSection(to.ID) {
+			order = append(order, x.ID)
+		}
+		if err := pc.checkRuns(place(order, st.ID, m.Position), st.ID, st.GroupID, path, "move"); err != nil {
+			return err
 		}
 		before := st.Position
 		for i := range pc.steps {

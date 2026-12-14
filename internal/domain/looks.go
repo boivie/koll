@@ -246,7 +246,8 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 	if err != nil {
 		return "", err
 	}
-	sl, err := c.stepSlug(pc, 0, "", title, "wait", false)
+	// The wait step goes in front of the work step, so it joins its group.
+	sl, err := c.stepSlug(pc, work.GroupID, "", title, "wait", false)
 	if err != nil {
 		return "", err
 	}
@@ -257,7 +258,7 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 
 	st := store.Step{TaskID: pc.task.ID, Slug: sl, SectionID: work.SectionID, Title: title, State: StepWaiting,
 		OwnerKind: ownerKind, OwnerMemberID: ownerID, Due: &due, Kind: StepKindWait, StartedAt: &c.now,
-		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now, Params: storedParams}
+		Version: 1, CreatedBy: pc.me.ID, CreatedAt: c.now, UpdatedAt: c.now, Params: storedParams, GroupID: work.GroupID}
 	if st.ID, err = c.tx.InsertStep(c.ctx, st); err != nil {
 		return "", err
 	}
@@ -278,6 +279,9 @@ func (c *cmd) waitBefore(pc *planCtx, work store.Step, spec WaitSpec) (string, e
 	timingData(st, data)
 	if len(params) > 0 {
 		data["params"] = params
+	}
+	if work.GroupID != 0 {
+		data["group"] = pc.itemPath(pc.groupByID(work.GroupID).Slug)
 	}
 	c.recordTask(pc.taskCtx, st.ID, "step.added", "", data)
 	added := data

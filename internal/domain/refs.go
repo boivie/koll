@@ -14,6 +14,9 @@ const (
 	RefTask    = "task"
 	RefStep    = "step"
 	RefSection = "section"
+	// RefGroup is a group of steps. Where a step is wanted, one is refused,
+	// naming where its turn is.
+	RefGroup = "group"
 	// RefAny accepts a task, a step or a section.
 	RefAny = "any"
 )
@@ -59,6 +62,7 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, ref, want string) (R
 	wantTask := want == RefTask || want == RefAny
 	wantItem := want != RefTask
 	var found []Ref
+	var notStep *Error // a group named where a step is wanted
 	addTask := func(board, task string) error {
 		b, err := visibleBoard(ctx, s.store, id, board)
 		if err != nil {
@@ -73,6 +77,12 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, ref, want string) (R
 	addItem := func(b store.Board, t store.Task, name string) error {
 		kind, err := s.itemKind(ctx, t.ID, name)
 		if err != nil || kind == "" {
+			return err
+		}
+		if kind == RefGroup {
+			if want == RefStep || want == RefAny {
+				notStep, err = s.groupNotAStep(ctx, b, t, name)
+			}
 			return err
 		}
 		if want == RefAny || want == kind {
@@ -137,6 +147,9 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, ref, want string) (R
 	}
 	switch len(found) {
 	case 0:
+		if notStep != nil {
+			return Ref{}, notStep
+		}
 		what := map[string]string{RefTask: "task", RefStep: "step", RefSection: "section", RefAny: "task or step"}[want]
 		return Ref{}, Errorf(CodeNotFound, "no %s %q on your boards", what, ref)
 	case 1:
@@ -151,7 +164,32 @@ func (s *Service) Resolve(ctx context.Context, actor Actor, ref, want string) (R
 	return Ref{}, e
 }
 
-// itemKind says whether name is a step or a section of the task, or "".
+// groupNotAStep is the refusal of group name of task t where a step is
+// wanted.
+func (s *Service) groupNotAStep(ctx context.Context, b store.Board, t store.Task, name string) (*Error, error) {
+	gs, err := s.store.Groups(ctx, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	steps, err := s.store.Steps(ctx, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	rs, err := loadRounds(ctx, s.store.Reader, t.ID)
+	if err != nil {
+		return nil, err
+	}
+	path := func(sl string) string { return b.Slug + "/" + t.Slug + "/" + sl }
+	for _, g := range gs {
+		if g.Slug == name {
+			return groupNotAStep(path, g, steps, rs), nil
+		}
+	}
+	return nil, nil
+}
+
+// itemKind says whether name is a step, a group or a section of the task,
+// or "".
 func (s *Service) itemKind(ctx context.Context, taskID int64, name string) (string, error) {
 	if _, err := s.store.StepBySlug(ctx, taskID, name); err == nil {
 		return RefStep, nil
@@ -165,6 +203,15 @@ func (s *Service) itemKind(ctx context.Context, taskID int64, name string) (stri
 	for _, x := range secs {
 		if x.Slug == name {
 			return RefSection, nil
+		}
+	}
+	gs, err := s.store.Groups(ctx, taskID)
+	if err != nil {
+		return "", err
+	}
+	for _, g := range gs {
+		if g.Slug == name {
+			return RefGroup, nil
 		}
 	}
 	return "", nil

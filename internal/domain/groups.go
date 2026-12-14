@@ -1,6 +1,8 @@
 package domain
 
 import (
+	"context"
+	"fmt"
 	"strings"
 
 	"github.com/boivie/koll/internal/slug"
@@ -120,4 +122,171 @@ func (c *cmd) addGroup(pc *planCtx, g store.Group, steps []string, reason string
 		"group": pc.itemPath(g.Slug), "title": g.Title, "steps": paths,
 	})
 	return id, nil
+}
+
+// step is the step a command names by slug. A group's slug is refused as a
+// section's is, but saying where its turn is: a group has no turn of its
+// own, its current steps have.
+func (c *cmd) step(pc *planCtx, name string) (store.Step, error) {
+	st, err := pc.step(name)
+	if err == nil {
+		return st, nil
+	}
+	if g, ok := pc.group(name); ok {
+		return st, c.notAStep(pc, g)
+	}
+	return st, err
+}
+
+// notAStep refuses a group where a step is wanted, naming its current
+// steps (running, waiting, ready or held), or all its steps when none is.
+func (c *cmd) notAStep(pc *planCtx, g store.Group) error {
+	rs, err := loadRounds(c.ctx, c.tx.Reader, pc.task.ID)
+	if err != nil {
+		return err
+	}
+	return groupNotAStep(pc.itemPath, g, pc.steps, rs)
+}
+
+func groupNotAStep(path func(string) string, g store.Group, steps []store.Step, rs *rounds) *Error {
+	var current, all []string
+	for _, st := range steps {
+		if st.GroupID != g.ID {
+			continue
+		}
+		all = append(all, path(st.Slug))
+		if st.State == StepRunning || st.State == StepWaiting || st.Ready || rs.heldGate(st) {
+			current = append(current, path(st.Slug))
+		}
+	}
+	if len(current) > 0 {
+		return Errorf(CodeNotFound, "%s is a group, not a step; its turn is at %s", path(g.Slug), strings.Join(current, ", "))
+	}
+	return Errorf(CodeNotFound, "%s is a group, not a step; name one of its steps: %s", path(g.Slug), strings.Join(all, ", "))
+}
+
+// checkRuns refuses an order of a section's steps (by id) that would break
+// a group's run: a group's steps sit together, so a step lands inside a run
+// only by joining it, and a step in a group moves only within its run.
+// moved is the step being placed, which is in group (0 for none), and what
+// is "add" or "move"; name is how the refusal names the step.
+func (pc *planCtx) checkRuns(order []int64, moved, group int64, name, what string) error {
+	for _, g := range pc.groups {
+		first, last, n := -1, -1, 0
+		for i, id := range order {
+			if pc.stepByID(id).GroupID == g.ID || (id == moved && group == g.ID) {
+				if first < 0 {
+					first = i
+				}
+				last, n = i, n+1
+			}
+		}
+		if n == 0 || last-first+1 == n {
+			continue
+		}
+		gp := pc.itemPath(g.Slug)
+		if group == g.ID {
+			return Errorf(CodeInvalid, "%s is in group %s, whose steps sit together: %s it within the group's run, positions %s", name, gp, what, runSpan(pc, order, moved, g.ID))
+		}
+		if what == "move" {
+			return Errorf(CodeInvalid, "that position is inside group %s (positions %s), and steps do not move into a group: put the step before or after its run", gp, runSpan(pc, order, moved, g.ID))
+		}
+		return Errorf(CodeInvalid, "that position is inside group %s (positions %s): a step joins a group only when it is put in front of one of its steps, with --before", gp, runSpan(pc, order, moved, g.ID))
+	}
+	return nil
+}
+
+// runSpan is where a group's run sits in its section, as 1-based positions
+// in the order without the step being placed.
+func runSpan(pc *planCtx, order []int64, moved, group int64) string {
+	first, last, i := 0, 0, 0
+	for _, id := range order {
+		if id == moved {
+			continue
+		}
+		i++
+		if pc.stepByID(id).GroupID == group {
+			if first == 0 {
+				first = i
+			}
+			last = i
+		}
+	}
+	if first == 0 {
+		return ""
+	}
+	if first == last {
+		return fmt.Sprint(first)
+	}
+	return fmt.Sprintf("%d to %d", first, last)
+}
+
+// GroupEdit changes a group; nil leaves a field as it is. Version is the
+// group's version the caller last read: it is required to change the
+// description, which overwrites the spec, and checked whenever it is given.
+type GroupEdit struct {
+	Version     int
+	Title       *string
+	Description *string
+	Reason      string
+}
+
+// EditGroup changes a group's title or description, the spec its steps are
+// worked from. Any member may; agents give a reason. A group has no state
+// or turn, so finished groups are edited as open ones are.
+func (s *Service) EditGroup(ctx context.Context, actor Actor, ref SectionRef, e GroupEdit) error {
+	_, err := s.run(ctx, actor, func(c *cmd) error {
+		pc, err := c.openPlan(ref.Board, ref.Task)
+		if err != nil {
+			return err
+		}
+		g, ok := pc.group(ref.Name)
+		if !ok {
+			return Errorf(CodeNotFound, "task %s has no group %q", pc.path(), ref.Name)
+		}
+		path := pc.itemPath(g.Slug)
+		if err := needReason(pc.taskCtx, e.Reason, "change the plan"); err != nil {
+			return err
+		}
+		data := map[string]any{"group": path}
+		var changed []string
+		if e.Title != nil {
+			title, err := cleanTitle("group title", *e.Title)
+			if err != nil {
+				return err
+			}
+			if title != g.Title {
+				data["title_before"] = g.Title
+				g.Title = title
+				changed = append(changed, "title")
+			}
+		}
+		if e.Description != nil && *e.Description != g.Description {
+			if err := checkText("description", *e.Description, maxTextLen); err != nil {
+				return err
+			}
+			if e.Version == 0 {
+				return checkVersion("group "+path, g.Version, 0)
+			}
+			g.Description = *e.Description
+			changed = append(changed, "description")
+		}
+		if len(changed) == 0 {
+			return nil
+		}
+		if e.Version != 0 {
+			if err := checkVersion("group "+path, g.Version, e.Version); err != nil {
+				return err
+			}
+		}
+		g.Version++
+		g.UpdatedAt = c.now
+		if err := c.tx.UpdateGroup(c.ctx, g); err != nil {
+			return err
+		}
+		data["changed"], data["title"] = changed, g.Title
+		c.recordTask(pc.taskCtx, 0, "group.edited", e.Reason, data)
+		return c.tx.TouchTask(c.ctx, pc.task.ID, c.now)
+	})
+	return err
 }

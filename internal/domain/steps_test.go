@@ -515,6 +515,17 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 		}
 		return out
 	}
+	// groupsOf lists a task's groups, which step commands now and then
+	// name where a step is wanted, and are refused.
+	groupsOf := func(ref TaskRef) []string {
+		gs, err := w.st.Groups(w.ctx, w.view(ref).Task.ID)
+		w.must(err)
+		var out []string
+		for _, g := range gs {
+			out = append(out, g.Slug)
+		}
+		return out
+	}
 	pick := func(list []string) string {
 		if len(list) == 0 {
 			return "none"
@@ -531,15 +542,21 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 		as := actors[rng.IntN(len(actors))]
 		slugs := stepsOf(ref)
 		step := SectionRef{Board: ref.Board, Task: ref.Task, Name: pick(slugs)}
+		groups := groupsOf(ref)
+		if len(groups) > 0 && rng.IntN(12) == 0 {
+			step.Name = pick(groups)
+		}
 		var after []string
 		for range rng.IntN(3) {
-			if len(slugs) > 0 {
+			if len(groups) > 0 && rng.IntN(6) == 0 {
+				after = append(after, pick(groups))
+			} else if len(slugs) > 0 {
 				after = append(after, pick(slugs))
 			}
 		}
 		var op string
 		var err error
-		switch rng.IntN(26) {
+		switch rng.IntN(30) {
 		case 0, 1:
 			op = "add step"
 			ns := NewStep{Title: fmt.Sprintf("Step %d", i), After: after, Reason: "r"}
@@ -699,6 +716,34 @@ func TestProperty_EveryActiveTaskHasATurn(t *testing.T) {
 				spec.Rework = &[]ReworkStep{}
 			}
 			_, err = w.s.Pushback(w.ctx, as, step, spec)
+		case 26:
+			// A group of two or three steps that chain, its last a wait
+			// gate with prepared rework now and then.
+			op = "apply plan with a group"
+			g := DocStep{Slug: fmt.Sprintf("g%d", i), Title: "G", After: after,
+				Steps: []DocStep{{Slug: "a", Title: "A", Owner: pick(handles)}, {Slug: "b", Title: "B", Owner: pick(handles)}}}
+			if rng.IntN(2) == 0 {
+				gate := DocStep{Slug: "c", Title: "C", Kind: StepKindWait, Within: "1h", Owner: pick(handles)}
+				if rng.IntN(2) == 0 {
+					gate.Rework = []ReworkStep{{Title: "Rework", Owner: pick(handles)}}
+				}
+				g.Steps = append(g.Steps, gate)
+			}
+			if rng.IntN(3) == 0 {
+				g.Steps[1].After = []string{}
+			}
+			err = w.s.ApplyPlan(w.ctx, as, ref, Document{Sections: []DocSection{{Slug: "steps", Steps: []DocStep{g}}}}, "r")
+		case 27:
+			op = "move step"
+			err = w.s.MoveStep(w.ctx, as, step, StepMove{Position: 1 + rng.IntN(len(slugs)+1), Reason: "r"})
+		case 28:
+			op = "add step at a position"
+			_, err = w.s.AddStep(w.ctx, as, ref, NewStep{Title: fmt.Sprintf("At %d", i), After: after,
+				Position: 1 + rng.IntN(len(slugs)+1), Owner: pick(handles), Reason: "r"})
+		case 29:
+			op = "edit group"
+			title := fmt.Sprintf("G %d", i)
+			err = w.s.EditGroup(w.ctx, as, SectionRef{Board: ref.Board, Task: ref.Task, Name: pick(groups)}, GroupEdit{Title: &title, Reason: "r"})
 		}
 		if err != nil {
 			var e *Error
@@ -760,6 +805,12 @@ func (w *world) checkTurn(ref TaskRef, when string) {
 			}
 			if _, ok := rs.latest[p.GateID]; !ok {
 				w.t.Fatalf("%s: %s/%s is in a round with no gate", when, ref.Task, s.Slug)
+			}
+			// A no stays inside the group: rework is in its gate's group.
+			for _, g := range rows {
+				if g.ID == p.GateID && g.GroupID != s.GroupID {
+					w.t.Fatalf("%s: %s/%s is in group %d, and its gate %s in group %d", when, ref.Task, s.Slug, s.GroupID, g.Slug, g.GroupID)
+				}
 			}
 		}
 	}

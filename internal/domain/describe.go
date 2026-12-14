@@ -69,6 +69,8 @@ func describe(kind string, d map[string]any) string {
 			return fmt.Sprintf("added group %s (1 step)", str("group"))
 		}
 		return fmt.Sprintf("added group %s (%d steps)", str("group"), n)
+	case "group.edited":
+		return fmt.Sprintf("edited group %s: %s", str("group"), list("changed"))
 	case "step.added":
 		if b := str("before"); b != "" {
 			out := fmt.Sprintf("added step %s before %s (owner %s)", step, b, owner("owner"))

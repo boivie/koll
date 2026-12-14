@@ -72,7 +72,7 @@ func (s *Service) AddComment(ctx context.Context, actor Actor, ref TaskRef, nc N
 		}
 		var st store.Step
 		if nc.Step != "" {
-			if st, err = pc.step(nc.Step); err != nil {
+			if st, err = c.step(pc, nc.Step); err != nil {
 				return err
 			}
 		}
@@ -270,7 +270,7 @@ func (s *Service) AddAttention(ctx context.Context, actor Actor, ref TaskRef, ha
 		}
 		var stepID int64
 		if step != "" {
-			st, err := pc.step(step)
+			st, err := c.step(pc, step)
 			if err != nil {
 				return err
 			}

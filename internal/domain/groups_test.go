@@ -379,3 +379,254 @@ sections:
 		w.clock.Advance(time.Minute)
 	}
 }
+
+// commitPlan is one commit as a group, between a step before it and one
+// after it: setup, then fix (implement, open the PR, PR merged), then
+// announce.
+const commitPlan = `
+title: Fix login
+sections:
+  - slug: work
+    title: Work
+    steps:
+      - { slug: setup, title: Set up, owner: pm }
+      - slug: fix
+        title: Fix it
+        description: The spec.
+        after: [setup]
+        steps:
+          - { slug: implement, title: Implement it, owner: pm }
+          - { slug: open-the-pr, title: Open the PR, owner: victor }
+          - slug: pr-merged
+            title: PR merged
+            kind: wait
+            owner: victor
+            within: 2d
+            rework: [{ title: Address the review, owner: pm }]
+      - { slug: announce, title: Announce it, owner: pm, after: [fix] }
+  - slug: later
+    title: Later
+    steps:
+      - { slug: tidy, title: Tidy up, owner: pm }
+`
+
+func commitTask(w *world) TaskRef {
+	w.t.Helper()
+	ref, err := w.s.CreateTaskFromDocument(w.ctx, w.victor, "house", parse(w.t, commitPlan))
+	w.must(err)
+	return ref
+}
+
+// finish claims and completes a work step as as.
+func (w *world) finish(as Actor, ref SectionRef) {
+	w.t.Helper()
+	w.must(w.s.ClaimStep(w.ctx, as, ref))
+	w.must(w.s.CompleteStep(w.ctx, as, ref, nil))
+}
+
+func TestGroups_StepInFrontJoins(t *testing.T) {
+	w := newWorld(t)
+	ref := commitTask(w)
+	// --before a step in a group: the new step joins it, carries its slug,
+	// and step.added names the group.
+	sl, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "Write the tests", Owner: "pm", Before: "fix-open-the-pr"})
+	w.must(err)
+	if sl != "fix-write-the-tests" || w.row(w.stepIn(ref, sl)).GroupID != w.row(w.stepIn(ref, "fix-implement")).GroupID {
+		t.Fatalf("added %s in group %d", sl, w.row(w.stepIn(ref, sl)).GroupID)
+	}
+	if h := lastOf(w.history(ref), "step.added"); h.data["group"] != "house/fix-login/fix" {
+		t.Fatalf("step.added %v", h.data)
+	}
+	// In front of the group's first step it joins too; in front of the step
+	// after the group, it does not.
+	sl, err = w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "Read the issue", Slug: "read", Before: "fix-implement"})
+	w.must(err)
+	if sl != "fix-read" {
+		t.Fatalf("slug %s", sl)
+	}
+	sl, err = w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "Draft the post", Before: "announce"})
+	w.must(err)
+	if sl != "draft-the-post" || w.row(w.stepIn(ref, sl)).GroupID != 0 {
+		t.Fatalf("outside the group: %s", sl)
+	}
+	got, _ := w.groupRows(ref)
+	want := []string{
+		"setup<",
+		"fix-read<[fix]",
+		"fix-implement<setup,fix-read[fix]",
+		"fix-write-the-tests<[fix]",
+		"fix-open-the-pr<fix-implement,fix-write-the-tests[fix]",
+		"fix-pr-merged<fix-open-the-pr[fix]",
+		"draft-the-post<",
+		"announce<fix-pr-merged,draft-the-post",
+		"tidy<",
+	}
+	if !slices.Equal(got, want) {
+		t.Fatalf("plan:\n got %v\nwant %v", got, want)
+	}
+	// --before a group is refused: a group has no turn to come before. The
+	// steps added with no after are ready, so the turn is theirs.
+	_, err = w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "X", Before: "fix"})
+	if e := wantCode(t, err, CodeNotFound); e.Message != "house/fix-login/fix is a group, not a step; its turn is at house/fix-login/fix-read, house/fix-login/fix-write-the-tests" {
+		t.Fatalf("message %q", e.Message)
+	}
+}
+
+func TestGroups_WaitAndReworkJoin(t *testing.T) {
+	w := newWorld(t)
+	ref := commitTask(w)
+	w.finish(w.pm, w.stepIn(ref, "setup"))
+	// koll wait on a step in a group: the wait step it inserts joins it.
+	impl := w.stepIn(ref, "fix-implement")
+	w.must(w.s.ClaimStep(w.ctx, w.pm, impl))
+	w.must(w.waitStep(w.pm, impl, WaitSpec{On: "CI green", Until: "+1h"}))
+	if r := w.row(w.stepIn(ref, "fix-ci-green")); r.GroupID == 0 || r.GroupID != w.row(impl).GroupID {
+		t.Fatalf("wait step in group %d", r.GroupID)
+	}
+	if h := lastOf(w.history(ref), "step.added"); h.data["group"] != "house/fix-login/fix" {
+		t.Fatalf("step.added %v", h.data)
+	}
+	w.must(w.s.CompleteStep(w.ctx, w.pm, w.stepIn(ref, "fix-ci-green"), nil))
+	w.finish(w.pm, impl)
+	w.finish(w.victor, w.stepIn(ref, "fix-open-the-pr"))
+	// The pusher's own rework joins the gate's group, as prepared rework
+	// does; a round's steps are in its gate's group.
+	gate := w.stepIn(ref, "fix-pr-merged")
+	r := w.pushback(w.victor, gate, PushbackSpec{Note: "no", Rework: &[]ReworkStep{{Title: "Rename it", Owner: "pm"}}})
+	if !slices.Equal(r.Steps, []string{"house/fix-login/fix-rename-it"}) {
+		t.Fatalf("rework %v", r.Steps)
+	}
+	if w.row(w.stepIn(ref, "fix-rename-it")).GroupID != w.row(gate).GroupID {
+		t.Fatal("the pusher's rework is outside the group")
+	}
+	w.checkTurn(ref, "after the pushback")
+	// A step outside the group put in front of the gate during its round is
+	// in front of it, not in its round.
+	w.must(w.s.EditStep(w.ctx, w.victor, gate, StepEdit{After: &[]string{"fix-open-the-pr", "fix-rename-it", "tidy"}, Reason: "r"}))
+	if _, in := w.rounds(ref).inRound(w.row(w.stepIn(ref, "tidy")).ID); in {
+		t.Fatal("a step outside the group joined its gate's round")
+	}
+	w.checkTurn(ref, "after the edit")
+}
+
+func TestGroups_PositionsKeepRuns(t *testing.T) {
+	w := newWorld(t)
+	ref := commitTask(w)
+	// work is setup(1), fix-implement(2), fix-open-the-pr(3), fix-pr-merged(4), announce(5).
+	for _, pos := range []int{3, 4} {
+		_, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: "X", Section: "work", Position: pos})
+		if e := wantCode(t, err, CodeInvalid); e.Message != "that position is inside group house/fix-login/fix (positions 2 to 4): a step joins a group only when it is put in front of one of its steps, with --before" {
+			t.Fatalf("position %d: %q", pos, e.Message)
+		}
+	}
+	// At the run's edges it goes in, outside the group.
+	for _, pos := range []int{2, 6} {
+		sl, err := w.s.AddStep(w.ctx, w.victor, ref, NewStep{Title: fmt.Sprintf("At %d", pos), Section: "work", Position: pos})
+		w.must(err)
+		if w.row(w.stepIn(ref, sl)).GroupID != 0 {
+			t.Fatalf("at %d: in a group", pos)
+		}
+	}
+	// work is setup, at-2, fix-implement(3), fix-open-the-pr, fix-pr-merged(5), announce, at-6.
+	move := func(name string, m StepMove) error {
+		m.Reason = "r"
+		return w.s.MoveStep(w.ctx, w.victor, w.stepIn(ref, name), m)
+	}
+	// A step in a group moves within its run only.
+	w.must(move("fix-pr-merged", StepMove{Position: 3}))
+	w.must(move("fix-pr-merged", StepMove{Position: 5}))
+	e := wantCode(t, move("fix-implement", StepMove{Position: 1}), CodeInvalid)
+	if e.Message != "house/fix-login/fix-implement is in group house/fix-login/fix, whose steps sit together: move it within the group's run, positions 3 to 4" {
+		t.Fatalf("message %q", e.Message)
+	}
+	e = wantCode(t, move("fix-implement", StepMove{Section: "later", Position: 1}), CodeInvalid)
+	if !strings.Contains(e.Message, "whose steps stay in one section") {
+		t.Fatalf("message %q", e.Message)
+	}
+	// A step outside moves around the run, never into it.
+	e = wantCode(t, move("announce", StepMove{Position: 4}), CodeInvalid)
+	if e.Message != "that position is inside group house/fix-login/fix (positions 3 to 5), and steps do not move into a group: put the step before or after its run" {
+		t.Fatalf("message %q", e.Message)
+	}
+	w.must(move("announce", StepMove{Position: 3}))
+	e = wantCode(t, move("tidy", StepMove{Section: "work", Position: 5}), CodeInvalid)
+	if !strings.Contains(e.Message, "inside group house/fix-login/fix") {
+		t.Fatalf("message %q", e.Message)
+	}
+	w.must(move("tidy", StepMove{Section: "work", Position: 7}))
+	w.groupRows(ref)
+}
+
+func TestGroups_StepCommandsRefuseAGroup(t *testing.T) {
+	w := newWorld(t)
+	ref := commitTask(w)
+	g := w.stepIn(ref, "fix")
+	notReached := "house/fix-login/fix is a group, not a step; name one of its steps: house/fix-login/fix-implement, house/fix-login/fix-open-the-pr, house/fix-login/fix-pr-merged"
+	check := func(err error, want string) {
+		t.Helper()
+		if e := wantCode(t, err, CodeNotFound); e.Message != want {
+			t.Fatalf("message %q", e.Message)
+		}
+	}
+	check(w.s.ClaimStep(w.ctx, w.pm, g), notReached)
+	w.finish(w.pm, w.stepIn(ref, "setup"))
+	underWay := "house/fix-login/fix is a group, not a step; its turn is at house/fix-login/fix-implement"
+	check(w.s.ClaimStep(w.ctx, w.pm, g), underWay)
+	check(w.s.CompleteStep(w.ctx, w.pm, g, nil), underWay)
+	check(w.s.DropStep(w.ctx, w.victor, g, "r"), underWay)
+	check(w.s.ReopenStep(w.ctx, w.victor, g, "r"), underWay)
+	check(w.waitStep(w.pm, g, WaitSpec{Until: "+1h"}), underWay)
+	check(w.s.ResumeStep(w.ctx, w.pm, g), underWay)
+	check(w.s.AskStep(w.ctx, w.pm, g, Ask{To: []string{"victor"}, Prompt: "?"}), underWay)
+	_, err := w.s.Pushback(w.ctx, w.victor, g, PushbackSpec{Note: "no"})
+	check(err, underWay)
+	title := "X"
+	check(w.s.EditStep(w.ctx, w.victor, g, StepEdit{Title: &title, Reason: "r"}), underWay)
+	check(w.s.MoveStep(w.ctx, w.victor, g, StepMove{Position: 1, Reason: "r"}), underWay)
+	_, err = w.s.AddComment(w.ctx, w.victor, ref, NewComment{Body: "hi", Step: "fix"})
+	check(err, underWay)
+	// The resolver knows groups: a short reference to one, where a step is
+	// wanted, is refused the same way.
+	_, err = w.s.Resolve(w.ctx, w.pm, "fix-login/fix", RefStep)
+	check(err, underWay)
+	if r, err := w.s.Resolve(w.ctx, w.pm, "fix-login/fix-implement", RefStep); err != nil || r.Path() != "house/fix-login/fix-implement" {
+		t.Fatalf("resolve %v %v", r, err)
+	}
+	// A section is still not a step, as before.
+	wantCode(t, w.s.ClaimStep(w.ctx, w.pm, w.stepIn(ref, "work")), CodeNotFound)
+}
+
+func TestGroups_Edit(t *testing.T) {
+	w := newWorld(t)
+	ref := commitTask(w)
+	g := w.stepIn(ref, "fix")
+	group := func() store.Group {
+		_, gs := w.groupRows(ref)
+		return gs[0]
+	}
+	title, desc := "Fix the login form", "The new spec."
+	// Agents give a reason; the description needs the version last read.
+	wantCode(t, w.s.EditGroup(w.ctx, w.pm, g, GroupEdit{Title: &title}), CodeReasonRequired)
+	wantCode(t, w.s.EditGroup(w.ctx, w.victor, g, GroupEdit{Description: &desc}), CodeInvalid)
+	e := wantCode(t, w.s.EditGroup(w.ctx, w.victor, g, GroupEdit{Version: 2, Description: &desc}), CodeConflict)
+	if e.Details.CurrentVersion != 1 {
+		t.Fatalf("details %+v", e.Details)
+	}
+	w.must(w.s.EditGroup(w.ctx, w.pm, g, GroupEdit{Version: 1, Title: &title, Description: &desc, Reason: "the issue says form"}))
+	if got := group(); got.Title != title || got.Description != desc || got.Version != 2 {
+		t.Fatalf("group %+v", got)
+	}
+	h := lastOf(w.history(ref), "group.edited")
+	if h.data["title_before"] != "Fix it" || describe(h.kind, h.data) != "edited group house/fix-login/fix: title, description" {
+		t.Fatalf("group.edited %v: %s", h.data, describe(h.kind, h.data))
+	}
+	// Nothing changed: no new version, no history.
+	n := len(w.history(ref))
+	w.must(w.s.EditGroup(w.ctx, w.victor, g, GroupEdit{Title: &title}))
+	if len(w.history(ref)) != n || group().Version != 2 {
+		t.Fatal("a no-op edit wrote")
+	}
+	// A step or a section is not a group.
+	wantCode(t, w.s.EditGroup(w.ctx, w.victor, w.stepIn(ref, "setup"), GroupEdit{Title: &title}), CodeNotFound)
+	wantCode(t, w.s.EditGroup(w.ctx, w.victor, w.stepIn(ref, "work"), GroupEdit{Title: &title}), CodeNotFound)
+}

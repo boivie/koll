@@ -156,7 +156,8 @@ func (c *cmd) frontOfGates(pc *planCtx) (*rounds, map[int64]map[int64]int, error
 // joinRounds puts in a gate's current round each step that the command put
 // in front of the gate, directly or not, while the round is under way: an
 // unfinished step in no round that is not a gate itself (rounds do not
-// nest). A step in front of two such gates joins the nearer one's. It
+// nest), in the gate's group or, for a gate in none, in no group. A step in
+// front of two such gates joins the nearer one's. It
 // answers the round each step joined, by step.
 func (c *cmd) joinRounds(pc *planCtx, rs *rounds, before map[int64]map[int64]int) (map[int64]int, error) {
 	if len(rs.latest) == 0 {
@@ -179,7 +180,9 @@ func (c *cmd) joinRounds(pc *planCtx, rs *rounds, before map[int64]map[int64]int
 		best := 0
 		for _, g := range pc.steps {
 			d, ok := now[g.ID][s.ID]
-			if !ok {
+			if !ok || g.GroupID != s.GroupID {
+				// A round stays inside its gate's group: a step of another
+				// group, or of none, is only in front of the gate.
 				continue
 			}
 			if _, was := before[g.ID][s.ID]; was {

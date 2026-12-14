@@ -15,7 +15,7 @@ func (c *cmd) openStep(ref SectionRef) (*planCtx, store.Step, error) {
 	if err != nil {
 		return nil, store.Step{}, err
 	}
-	st, err := pc.step(ref.Name)
+	st, err := c.step(pc, ref.Name)
 	return pc, st, err
 }
 

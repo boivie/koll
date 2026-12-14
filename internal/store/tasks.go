@@ -315,6 +315,12 @@ func (tx *Tx) InsertGroup(ctx context.Context, g Group) (int64, error) {
 	return res.LastInsertId()
 }
 
+// UpdateGroup writes a group's title, description, version and updated_at.
+func (tx *Tx) UpdateGroup(ctx context.Context, g Group) error {
+	return tx.exec(ctx, "update group", `UPDATE step_groups SET title = ?, description = ?, version = ?, updated_at = ? WHERE id = ?`,
+		g.Title, g.Description, g.Version, T(g.UpdatedAt), g.ID)
+}
+
 // Steps
 
 const stepCols = `s.id, s.task_id, s.slug, s.section_id, s.position, s.title, s.description, s.state,

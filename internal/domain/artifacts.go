@@ -124,7 +124,7 @@ func (s *Service) AddNote(ctx context.Context, actor Actor, ref TaskRef, n NewNo
 		if err != nil {
 			return err
 		}
-		st, err := artifactStep(pc, n.Step)
+		st, err := c.artifactStep(pc, n.Step)
 		if err != nil {
 			return err
 		}
@@ -158,7 +158,7 @@ func (s *Service) AddLink(ctx context.Context, actor Actor, ref TaskRef, l NewLi
 		if err != nil {
 			return err
 		}
-		st, err := artifactStep(pc, l.Step)
+		st, err := c.artifactStep(pc, l.Step)
 		if err != nil {
 			return err
 		}
@@ -258,7 +258,7 @@ func (s *Service) UploadFile(ctx context.Context, actor Actor, ref TaskRef, f Ne
 		if err != nil {
 			return err
 		}
-		st, err := artifactStep(pc, f.Step)
+		st, err := c.artifactStep(pc, f.Step)
 		if err != nil {
 			return err
 		}
@@ -337,11 +337,11 @@ func byteSize(n int64) string {
 
 // artifactStep is the step an artifact goes on: none for "", else the
 // task's step with that slug.
-func artifactStep(pc *planCtx, slug string) (store.Step, error) {
+func (c *cmd) artifactStep(pc *planCtx, slug string) (store.Step, error) {
 	if slug == "" {
 		return store.Step{}, nil
 	}
-	return pc.step(slug)
+	return c.step(pc, slug)
 }
 
 // insertArtifact writes a new artifact and its artifact.added entry, whose
