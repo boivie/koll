@@ -299,3 +299,84 @@ sections:
 		t.Fatalf("dropped: %v", e)
 	}
 }
+
+// ended waits for the stream to end, failing if an event comes first.
+func (s *stream) ended() {
+	s.t.Helper()
+	select {
+	case ev, ok := <-s.events:
+		if ok {
+			s.t.Fatalf("unexpected event %+v", ev)
+		}
+	case <-time.After(5 * time.Second):
+		s.t.Fatal("the stream did not end within 5s")
+	}
+}
+
+func TestLive_InASessionSendsItsTaskAndEndsWithIt(t *testing.T) {
+	f := newFixture(t)
+	victor := f.member("victor", "human")
+	pm := f.member("pm", "agent")
+	f.admin("POST", "/api/v1/admin/boards", types.CreateBoard{Name: "Work"}, http.StatusCreated)
+	for _, m := range []string{"victor", "pm"} {
+		f.admin("PUT", "/api/v1/admin/boards/work/members/"+m, nil, http.StatusNoContent)
+	}
+	for _, title := range []string{"Paint", "Mow"} {
+		if r := f.do("POST", "/api/v1/boards/work/tasks", req{token: victor, body: types.CreateTask{Title: title}}); r.status != http.StatusCreated {
+			t.Fatalf("create %s: %d %s", title, r.status, r.body)
+		}
+	}
+	r := f.do("POST", "/api/v1/boards/work/tasks/paint/sessions", req{token: pm, body: types.Activate{Label: "wt"}})
+	if r.status != http.StatusCreated {
+		t.Fatalf("activate: %d %s", r.status, r.body)
+	}
+	in := strconv.FormatInt(decode[types.TaskSession](t, r).ID, 10)
+	inSession := func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+pm)
+		r.Header.Set(types.SessionHeader, in)
+	}
+
+	s := f.openLive("", inSession)
+	if ev := s.next(); ev.name != "ready" {
+		t.Fatalf("first event %+v, want ready", ev)
+	}
+	comment := func(task string) {
+		t.Helper()
+		if r := f.do("POST", "/api/v1/boards/work/tasks/"+task+"/comments", req{token: victor, body: types.CreateComment{Body: "hello"}}); r.status != http.StatusCreated {
+			t.Fatalf("comment on %s: %d %s", task, r.status, r.body)
+		}
+	}
+	// Another task on the same board is not the session's.
+	comment("mow")
+	s.quiet()
+	comment("paint")
+	for _, e := range s.next().entries(t) {
+		if e["task"] != "work/paint" {
+			t.Fatalf("entry %v", e)
+		}
+	}
+
+	// Ended from outside, the stream ends, and opening it again is refused
+	// as every request sent in the session is.
+	if r := f.do("POST", "/api/v1/task-sessions/"+in+"/end", req{token: victor}); r.status != http.StatusOK {
+		t.Fatalf("end: %d %s", r.status, r.body)
+	}
+	s.ended()
+	r = f.do("GET", LivePath, req{token: pm, session: in})
+	if r.status != http.StatusConflict || r.errCode() != "session_ended" {
+		t.Fatalf("live in an ended session: %d %s", r.status, r.body)
+	}
+
+	// Taken over, a stream in the old session ends too.
+	r = f.do("POST", "/api/v1/boards/work/tasks/paint/sessions", req{token: pm, body: types.Activate{Label: "wt"}})
+	again := strconv.FormatInt(decode[types.Activated](t, r).ID, 10)
+	s = f.openLive("", func(r *http.Request) {
+		r.Header.Set("Authorization", "Bearer "+pm)
+		r.Header.Set(types.SessionHeader, again)
+	})
+	if ev := s.next(); ev.name != "ready" {
+		t.Fatalf("first event %+v, want ready", ev)
+	}
+	f.do("POST", "/api/v1/boards/work/tasks/paint/sessions", req{token: pm, body: types.Activate{Label: "wt-2"}})
+	s.ended()
+}

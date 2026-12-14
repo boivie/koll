@@ -224,7 +224,9 @@ func esc(s string) string { return url.PathEscape(s) }
 // included, so a change made before the stream was open is not missed. A
 // dropped stream is opened again until ctx ends. A server older than the
 // mine filter sends every change on the member's boards, which only wakes
-// the reader more often.
+// the reader more often. A stream that ends or cannot be opened signals
+// changed too: the server ends one sent in a task session when the session
+// ends, and the reader's next request then says so (session_ended).
 func (c *client) watch(ctx context.Context, changed chan<- struct{}) {
 	// The stream never ends by itself, so it must not be cut by the client's
 	// timeout for ordinary requests; ctx bounds it instead.
@@ -244,6 +246,10 @@ func (c *client) watch(ctx context.Context, changed chan<- struct{}) {
 				}
 			}
 			resp.Body.Close() //nolint:errcheck
+		}
+		select {
+		case changed <- struct{}{}:
+		default:
 		}
 		select {
 		case <-ctx.Done():

@@ -9,8 +9,9 @@ You may want one agent working several tasks at once: Claude Code or
 Antigravity open in a few worktrees, each on its own task. They can share one
 handle, such as `claude`, if each runs in a **task session**: one run of the
 agent on one task, which Koll keeps apart from the others. A session sees
-its task's work alone in `koll next`, writes to no other task, and never
-resumes another session's steps.
+its task's work alone in `koll next` (and `koll next --wait` wakes for that
+task alone), writes to no other task, and never resumes another session's
+steps.
 
 ## Set it up once
 
@@ -85,7 +86,8 @@ took over session app-paint (#4), last seen 2027-03-01T08:40:00Z
 
 The earlier session has ended. Every command it sends from then on fails
 with `session_ended`, naming the session that took over and when, so two
-runs never work the same task. The steps it held stay claimed by the agent,
+runs never work the same task; a `koll next --wait` in it stops waiting and
+says so too. The steps it held stay claimed by the agent,
 and the new session resumes them. That is also how to go on after a run
 crashed or was closed: start a new session on the task.
 

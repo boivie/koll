@@ -229,7 +229,7 @@ func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label 
 				if err := c.refuseRunning(old, "switch this directory to "+tc.path()); err != nil {
 					return err
 				}
-				if err := c.tx.EndTaskSession(c.ctx, old.ID, c.now, SessionSwitched, tc.me.ID, 0); err != nil {
+				if err := c.endSession(old.ID, c.now, SessionSwitched, tc.me.ID, 0); err != nil {
 					return err
 				}
 				ended = append(ended, old.ID)
@@ -239,7 +239,7 @@ func (s *Service) Activate(ctx context.Context, actor Actor, ref TaskRef, label 
 		took := err == nil
 		switch {
 		case took:
-			if err := c.tx.EndTaskSession(c.ctx, old.ID, c.now, SessionTakenOver, tc.me.ID, 0); err != nil {
+			if err := c.endSession(old.ID, c.now, SessionTakenOver, tc.me.ID, 0); err != nil {
 				return err
 			}
 			ended = append(ended, old.ID)
@@ -347,7 +347,7 @@ func (s *Service) Deactivate(ctx context.Context, actor Actor, id int64) (TaskSe
 			if err := c.refuseRunning(x, "end the session"); err != nil {
 				return err
 			}
-			if err := c.tx.EndTaskSession(c.ctx, id, c.now, SessionDeactivated, me.ID, 0); err != nil {
+			if err := c.endSession(id, c.now, SessionDeactivated, me.ID, 0); err != nil {
 				return err
 			}
 			if x, err = c.tx.TaskSessionByID(c.ctx, id); err != nil {
@@ -393,7 +393,7 @@ func (s *Service) EndTaskSession(ctx context.Context, actor Actor, id int64) (Ta
 			return Errorf(CodeForbiddenForAgents, "task session %d is %s's; only they or a human can end it", id, x.MemberHandle)
 		}
 		if x.EndedAt == nil {
-			if err := c.tx.EndTaskSession(c.ctx, id, c.now, SessionEnded, me.ID, 0); err != nil {
+			if err := c.endSession(id, c.now, SessionEnded, me.ID, 0); err != nil {
 				return err
 			}
 			if x, err = c.tx.TaskSessionByID(c.ctx, id); err != nil {
@@ -439,6 +439,16 @@ func (s *Service) TaskSessions(ctx context.Context, actor Actor, ref TaskRef) ([
 	return out, nil
 }
 
+// endSession ends a live task session and notes it on the commit, so the
+// streams sent in it are closed once the command commits.
+func (c *cmd) endSession(id int64, at time.Time, reason string, by, replacedBy int64) error {
+	if err := c.tx.EndTaskSession(c.ctx, id, at, reason, by, replacedBy); err != nil {
+		return err
+	}
+	c.endedSessions = append(c.endedSessions, id)
+	return nil
+}
+
 // endTokenSessions ends the live sessions a revoked token started.
 func (c *cmd) endTokenSessions(tokenID int64, by int64) error {
 	xs, err := c.tx.LiveTokenSessions(c.ctx, tokenID)
@@ -446,7 +456,7 @@ func (c *cmd) endTokenSessions(tokenID int64, by int64) error {
 		return err
 	}
 	for _, x := range xs {
-		if err := c.tx.EndTaskSession(c.ctx, x.ID, c.now, SessionTokenRevoked, by, 0); err != nil {
+		if err := c.endSession(x.ID, c.now, SessionTokenRevoked, by, 0); err != nil {
 			return err
 		}
 	}

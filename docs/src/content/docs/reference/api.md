@@ -233,6 +233,17 @@ owner. `ready` and `reset` are still sent, and a reconnecting stream is
 replayed only the entries that concern it, under the `id` of the newest entry
 it accounts for.
 
+### In a task session
+
+A stream opened in a [task session](/agents/sessions/), with its id in the
+`Koll-Session` header as `koll next --wait` sends it from a session's
+directory, is sent only the entries about the session's task, with `mine`
+applied on top when asked for. It ends when the session does (ended, taken
+over or switched from), and opening it again is refused with `409` and
+`session_ended`, as every request sent in an ended session is.
+
+### How a stream behaves
+
 - **Only your boards.** A stream hears of changes on the boards its member is
   on at the time. Taken off a board, it stops hearing of that board at once;
   a member disabled or deleted has the stream closed at the next change.
@@ -252,7 +263,8 @@ it accounts for.
 - **A slow reader is not waited for.** A stream that falls far behind gets a
   `reset` instead of the changes it missed.
 
-A stream is refused with `401` and `unauthenticated` without a member, `400`
+A stream is refused with `401` and `unauthenticated` without a member, `409`
+and `session_ended` in a task session that has ended, `400`
 for an `after` that is not a history id or a `mine` that is not `true` or
 `false`, and `503` while the server is shutting down.
 

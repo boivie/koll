@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -72,7 +73,11 @@ type Broker struct {
 
 type sub struct {
 	member int64
-	msgs   chan []Entry
+	// session is the task session the stream was opened in; 0 for none.
+	session int64
+	// ended is closed when that session ends, which ends the stream.
+	ended chan struct{}
+	msgs  chan []Entry
 	// behind is signalled when a commit did not fit in msgs: the stream has
 	// lost track and the client must refetch everything.
 	behind chan struct{}
@@ -115,13 +120,30 @@ func (b *Broker) Close() {
 	}
 }
 
-func (b *Broker) subscribe(member int64) (*sub, bool) {
+// EndSessions ends the open streams sent in these task sessions. A client
+// that reconnects in one is refused, as everything sent in it is.
+func (b *Broker) EndSessions(ids []int64) {
+	if len(ids) == 0 {
+		return
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	for s := range b.subs {
+		if s.session != 0 && slices.Contains(ids, s.session) {
+			close(s.ended)
+			delete(b.subs, s)
+		}
+	}
+}
+
+func (b *Broker) subscribe(member, session int64) (*sub, bool) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.closed {
 		return nil, false
 	}
-	s := &sub{member: member, msgs: make(chan []Entry, buffer), behind: make(chan struct{}, 1)}
+	s := &sub{member: member, session: session, ended: make(chan struct{}),
+		msgs: make(chan []Entry, buffer), behind: make(chan struct{}, 1)}
 	b.subs[s] = struct{}{}
 	return s, true
 }
@@ -144,7 +166,8 @@ type message struct {
 }
 
 // Serve streams one member's events until the client goes away, the member
-// can no longer use the stream, or the broker closes. keep, when not nil,
+// can no longer use the stream, the task session it was opened in (session,
+// 0 for none) ends, or the broker closes. keep, when not nil,
 // picks the entries the stream is sent; the others are still accounted for
 // by the ids it sends, so a client resuming from one is not sent them later.
 // The events are:
@@ -156,14 +179,14 @@ type message struct {
 // Every event's id is the newest history id it accounts for. A reconnecting
 // browser sends it back as Last-Event-ID (or a client as ?after=), and the
 // entries after it are replayed as one "changes" event.
-func (b *Broker) Serve(w http.ResponseWriter, r *http.Request, member int64, keep func(Entry) bool) {
+func (b *Broker) Serve(w http.ResponseWriter, r *http.Request, member, session int64, keep func(Entry) bool) {
 	ctx := r.Context()
 	after, resume, err := lastEventID(r)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	s, ok := b.subscribe(member)
+	s, ok := b.subscribe(member, session)
 	if !ok {
 		http.Error(w, "the server is shutting down", http.StatusServiceUnavailable)
 		return
@@ -266,6 +289,8 @@ func (b *Broker) Serve(w http.ResponseWriter, r *http.Request, member int64, kee
 		case <-ctx.Done():
 			return
 		case <-b.done:
+			return
+		case <-s.ended:
 			return
 		case <-tick.C:
 			if _, err := fmt.Fprint(w, ": keep-alive\n\n"); err != nil || rc.Flush() != nil {

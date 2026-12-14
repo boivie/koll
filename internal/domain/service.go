@@ -74,6 +74,9 @@ type Commit struct {
 	Entries []Entry
 	// Deliveries is how many outbox rows the commit wrote.
 	Deliveries int
+	// EndedSessions are the task sessions the commit ended, which write no
+	// history: a live stream sent in one is closed.
+	EndedSessions []int64
 }
 
 // Hook runs after a command commits. It cannot undo the commit, so it reports
@@ -100,6 +103,8 @@ type cmd struct {
 	// added are the Attention items the command opened; clearing the
 	// writer's items leaves these, so a member can add one for themselves.
 	added map[int64]bool
+	// endedSessions are the task sessions the command ended.
+	endedSessions []int64
 }
 
 // opened registers a task the command works on.
@@ -185,7 +190,7 @@ func (s *Service) run(ctx context.Context, actor Actor, fn func(*cmd) error) (Co
 	if err != nil {
 		return Commit{}, err
 	}
-	commit := Commit{Actor: actor, At: c.now, Entries: c.entries, Deliveries: deliveries}
+	commit := Commit{Actor: actor, At: c.now, Entries: c.entries, Deliveries: deliveries, EndedSessions: c.endedSessions}
 	for _, h := range s.hooks {
 		h(ctx, commit)
 	}

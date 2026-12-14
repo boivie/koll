@@ -106,7 +106,7 @@ func waitFor(t *testing.T, ch <-chan string, prefix string) string {
 }
 
 func serve(b *Broker) *httptest.Server {
-	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.Serve(w, r, 1, nil) }))
+	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.Serve(w, r, 1, 0, nil) }))
 }
 
 func TestKeepAliveComment(t *testing.T) {
@@ -149,7 +149,7 @@ func TestReplayPastTheLimitResets(t *testing.T) {
 func TestSlowStreamResets(t *testing.T) {
 	src := &fakeSource{boards: map[int64]bool{1: true}}
 	b := New(src)
-	s, _ := b.subscribe(1)
+	s, _ := b.subscribe(1, 0)
 	for range buffer + 1 {
 		src.commit(b, 1, 1)
 	}
@@ -189,7 +189,7 @@ func TestKeepFiltersEntriesButNotIDs(t *testing.T) {
 	src := &fakeSource{boards: map[int64]bool{1: true}}
 	b := New(src)
 	keep := func(e Entry) bool { return e.ID == 3 || e.ID == 7 }
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.Serve(w, r, 1, keep) }))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { b.Serve(w, r, 1, 0, keep) }))
 	defer srv.Close()
 	src.commit(b, 1, 4)
 
