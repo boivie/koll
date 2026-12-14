@@ -18,6 +18,7 @@ import {
   IconPencil,
   IconPlus,
   IconRotate,
+  IconStack2,
   IconTrash,
 } from '@tabler/icons-react';
 import { $api, splitPath } from '../../api/client';
@@ -61,6 +62,7 @@ import {
   watches,
 } from '../../task/waits';
 import { readyWords } from '../../task/strip';
+import { groupWords, runs, splitFinished } from '../../task/groups';
 import { copyText } from '../../clipboard';
 import { ago, dueText, moment, shortDate } from '../../time';
 import {
@@ -92,6 +94,11 @@ import { StateIcon, StepMark } from '../step/StepState';
 // surface of its own, and a thread from its mark runs down beside what it
 // holds (see openCls).
 //
+// A group of steps (one thing that lands as one, such as a commit, and
+// passes between members on the way) is a heading over its steps inside
+// their section (see GroupRun). In a plain list a group stays whole: with
+// what is left while any of its steps is, else with the finished ones.
+//
 // A gate's turns that ended in no are lines of their own where they
 // happened, before the work each no led to (see TurnRow), so the plan reads
 // in order: sent for review, changes requested, addressed, approved.
@@ -118,9 +125,7 @@ export function Plan({ task }: { task: Task }) {
   if (editing) {
     body = <EditPlan task={task} />;
   } else if (!showSectionHeaders(sections)) {
-    const steps = sections[0]?.steps ?? [];
-    const live = steps.filter((s) => !finished(s.state));
-    const done = steps.filter((s) => finished(s.state));
+    const { live, done } = splitFinished(sections[0]?.steps ?? []);
     body = empty ? (
       <div className="flex flex-col items-center rounded-[24px] bg-sunken/70 px-6 py-8 text-center">
         <p className="text-sm text-ink-3">No steps yet.</p>
@@ -390,43 +395,99 @@ function StepList({ steps, task }: { steps: StepSummary[]; task: Task }) {
       folded={folded}
     />
   );
+  const groups = new Map(
+    task.sections.flatMap((s) => s.groups).map((g) => [g.slug, g])
+  );
+  const item = (s: StepSummary) => {
+    const r = s.round;
+    const folded = !!r && folds(f.of, r.gate, r.number);
+    const fold = folded && !placed.has(r.gate) ? f.of.get(r.gate) : null;
+    if (fold) placed.add(fold.gate);
+    return (
+      <Fragment key={s.slug}>
+        {turnsBefore(s.path)
+          .filter((t) => !t.folded)
+          .map(turnRow)}
+        {fold && (
+          <FoldRow
+            fold={fold}
+            gate={gates.get(fold.gate)}
+            open={f.open.has(fold.gate)}
+            onToggle={() => f.toggle(fold.gate)}
+          />
+        )}
+        {turnsBefore(s.path)
+          .filter((t) => t.folded && f.open.has(t.turn.gate))
+          .map(turnRow)}
+        {(!folded || f.open.has(r.gate)) && (
+          <StepRow
+            step={s}
+            task={task}
+            folded={folded}
+            no={task.turns.findLast(
+              (t) => t.gate === s.path && t.before === s.path
+            )}
+          />
+        )}
+      </Fragment>
+    );
+  };
   return (
     <ul>
-      {steps.map((s) => {
-        const r = s.round;
-        const folded = !!r && folds(f.of, r.gate, r.number);
-        const fold = folded && !placed.has(r.gate) ? f.of.get(r.gate) : null;
-        if (fold) placed.add(fold.gate);
+      {runs(steps).map((run) => {
+        const g = run.group ? groups.get(run.group) : undefined;
+        if (!g) return run.steps.map(item);
         return (
-          <Fragment key={s.slug}>
-            {turnsBefore(s.path)
-              .filter((t) => !t.folded)
-              .map(turnRow)}
-            {fold && (
-              <FoldRow
-                fold={fold}
-                gate={gates.get(fold.gate)}
-                open={f.open.has(fold.gate)}
-                onToggle={() => f.toggle(fold.gate)}
-              />
-            )}
-            {turnsBefore(s.path)
-              .filter((t) => t.folded && f.open.has(t.turn.gate))
-              .map(turnRow)}
-            {(!folded || f.open.has(r.gate)) && (
-              <StepRow
-                step={s}
-                task={task}
-                folded={folded}
-                no={task.turns.findLast(
-                  (t) => t.gate === s.path && t.before === s.path
-                )}
-              />
-            )}
-          </Fragment>
+          <GroupRun key={`group-${g.slug}`} group={g} task={task}>
+            {run.steps.map(item)}
+          </GroupRun>
         );
       })}
     </ul>
+  );
+}
+
+type Group = Section['groups'][number];
+
+// GroupRun is a group of steps: a heading over them, inside their section,
+// with the group's title and where it stands in the words koll show uses.
+// It is not a step, so it has no mark of its own, no turn and no actions,
+// and in this version it does not fold. Its steps sit indented under it,
+// so where the group ends is plain. The heading takes no colour: the
+// steps' marks say whose turn it is.
+function GroupRun({
+  group,
+  task,
+  children,
+}: {
+  group: Group;
+  task: Task;
+  children: ReactNode;
+}) {
+  const words = groupWords(
+    group,
+    task.sections.flatMap((s) => s.steps)
+  );
+  return (
+    <li id={`group-${group.slug}`} className="mt-1.5 first:mt-0">
+      <div
+        title={group.description || undefined}
+        className="flex min-h-9 w-full items-center gap-2.5 px-2.5 py-1.5"
+      >
+        <span className="flex w-[18px] shrink-0 justify-center text-ink-3">
+          <IconStack2 size={16} stroke={1.75} aria-hidden />
+        </span>
+        <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-ink">
+          {group.title}
+        </span>
+        <span className="shrink-0 text-[13px] text-ink-3 tabular-nums">
+          {words}
+        </span>
+      </div>
+      <ul aria-label={group.title} className="pl-4 sm:pl-7">
+        {children}
+      </ul>
+    </li>
   );
 }
 

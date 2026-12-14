@@ -26,6 +26,8 @@ into `backups/` in the data directory.
 - The agent guide teaches groups of steps: what one is and when to use one (one thing that passes
   between members on its way to landing), the spec in its description, and planning the next group
   with `koll plan apply` as the current ones near their end.
+- The web app shows a group as a heading over its steps, with where it stands; a step's own page
+  shows its group's spec and what the group's other steps have filled in.
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;

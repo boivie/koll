@@ -125,6 +125,7 @@ export function StepBody({
         onMissing={setMissing}
       />
 
+      {full && step.group && <InGroup step={step} />}
       {full && <After step={step} />}
       {full && earlier.length > 0 && <PastWaits waits={earlier} />}
       {full ? (
@@ -291,6 +292,45 @@ function StepFoot({
 
 const footBtn =
   'inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-ink-2 transition-colors hover:bg-sunken hover:text-ink';
+
+// InGroup is the group a step is in, on the step's own page: the group's
+// description, the spec of the whole thing the step is a part of, and what
+// the group's other steps have filled in so far (a pull request's link, say),
+// however their after runs. Opened in the plan the group's heading stands
+// right above the step, so this is left out there.
+function InGroup({ step }: { step: Step }) {
+  const g = step.group!;
+  const { board, task } = splitPath(g.path);
+  return (
+    <section>
+      <Heading>Part of {g.title}</Heading>
+      {g.description && (
+        <Markdown className="text-[15px] text-ink-2">{g.description}</Markdown>
+      )}
+      {step.group_fields.length > 0 && (
+        <dl className={`space-y-1.5 text-sm ${g.description ? 'mt-4' : ''}`}>
+          {step.group_fields.map((f) => (
+            <div key={`${f.step}/${f.key}`}>
+              <dt className="text-[13px] text-ink-3">
+                {f.label || f.key} ·{' '}
+                <Link
+                  to="/$board/$task/$step"
+                  params={{ board, task, step: splitPath(f.step).step! }}
+                  className="hover:text-ink-2 hover:underline"
+                >
+                  {splitPath(f.step).step}
+                </Link>
+              </dt>
+              <dd className="break-words whitespace-pre-wrap text-ink">
+                <LinkedText text={f.value} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </section>
+  );
+}
 
 // The steps this one comes after, with what they produced: their state
 // and their field values, which are often what this step needs.
