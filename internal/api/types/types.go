@@ -247,6 +247,8 @@ type TaskSession struct {
 	ReplacedBy  int64      `json:"replaced_by,omitempty" doc:"The session that took it over, or that its directory switched to."`
 	// ReplacedByLabel names ReplacedBy to people.
 	ReplacedByLabel string `json:"replaced_by_label,omitempty" doc:"The label of the session that replaced it."`
+	// Running is filled in GET /me/sessions alone.
+	Running []string `json:"running,omitempty" doc:"The paths of the steps it holds running; in GET /me/sessions only."`
 }
 
 // Activated is a task session just started, POST .../sessions.
@@ -255,7 +257,8 @@ type Activated struct {
 	TookOver *TaskSession `json:"took_over,omitempty" doc:"Your live session on the task that this one took over, as it ended."`
 }
 
-// TaskSessions is a task's live sessions, GET .../sessions.
+// TaskSessions is live task sessions: a task's (GET .../sessions), or
+// yours across every task (GET /me/sessions).
 type TaskSessions struct {
 	Sessions []TaskSession `json:"sessions"`
 }

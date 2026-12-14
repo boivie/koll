@@ -51,6 +51,9 @@ type TaskSession struct {
 	// ReplacedByLabel is the label of the session that took it over or was
 	// switched to.
 	ReplacedByLabel string
+	// Running are the paths of the steps it holds running; MemberSessions
+	// alone fills them.
+	Running []string
 }
 
 // Path is the session's task, board/task.
@@ -447,6 +450,36 @@ func (c *cmd) endSession(id int64, at time.Time, reason string, by, replacedBy i
 	}
 	c.endedSessions = append(c.endedSessions, id)
 	return nil
+}
+
+// MemberSessions lists the caller's live task sessions across every task,
+// oldest first, each with the steps it holds running.
+func (s *Service) MemberSessions(ctx context.Context, actor Actor) ([]TaskSession, error) {
+	me, ok := actor.MemberID()
+	if !ok {
+		return nil, Errorf(CodeUnauthenticated, "not signed in")
+	}
+	xs, err := s.store.LiveMemberSessions(ctx, me)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]TaskSession, 0, len(xs))
+	for _, x := range xs {
+		v, err := taskSessionView(ctx, s.store.Reader, x)
+		if err != nil {
+			return nil, err
+		}
+		steps, err := s.store.SessionRunningSteps(ctx, x.ID)
+		if err != nil {
+			return nil, err
+		}
+		v.Running = []string{}
+		for _, st := range steps {
+			v.Running = append(v.Running, v.Path()+"/"+st.Slug)
+		}
+		out = append(out, v)
+	}
+	return out, nil
 }
 
 // endTokenSessions ends the live sessions a revoked token started.

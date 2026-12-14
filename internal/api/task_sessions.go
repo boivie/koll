@@ -13,7 +13,7 @@ import (
 func toTaskSession(v domain.TaskSession) types.TaskSession {
 	return types.TaskSession{ID: v.ID, Member: v.Member, Task: v.Path(), TaskTitle: v.TaskTitle, Label: v.Label,
 		CreatedAt: v.CreatedAt, LastSeenAt: v.LastSeenAt, EndedAt: v.EndedAt, EndedReason: v.EndedReason,
-		EndedBy: v.EndedBy, ReplacedBy: v.ReplacedBy, ReplacedByLabel: v.ReplacedByLabel}
+		EndedBy: v.EndedBy, ReplacedBy: v.ReplacedBy, ReplacedByLabel: v.ReplacedByLabel, Running: v.Running}
 }
 
 // callerSession is the task session the request was sent in, nil for none.
@@ -64,6 +64,20 @@ func (s *server) registerTaskSessions(a huma.API) {
 	huma.Register(a, taskOp("list-task-sessions", http.MethodGet, "/sessions", "The task's live task sessions"),
 		func(ctx context.Context, in *taskPath) (*body[types.TaskSessions], error) {
 			vs, err := s.svc.TaskSessions(ctx, actor(ctx), in.ref())
+			if err != nil {
+				return nil, s.fail(err)
+			}
+			res := types.TaskSessions{Sessions: []types.TaskSession{}}
+			for _, v := range vs {
+				res.Sessions = append(res.Sessions, toTaskSession(v))
+			}
+			return out(res), nil
+		})
+
+	huma.Register(a, huma.Operation{OperationID: "list-my-task-sessions", Method: http.MethodGet, Path: Prefix + "/me/sessions",
+		Summary: "Your live task sessions across every task (koll session list), with the steps each holds running", Tags: []string{"sessions"}},
+		func(ctx context.Context, _ *struct{}) (*body[types.TaskSessions], error) {
+			vs, err := s.svc.MemberSessions(ctx, actor(ctx))
 			if err != nil {
 				return nil, s.fail(err)
 			}

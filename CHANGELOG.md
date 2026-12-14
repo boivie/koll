@@ -33,6 +33,8 @@ into `backups/` in the data directory.
 - The live stream sent in a task session (`Koll-Session`) carries only that task's changes, and ends
   when the session does; opening it again is refused with `409 session_ended`, and `koll next --wait`
   in an ended session stops waiting.
+- `koll session list` (`GET /api/v1/me/sessions`) lists your live task sessions on every task, with
+  the steps each holds running. The CLI needs 0.5.3 or newer.
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;

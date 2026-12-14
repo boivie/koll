@@ -1196,6 +1196,23 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  '/api/v1/me/sessions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Your live task sessions across every task (koll session list), with the steps each holds running */
+    get: operations['list-my-task-sessions'];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   '/api/v1/me/since': {
     parameters: {
       query?: never;
@@ -1409,6 +1426,8 @@ export interface components {
       replaced_by?: number;
       /** @description The label of the session that replaced it. */
       replaced_by_label?: string;
+      /** @description The paths of the steps it holds running; in GET /me/sessions only. */
+      running?: string[] | null;
       /** @description The task's path. */
       task: string;
       task_title: string;
@@ -2562,6 +2581,8 @@ export interface components {
       replaced_by?: number;
       /** @description The label of the session that replaced it. */
       replaced_by_label?: string;
+      /** @description The paths of the steps it holds running; in GET /me/sessions only. */
+      running?: string[] | null;
       /** @description The task's path. */
       task: string;
       task_title: string;
@@ -6376,6 +6397,35 @@ export interface operations {
         };
         content: {
           'application/json': components['schemas']['NtfyTestResult'];
+        };
+      };
+      /** @description Error */
+      default: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['ErrorResponse'];
+        };
+      };
+    };
+  };
+  'list-my-task-sessions': {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description OK */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          'application/json': components['schemas']['TaskSessions'];
         };
       };
       /** @description Error */

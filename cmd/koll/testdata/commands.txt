@@ -1,4 +1,4 @@
-min_client_version 0.5.2
+min_client_version 0.5.3
 koll [--json bool]
 koll ack <task>
 koll answer <step> <answer>
@@ -48,6 +48,7 @@ koll serve backup [--data-dir string, --output string]
 koll serve sign-in-link <handle> [--data-dir string]
 koll session
 koll session end
+koll session list
 koll session show
 koll session start <task> [--label string]
 koll show <task-or-step> [--rounds bool]

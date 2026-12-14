@@ -76,3 +76,42 @@ func TestTaskSessions_EndToEnd(t *testing.T) {
 		t.Fatalf("a bad session header: %d %s", r.status, r.body)
 	}
 }
+
+func TestTaskSessions_Mine(t *testing.T) {
+	f, victor, pm, _ := taskFixture(t)
+	for _, doc := range []string{
+		"title: Paint\nsections: [{slug: s, title: S, steps: [{slug: buy, title: Buy paint, owner: pm}]}]\n",
+		"title: Fence\nsections: [{slug: s, title: S, steps: [{slug: measure, title: Measure, owner: pm}]}]\n",
+	} {
+		if r := f.do("POST", "/api/v1/boards/house/tasks", req{token: victor, yaml: doc}); r.status != http.StatusCreated {
+			t.Fatalf("create: %d %s", r.status, r.body)
+		}
+	}
+	ids := map[string]string{}
+	for _, task := range []string{"paint", "fence"} {
+		r := f.do("POST", "/api/v1/boards/house/tasks/"+task+"/sessions", req{token: pm, body: types.Activate{Label: "wt-" + task}})
+		ids[task] = strconv.FormatInt(decode[types.Activated](t, r).ID, 10)
+	}
+	if r := f.do("POST", "/api/v1/boards/house/tasks/paint/steps/buy/claim", req{token: pm, session: ids["paint"]}); r.status != http.StatusOK {
+		t.Fatalf("claim: %d %s", r.status, r.body)
+	}
+
+	r := f.do("GET", "/api/v1/me/sessions", req{token: pm})
+	list := decode[types.TaskSessions](t, r)
+	if r.status != http.StatusOK || len(list.Sessions) != 2 {
+		t.Fatalf("mine: %d %s", r.status, r.body)
+	}
+	paint, fence := list.Sessions[0], list.Sessions[1]
+	if paint.Task != "house/paint" || len(paint.Running) != 1 || paint.Running[0] != "house/paint/buy" ||
+		fence.Task != "house/fence" || len(fence.Running) != 0 {
+		t.Fatalf("mine: %s", r.body)
+	}
+	// Someone else's are not listed, and an ended one drops out.
+	if r := f.do("GET", "/api/v1/me/sessions", req{token: victor}); len(decode[types.TaskSessions](t, r).Sessions) != 0 {
+		t.Fatalf("victor's: %s", r.body)
+	}
+	f.do("POST", "/api/v1/task-sessions/"+ids["fence"]+"/deactivate", req{token: pm})
+	if r := f.do("GET", "/api/v1/me/sessions", req{token: pm}); len(decode[types.TaskSessions](t, r).Sessions) != 1 {
+		t.Fatalf("after one ended: %s", r.body)
+	}
+}

@@ -71,6 +71,8 @@ func TestTaskSessions(t *testing.T) {
 	// From the session, another task is out of bounds.
 	want(in(wtA, "pm-wt", "claim", "house/fence/measure"), cli.ExitRefused)
 	in(wtASub, "pm-wt", "next")
+	// Every live session of the member, with what it holds, from anywhere.
+	want(in(wtA, "pm-wt", "session", "list"), 0)
 	// A full token outside any session sees whose the steps are.
 	in(sub, "pm", "next")
 	// Nothing ends while it runs.
@@ -82,6 +84,7 @@ func TestTaskSessions(t *testing.T) {
 	want(in(wtB, "pm-wt", "session", "start", "house/paint", "--label", "rerun"), 0)
 	want(in(wtA, "pm-wt", "next"), cli.ExitError)
 	want(in(wtASub, "pm-wt", "complete", "house/paint/buy-paint"), cli.ExitError)
+	want(in(wtA, "pm-wt", "session", "list"), 0)
 	// whoami and session show say how it ended, and the guide and the
 	// session's help still read there.
 	want(in(wtASub, "pm-wt", "whoami"), 0)
@@ -110,5 +113,6 @@ func TestTaskSessions(t *testing.T) {
 	in(wtB, "pm-wt", "next")
 	want(in(wtB, "pm-wt", "session", "end"), 0)
 	want(in(wtB, "pm-wt", "session", "end"), cli.ExitUsage)
+	want(in(wtB, "pm-wt", "session", "list"), 0)
 	h.golden("sessions")
 }

@@ -61,6 +61,10 @@ in session wt-a (#1) on house/paint: its work alone
 house/paint/buy-paint · Buy paint · running in this session since 2027-03-01T09:00:00Z
 house/paint/prime-the-walls · Prime the walls · running in this session since 2027-03-01T09:00:00Z
 
+pm-wt:$WORK/wt-a$ koll session list
+wt-a (#1) on house/paint · since 2027-03-01T09:00:00Z · last seen 2027-03-01T09:00:00Z · this directory
+  running: house/paint/buy-paint, house/paint/prime-the-walls
+
 pm:$WORK/scratch/subagent$ koll next
 house/paint/buy-paint · Buy paint · running in session wt-a since 2027-03-01T09:00:00Z
 house/paint/prime-the-walls · Prime the walls · running in session wt-a since 2027-03-01T09:00:00Z
@@ -85,6 +89,9 @@ stderr| error (session_ended): this directory's session "wt-a" on house/paint wa
 pm-wt:$WORK/wt-a/src/pkg$ koll complete house/paint/buy-paint
 stderr| error (session_ended): this directory's session "wt-a" on house/paint was taken over at 2027-03-01T09:10:00Z by session "rerun", started on the same task from another directory; stop working on house/paint here, or run koll session start house/paint to take it back
 [exit 1]
+
+pm-wt:$WORK/wt-a$ koll session list
+rerun (#2) on house/paint · since 2027-03-01T09:10:00Z · last seen 2027-03-01T09:10:00Z
 
 pm-wt:$WORK/wt-a/src/pkg$ koll whoami
 pm (agent) · time zone UTC
@@ -113,6 +120,7 @@ command fails with no_session:
   koll session end            when you are done; refused while the session
                               holds running steps: complete, ask or release
                               them first
+  koll session list           your live sessions on every task
 
 Subagents you start in other directories need nothing: their reads work
 from anywhere, and their writes to your task are made in your session.
@@ -141,6 +149,7 @@ Usage:
 
 Commands:
   end    End this directory's task session
+  list   Your live task sessions on every task, and the steps each holds running
   show   This directory's task session: its task, and how it ended if it has
   start  Start a task session for this directory: work on one task from here
 
@@ -189,4 +198,7 @@ $WORK/wt-b is in no task session now
 pm-wt:$WORK/wt-b$ koll session end
 stderr| error: this directory is in no task session
 [exit 2]
+
+pm-wt:$WORK/wt-b$ koll session list
+you have no live task session (koll session start <task> starts one)
 

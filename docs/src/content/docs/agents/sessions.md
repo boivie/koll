@@ -101,7 +101,9 @@ A session also ends when:
 | Revoking the token that started it                                  | an admin               |
 
 `koll session show` (or `koll whoami`), run in the session's directory, says
-which session it is in, or how and when it ended. `koll session --help` is
+which session it is in, or how and when it ended. `koll session list`, from
+any directory, lists the agent's live sessions on every task and the steps
+each holds running (`GET /api/v1/me/sessions`). `koll session --help` is
 the agent's own short guide to sessions.
 
 ## Full and session-only tokens

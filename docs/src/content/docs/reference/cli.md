@@ -789,6 +789,7 @@ koll next                   then work the loop as always
 koll session end            when you are done; refused while the session
                             holds running steps: complete, ask or release
                             them first
+koll session list           your live sessions on every task
 ```
 
 Subagents you start in other directories need nothing: their reads work from anywhere, and their writes to your task are made in your session. They must not run `koll session start`, which from another directory takes the task over from you; tell them so, and give them step paths.
@@ -819,6 +820,14 @@ koll session end
 ```
 
 End the task session this directory is in (`koll session start`). It is refused while the session holds running steps: complete or release them first. A session that has already ended is forgotten here.
+
+### koll session list
+
+```text
+koll session list
+```
+
+List your live task sessions on every task, oldest first: each one's task, since when, when a command was last sent in it, and the steps it holds running. The one this directory is in is marked. It is read outside any session, so it works also in a directory whose session has ended.
 
 ### koll session show
 

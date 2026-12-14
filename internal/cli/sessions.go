@@ -236,6 +236,7 @@ command fails with no_session:
   koll session end            when you are done; refused while the session
                               holds running steps: complete, ask or release
                               them first
+  koll session list           your live sessions on every task
 
 Subagents you start in other directories need nothing: their reads work
 from anywhere, and their writes to your task are made in your session.
@@ -261,7 +262,7 @@ When a command fails:
 
 func (a *app) sessionCmd() *cobra.Command {
 	g := group("session", "Work on one task from this directory: start, show and end a task session",
-		a.sessionStartCmd(), a.sessionShowCmd(), a.sessionEndCmd())
+		a.sessionStartCmd(), a.sessionShowCmd(), a.sessionListCmd(), a.sessionEndCmd())
 	g.Long = sessionLong
 	return g
 }
@@ -406,6 +407,50 @@ directory whose session has ended, where other commands fail.`,
 					printSession(w, *ts)
 				default:
 					fmt.Fprintln(w, "this directory is in no task session (koll session start <task> starts one)")
+				}
+			})
+		},
+	}
+}
+
+func (a *app) sessionListCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "list",
+		Short: "Your live task sessions on every task, and the steps each holds running",
+		Long: `List your live task sessions on every task, oldest first: each one's task,
+since when, when a command was last sent in it, and the steps it holds
+running. The one this directory is in is marked. It is read outside any
+session, so it works also in a directory whose session has ended.`,
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := a.config()
+			if err != nil {
+				return err
+			}
+			e, here, err := a.currentSession(cfg.URL)
+			if err != nil {
+				return err
+			}
+			var list types.TaskSessions
+			raw, err := a.clientFor(cfg).do(cmd.Context(), http.MethodGet, "/me/sessions", nil, nil, &list)
+			if err != nil {
+				return err
+			}
+			return a.emit(raw, func(w io.Writer) {
+				if len(list.Sessions) == 0 {
+					fmt.Fprintln(w, "you have no live task session (koll session start <task> starts one)")
+					return
+				}
+				for _, s := range list.Sessions {
+					line := fmt.Sprintf("%s on %s · since %s · last seen %s", sessionWords(s.ID, s.Label), s.Task,
+						fmtTime(s.CreatedAt), fmtTime(s.LastSeenAt))
+					if here && e.ID == s.ID {
+						line += " · this directory"
+					}
+					fmt.Fprintln(w, line)
+					if len(s.Running) > 0 {
+						fmt.Fprintf(w, "  running: %s\n", strings.Join(s.Running, ", "))
+					}
 				}
 			})
 		},

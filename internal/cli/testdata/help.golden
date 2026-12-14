@@ -85,7 +85,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.5.2. An older koll is
+- The oldest koll it accepts: 0.5.3. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -216,7 +216,7 @@ pm$ koll help install
 The CLI is the `koll` binary, the same one that runs the server.
 
 - This server: Koll dev.
-- The oldest koll it accepts: 0.5.2. An older koll is
+- The oldest koll it accepts: 0.5.3. An older koll is
   refused (`client_too_old`) and told where to get a newer one, since this
   guide may describe commands an older koll lacks. `koll version` prints
   yours.
@@ -245,7 +245,7 @@ koll login $URL
 `KOLL_URL` and `KOLL_TOKEN` win over the saved file.
 
 pm$ koll --help
-stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.5.2 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
+stderr| error (client_too_old): this koll is version 0.0.1, older than the 0.5.3 this server accepts: install the latest koll from https://github.com/boivie/koll/releases/latest
 [exit 1]
 
 -$ koll --help
