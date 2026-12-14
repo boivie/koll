@@ -28,6 +28,8 @@ into `backups/` in the data directory.
   with `koll plan apply` as the current ones near their end.
 - The web app shows a group as a heading over its steps, with where it stands; a step's own page
   shows its group's spec and what the group's other steps have filled in.
+- A group in the web app folds as a section does (open while under way, when next or your turn),
+  and its mark is a ring of how far it has come, in the colour of whose turn it is.
 - Step params: a step's inputs, set when it is planned and read by whoever works or watches it,
   such as the pull request a watcher follows (`params:` in plan documents and prepared rework, on
   work and wait steps). Koll never reads them. `--param key=value` on `koll step add` and `koll wait`;

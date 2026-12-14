@@ -397,3 +397,90 @@ export function TaskMark({
     </svg>
   );
 }
+
+// Whose turn a group's ring shows: the member's own, a person's, an
+// agent's, or a wait (ink, as a waiting step's mark is).
+export type RingTone = 'mine' | 'human' | 'agent' | 'waiting';
+
+const ringToneCls: Record<RingTone, string> = {
+  mine: 'text-primary',
+  human: 'text-human',
+  agent: 'text-agent',
+  waiting: 'text-ink-2',
+};
+
+// GroupRing is a group's mark: an outline ring, as a group is not a step
+// and has no shape of whose work it is. Done is a full green ring with a
+// check, not reached a dashed ring, dropped a quiet ring with a cross, and
+// under way a faint track with an arc for its share done (see ringArc), in
+// the colour of whose turn it is.
+export function GroupRing({
+  state,
+  arc,
+  tone,
+  label,
+  size = 18,
+}: {
+  state: 'not_reached' | 'under_way' | 'done' | 'dropped';
+  arc: number;
+  tone: RingTone;
+  label: string;
+  size?: number;
+}) {
+  const ring = { cx: 8, cy: 8, r: 6.2, stroke: 'currentColor' } as const;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 16 16"
+      role="img"
+      aria-label={label}
+      className="shrink-0"
+      fill="none"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      {state === 'done' ? (
+        <g className="text-ok">
+          <circle {...ring} />
+          <path
+            d="M5.2 8.3 7.2 10.2 10.9 6.2"
+            stroke="currentColor"
+            strokeWidth={1.6}
+          />
+        </g>
+      ) : state === 'not_reached' ? (
+        // Eight dashes on the ring's length of 100, so they meet evenly.
+        <circle
+          {...ring}
+          pathLength={100}
+          strokeDasharray="7.5 5"
+          strokeLinecap="butt"
+          className="text-ink-3"
+        />
+      ) : state === 'dropped' ? (
+        <g className="text-ink-3">
+          <circle {...ring} opacity={0.45} />
+          <path
+            d="M6.1 6.1l3.8 3.8M9.9 6.1l-3.8 3.8"
+            stroke="currentColor"
+            strokeWidth={1.6}
+          />
+        </g>
+      ) : (
+        <>
+          <circle {...ring} className="text-ink-3/25" />
+          <circle
+            {...ring}
+            pathLength={100}
+            strokeDasharray={`${arc} 100`}
+            strokeLinecap="butt"
+            transform="rotate(-90 8 8)"
+            className={ringToneCls[tone]}
+          />
+        </>
+      )}
+    </svg>
+  );
+}

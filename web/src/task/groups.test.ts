@@ -1,6 +1,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { groupWords, runs, splitFinished } from './groups.ts';
+import {
+  groupMeta,
+  groupWords,
+  openGroups,
+  ringArc,
+  runs,
+  splitFinished,
+} from './groups.ts';
+import type { StepState } from './logic.ts';
 
 test('group words follow koll show', () => {
   const steps = [
@@ -89,5 +97,118 @@ test('a plain list keeps a group whole on one side', () => {
   assert.deepEqual(
     done.map((s) => s.slug),
     ['a', 'h-1', 'h-2']
+  );
+});
+
+test('a group ring shows its share done, never less than a tenth', () => {
+  assert.equal(ringArc({ done: 0, total: 3 }), 10);
+  assert.equal(ringArc({ done: 1, total: 3 }), 33);
+  assert.equal(ringArc({ done: 2, total: 3 }), 67);
+  assert.equal(ringArc({ done: 3, total: 3 }), 100);
+  assert.equal(ringArc({ done: 0, total: 0 }), 10);
+});
+
+test('groups unfold by the rule sections follow, and for your turn', () => {
+  const s = (group: string, state: StepState, owner = 'claude') => ({
+    group,
+    state,
+    owner,
+    ready: state === 'open',
+  });
+  const steps = [
+    s('validate', 'done'),
+    s('validate', 'done'),
+    s('errors', 'done'),
+    s('errors', 'running'),
+    s('tests', 'open'),
+    s('docs', 'open', 'victor'),
+  ];
+  const mine = (st: { owner: string; ready: boolean; state: StepState }) =>
+    st.state === 'open' && st.ready && st.owner === 'victor';
+  // errors is under way and the first with something left; validate is
+  // done and tests not reached, so both fold; docs holds victor's turn.
+  assert.deepEqual([...openGroups(steps, mine)].sort(), ['docs', 'errors']);
+  // Before anything has started, the first group opens.
+  const fresh = [s('a', 'open'), s('a', 'open'), s('b', 'open')];
+  assert.deepEqual([...openGroups(fresh, () => false)], ['a']);
+});
+
+test('a group row names its current step, or how many steps it holds', () => {
+  const steps = [
+    {
+      path: 't/x/c-impl',
+      title: 'Implement it',
+      group: 'c',
+      state: 'done' as const,
+      ready: true,
+      finished_by: 'claude',
+    },
+    {
+      path: 't/x/c-pr',
+      title: 'Open the PR',
+      group: 'c',
+      state: 'done' as const,
+      ready: true,
+      finished_by: 'victor',
+    },
+    {
+      path: 't/x/c-merged',
+      title: 'PR merged',
+      group: 'c',
+      state: 'waiting' as const,
+      ready: true,
+      owner: 'github',
+    },
+    {
+      path: 't/x/d-impl',
+      title: 'Implement it',
+      group: 'd',
+      state: 'open' as const,
+      ready: true,
+      owner: 'victor',
+    },
+  ];
+  assert.equal(
+    groupMeta(
+      {
+        slug: 'c',
+        state: 'under_way',
+        progress: { done: 2, total: 3 },
+        current: ['t/x/c-merged'],
+      },
+      steps,
+      'victor'
+    ),
+    'PR merged: waiting · github · 2 of 3'
+  );
+  assert.equal(
+    groupMeta(
+      {
+        slug: 'd',
+        state: 'under_way',
+        progress: { done: 0, total: 1 },
+        current: ['t/x/d-impl'],
+        rounds: 2,
+      },
+      steps,
+      'victor'
+    ),
+    'Implement it: your turn · 0 of 1 · round 2'
+  );
+  assert.equal(
+    groupMeta(
+      { slug: 'c', state: 'done', progress: { done: 3, total: 3 }, rounds: 2 },
+      steps,
+      'victor'
+    ),
+    '3 steps · 2 rounds'
+  );
+  assert.equal(
+    groupMeta(
+      { slug: 'd', state: 'not_reached', progress: { done: 0, total: 1 } },
+      steps,
+      'victor'
+    ),
+    '1 step'
   );
 });

@@ -18,7 +18,6 @@ import {
   IconPencil,
   IconPlus,
   IconRotate,
-  IconStack2,
   IconTrash,
 } from '@tabler/icons-react';
 import { $api, splitPath } from '../../api/client';
@@ -62,7 +61,14 @@ import {
   watches,
 } from '../../task/waits';
 import { readyWords } from '../../task/strip';
-import { groupWords, runs, splitFinished } from '../../task/groups';
+import {
+  groupMeta,
+  groupWords,
+  openGroups,
+  ringArc,
+  runs,
+  splitFinished,
+} from '../../task/groups';
 import { copyText } from '../../clipboard';
 import { ago, dueText, moment, shortDate } from '../../time';
 import {
@@ -78,7 +84,12 @@ import { Avatar, Who } from '../Avatar';
 import { AddStep } from '../plan/AddStep';
 import { StepEditor } from '../plan/StepEditor';
 import { StepBody } from '../step/StepBody';
-import { StateIcon, StepMark } from '../step/StepState';
+import {
+  GroupRing,
+  StateIcon,
+  StepMark,
+  type RingTone,
+} from '../step/StepState';
 
 // The plan: steps grouped under their sections, on the canvas with no card
 // around them. A task with only its default section is a plain list. Only
@@ -95,9 +106,10 @@ import { StateIcon, StepMark } from '../step/StepState';
 // holds (see openCls).
 //
 // A group of steps (one thing that lands as one, such as a commit, and
-// passes between members on the way) is a heading over its steps inside
-// their section (see GroupRun). In a plain list a group stays whole: with
-// what is left while any of its steps is, else with the finished ones.
+// passes between members on the way) is a row over its steps inside their
+// section that folds as a section does (see GroupRun). In a plain list a
+// group stays whole: with what is left while any of its steps is, else
+// with the finished ones.
 //
 // A gate's turns that ended in no are lines of their own where they
 // happened, before the work each no led to (see TurnRow), so the plan reads
@@ -242,6 +254,21 @@ function useOpenFor(target: boolean, initial: boolean) {
   return [open, setOpen] as const;
 }
 
+// useFold is the open/closed state of what folds in the plan, a section or
+// a group: open when it is current or holds the step a permalink names. It
+// unfolds when it becomes current, as when the last step of the one before
+// it is done while the page is open, but never folds by itself: that would
+// pull it out from under the reader.
+function useFold(target: boolean, current: boolean) {
+  const [open, setOpen] = useOpenFor(target, current);
+  const [wasCurrent, setWasCurrent] = useState(current);
+  if (current !== wasCurrent) {
+    setWasCurrent(current);
+    if (current) setOpen(true);
+  }
+  return [open, setOpen] as const;
+}
+
 function FinishedSteps({ steps, task }: { steps: StepSummary[]; task: Task }) {
   const target = useTargetStep();
   const [open, setOpen] = useOpenFor(
@@ -299,9 +326,7 @@ function Fold({ open }: { open: boolean }) {
   );
 }
 
-// A section unfolds when it becomes current, as when the last step of the
-// one before it is done while the page is open, but never folds by itself:
-// that would pull a section out from under the reader.
+// A section folds as useFold says.
 function SectionGroup({
   task,
   section,
@@ -312,15 +337,10 @@ function SectionGroup({
   current: boolean;
 }) {
   const target = useTargetStep();
-  const [open, setOpen] = useOpenFor(
+  const [open, setOpen] = useFold(
     section.steps.some((s) => s.slug === target),
     current
   );
-  const [wasCurrent, setWasCurrent] = useState(current);
-  if (current !== wasCurrent) {
-    setWasCurrent(current);
-    if (current) setOpen(true);
-  }
   const p = progress(section.steps);
   return (
     <div>
@@ -376,6 +396,8 @@ function Progress({ done, total }: { done: number; total: number }) {
 // in plan order.
 function StepList({ steps, task }: { steps: StepSummary[]; task: Task }) {
   const f = useContext(FoldsContext);
+  const me = useHandle();
+  const current = openGroups(steps, (s) => yourTurn(s, me));
   const gates = new Map(
     task.sections.flatMap((s) => s.steps).map((s) => [s.path, s])
   );
@@ -438,7 +460,12 @@ function StepList({ steps, task }: { steps: StepSummary[]; task: Task }) {
         const g = run.group ? groups.get(run.group) : undefined;
         if (!g) return run.steps.map(item);
         return (
-          <GroupRun key={`group-${g.slug}`} group={g} task={task}>
+          <GroupRun
+            key={`group-${g.slug}`}
+            group={g}
+            task={task}
+            current={current.has(g.slug)}
+          >
             {run.steps.map(item)}
           </GroupRun>
         );
@@ -449,44 +476,77 @@ function StepList({ steps, task }: { steps: StepSummary[]; task: Task }) {
 
 type Group = Section['groups'][number];
 
-// GroupRun is a group of steps: a heading over them, inside their section,
-// with the group's title and where it stands in the words koll show uses.
-// It is not a step, so it has no mark of its own, no turn and no actions,
-// and in this version it does not fold. Its steps sit indented under it,
-// so where the group ends is plain. The heading takes no colour: the
-// steps' marks say whose turn it is.
+// GroupRun is a group of steps: a row over them, inside their section,
+// that folds as a section does (see useFold and openGroups). It is not a
+// step, so it has no turn and no actions of its own: its mark is a ring of
+// how far it has come, in the colour of whose turn it is (see GroupRing),
+// and its line says where it stands. Its steps sit indented under it, their
+// marks under its ring, so where the group ends is plain.
 function GroupRun({
   group,
   task,
+  current,
   children,
 }: {
   group: Group;
   task: Task;
+  current: boolean;
   children: ReactNode;
 }) {
-  const words = groupWords(
-    group,
-    task.sections.flatMap((s) => s.steps)
+  const me = useHandle();
+  const member = useMember(task.board);
+  const target = useTargetStep();
+  const steps = task.sections.flatMap((s) => s.steps);
+  const [open, setOpen] = useFold(
+    steps.some((s) => s.group === group.slug && s.slug === target),
+    current
   );
+  const meta = groupMeta(group, steps, me);
+  const cur = steps.find((s) => s.path === group.current?.[0]);
+  let tone: RingTone = 'waiting';
+  if (cur?.held) tone = task.driver === me ? 'mine' : 'waiting';
+  else if (cur && yourTurn(cur, me)) tone = 'mine';
+  else if (cur && cur.state !== 'waiting' && !watches(cur)) {
+    const who = doer(cur);
+    tone = kindOf(who, member(who));
+  }
   return (
-    <li id={`group-${group.slug}`} className="mt-1.5 first:mt-0">
-      <div
+    <li id={`group-${group.slug}`}>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
         title={group.description || undefined}
-        className="flex min-h-9 w-full items-center gap-2.5 px-2.5 py-1.5"
+        className={`${lineCls} min-h-10 py-2`}
       >
-        <span className="flex w-[18px] shrink-0 justify-center text-ink-3">
-          <IconStack2 size={16} stroke={1.75} aria-hidden />
+        <Fold open={open} />
+        <GroupRing
+          state={group.state}
+          arc={ringArc(group.progress)}
+          tone={tone}
+          label={groupWords(group, steps)}
+        />
+        <span className="min-w-0 flex-1">
+          <span className="line-clamp-2 text-[15px] leading-snug font-medium text-ink">
+            {group.title}
+          </span>
+          <span
+            className={`mt-0.5 block truncate text-[13px] sm:hidden ${tone === 'mine' && group.state === 'under_way' ? 'text-primary' : 'text-ink-3'}`}
+          >
+            {meta}
+          </span>
         </span>
-        <span className="line-clamp-2 min-w-0 flex-1 text-sm leading-snug font-medium text-ink">
-          {group.title}
+        <span
+          className={`hidden max-w-[45%] shrink-0 truncate text-[13px] tabular-nums sm:block ${tone === 'mine' && group.state === 'under_way' ? 'text-primary' : 'text-ink-3'}`}
+        >
+          {meta}
         </span>
-        <span className="shrink-0 text-[13px] text-ink-3 tabular-nums">
-          {words}
-        </span>
-      </div>
-      <ul aria-label={group.title} className="pl-4 sm:pl-7">
-        {children}
-      </ul>
+      </button>
+      {open && (
+        <ul aria-label={group.title} className="pl-7">
+          {children}
+        </ul>
+      )}
     </li>
   );
 }
