@@ -4,7 +4,7 @@
 # Web: the SPA the binary embeds (web/dist). Runs on the build platform; its
 # output is the same for every target.
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:22-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844 AS web-builder
+FROM --platform=$BUILDPLATFORM node:25-bookworm@sha256:78839ac448c23517f8eab2e8f7943d9b4f73979eb7f8bed2c73dbf72ff869e7b AS web-builder
 WORKDIR /src/web
 
 COPY web/package.json web/package-lock.json ./
@@ -19,7 +19,7 @@ RUN npm run build
 # Docs: the documentation site the binary embeds (docs/dist), based at /docs
 # with every file gzipped.
 # ---------------------------------------------------------------------------
-FROM --platform=$BUILDPLATFORM node:22-bookworm@sha256:452a97b71465cc1dfb61eddf8e5f3b6f156bab7de21f37d25d8a61eaccc24844 AS docs-builder
+FROM --platform=$BUILDPLATFORM node:25-bookworm@sha256:78839ac448c23517f8eab2e8f7943d9b4f73979eb7f8bed2c73dbf72ff869e7b AS docs-builder
 WORKDIR /src/docs
 
 COPY docs/package.json docs/package-lock.json ./
